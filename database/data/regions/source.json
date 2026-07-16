@@ -1,0 +1,26 @@
+{
+    "name": "Kode Wilayah Administrasi Indonesia Permendagri 72/2019",
+    "source": "https://github.com/kodewilayah/permendagri-72-2019/blob/main/dist/base.csv",
+    "raw_download": "https://github.com/kodewilayah/permendagri-72-2019/raw/main/dist/base.csv",
+    "snapshot_date": "2026-07-15",
+    "levels": [
+        "province",
+        "regency",
+        "district",
+        "village"
+    ],
+    "counts": {
+        "provinces": 34,
+        "regencies": 514,
+        "districts": 7230,
+        "villages": 83441
+    },
+    "code_note": "Kode wilayah mengikuti dataset kodewilayah/permendagri-72-2019. Tipe desa/kelurahan diturunkan dari digit awal segmen kode desa.",
+    "skipped_orphan_villages": [
+        {
+            "code": "13.02.02.1036",
+            "district_code": "13.02.02",
+            "name": "Ikua Koto Dibalai"
+        }
+    ]
+}

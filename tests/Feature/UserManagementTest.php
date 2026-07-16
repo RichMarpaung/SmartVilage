@@ -1,0 +1,192 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Actions\AuthenticatePortalUser;
+use App\Livewire\Dashboard;
+use App\Livewire\UserManagement;
+use App\Models\Permission;
+use App\Models\Resident;
+use App\Models\Role;
+use App\Models\User;
+use Database\Seeders\DatabaseSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Validation\ValidationException;
+use Livewire\Livewire;
+use Tests\TestCase;
+
+class UserManagementTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->seed(DatabaseSeeder::class);
+    }
+
+    public function test_only_super_admin_can_open_user_management(): void
+    {
+        $superAdmin = User::where('username', 'super_admin')->firstOrFail();
+        $operator = User::where('username', 'operator_desa')->firstOrFail();
+
+        $this->actingAs($superAdmin);
+        Livewire::test(UserManagement::class, ['section' => 'user_accounts'])
+            ->assertSee('Pengguna')
+            ->assertSee('Tambah Pengguna');
+
+        $this->actingAs($operator);
+        Livewire::test(UserManagement::class, ['section' => 'user_accounts'])
+            ->assertForbidden();
+    }
+
+    public function test_super_admin_dashboard_contains_all_implemented_user_management_sections(): void
+    {
+        $superAdmin = User::where('username', 'super_admin')->firstOrFail();
+        $this->actingAs($superAdmin);
+        session(['smart_village_role' => 'super-admin', 'smart_village_role_code' => 'super_admin', 'smart_village_user_name' => $superAdmin->name]);
+
+        Livewire::test(Dashboard::class)
+            ->assertSee('Manajemen Pengguna')
+            ->assertSee('Role & Hak Akses')
+            ->assertSee('Audit Login')
+            ->call('showPage', 'user_accounts')
+            ->assertSee('Tambah Pengguna');
+    }
+
+    public function test_super_admin_can_create_a_scoped_village_account_linked_to_a_resident(): void
+    {
+        $superAdmin = User::where('username', 'super_admin')->firstOrFail();
+        $resident = $this->createResident('7306010303900003', 'Calon Operator');
+        $this->actingAs($superAdmin);
+
+        Livewire::test(UserManagement::class, ['section' => 'user_accounts'])
+            ->call('openCreate')
+            ->set('userForm.resident_id', $resident->id)
+            ->set('userForm.name', 'Calon Operator')
+            ->set('userForm.email', 'calon.operator@smart-village.test')
+            ->set('userForm.phone', '081299999999')
+            ->set('userForm.username', 'calon_operator')
+            ->set('userForm.password', 'password-baru')
+            ->set('userForm.role_code', 'operator_desa')
+            ->set('userForm.scope_id', $resident->village_id)
+            ->call('save')
+            ->assertHasNoErrors();
+
+        $user = User::with('roles')->where('username', 'calon_operator')->firstOrFail();
+        $this->assertNotEmpty($user->uid);
+        $this->assertSame($resident->id, $user->resident_id);
+        $this->assertSame('village', $user->scope_type);
+        $this->assertSame($resident->village_id, $user->scope_id);
+        $this->assertTrue($user->roles->contains('code', 'operator_desa'));
+        $this->assertDatabaseHas('user_activity_logs', ['action' => 'USER_CREATED', 'subject_user_id' => $user->id]);
+    }
+
+    public function test_one_resident_cannot_be_linked_to_multiple_accounts(): void
+    {
+        $superAdmin = User::where('username', 'super_admin')->firstOrFail();
+        $linkedResident = Resident::where('nik', '7306010101900001')->firstOrFail();
+        $this->actingAs($superAdmin);
+
+        Livewire::test(UserManagement::class, ['section' => 'user_accounts'])
+            ->call('openCreate')
+            ->set('userForm.resident_id', $linkedResident->id)
+            ->set('userForm.name', 'Akun Duplikat')
+            ->set('userForm.email', 'duplicate@smart-village.test')
+            ->set('userForm.username', 'duplicate')
+            ->set('userForm.password', 'password-baru')
+            ->set('userForm.role_code', 'masyarakat')
+            ->call('save')
+            ->assertHasErrors(['userForm.resident_id']);
+    }
+
+    public function test_super_admin_can_open_edit_form_for_an_account_linked_to_a_resident(): void
+    {
+        $superAdmin = User::where('username', 'super_admin')->firstOrFail();
+        $citizen = User::with('resident')->where('username', 'masyarakat')->firstOrFail();
+        $this->actingAs($superAdmin);
+
+        Livewire::test(UserManagement::class, ['section' => 'user_accounts'])
+            ->call('openEdit', $citizen->uid)
+            ->assertSet('formOpen', true)
+            ->assertSet('editingUid', $citizen->uid)
+            ->assertSet('userForm.resident_id', $citizen->resident_id)
+            ->assertSet('residentSearch', $citizen->resident->full_name.' · '.$citizen->resident->nik)
+            ->assertSee('Edit pengguna');
+    }
+
+    public function test_scope_selector_uses_regency_and_district_hierarchy(): void
+    {
+        $superAdmin = User::where('username', 'super_admin')->firstOrFail();
+        $resident = Resident::with('village.district')->where('nik', '7306010101900001')->firstOrFail();
+        $this->actingAs($superAdmin);
+
+        Livewire::test(UserManagement::class, ['section' => 'user_accounts'])
+            ->call('openCreate')
+            ->set('userForm.role_code', 'operator_desa')
+            ->call('selectResident', $resident->id)
+            ->assertSet('scopeRegencyId', (string) $resident->village->district->regency_id)
+            ->assertSet('scopeDistrictId', (string) $resident->village->district_id)
+            ->assertSet('userForm.scope_id', (string) $resident->village_id)
+            ->assertSee('Kabupaten')
+            ->assertSee('Kecamatan')
+            ->assertSee('Desa');
+    }
+
+    public function test_super_admin_can_update_role_permissions_and_the_change_is_audited(): void
+    {
+        $superAdmin = User::where('username', 'super_admin')->firstOrFail();
+        $role = Role::where('code', 'operator_desa')->firstOrFail();
+        $permission = Permission::where('code', 'population.view')->firstOrFail();
+        $this->actingAs($superAdmin);
+
+        Livewire::test(UserManagement::class, ['section' => 'user_roles'])
+            ->call('openRoleAccess', $role->uid)
+            ->set('selectedPermissions', [(string) $permission->id])
+            ->call('saveRoleAccess')
+            ->assertHasNoErrors();
+
+        $this->assertEquals([$permission->id], $role->permissions()->pluck('permissions.id')->all());
+        $this->assertDatabaseHas('user_activity_logs', ['action' => 'ROLE_PERMISSIONS_UPDATED']);
+    }
+
+    public function test_successful_and_failed_login_attempts_are_audited_without_passwords(): void
+    {
+        try {
+            app(AuthenticatePortalUser::class)->handle('village', 'operator_desa', 'password-salah');
+        } catch (ValidationException) {
+        }
+        app(AuthenticatePortalUser::class)->handle('village', 'operator_desa', 'password');
+
+        $this->assertDatabaseHas('login_audits', ['identifier' => 'operator_desa', 'status' => 'FAILED', 'failure_reason' => 'INVALID_CREDENTIALS']);
+        $this->assertDatabaseHas('login_audits', ['identifier' => 'operator_desa', 'status' => 'SUCCESS', 'failure_reason' => null]);
+        $this->assertDatabaseMissing('login_audits', ['identifier' => 'password-salah']);
+    }
+
+    private function createResident(string $nik, string $name): Resident
+    {
+        $base = Resident::query()->firstOrFail();
+
+        return Resident::query()->create([
+            'nik' => $nik,
+            'family_card_number' => substr($nik, 0, 15).'0',
+            'full_name' => $name,
+            'gender' => 'MALE',
+            'birth_place' => 'Gowa',
+            'birth_date' => '1990-03-03',
+            'religion' => 'ISLAM',
+            'citizenship' => 'INDONESIAN_CITIZEN',
+            'marital_status' => 'SINGLE',
+            'family_relationship' => 'OTHER',
+            'occupation' => 'Pegawai',
+            'education' => 'SENIOR_HIGH',
+            'current_address' => 'Alamat pengujian',
+            'village_id' => $base->village_id,
+            'hamlet_id' => $base->hamlet_id,
+            'neighborhood_unit_id' => $base->neighborhood_unit_id,
+            'resident_status' => 'PERMANENT',
+            'life_status' => 'ALIVE',
+            'verification_status' => 'VERIFIED',
+        ]);
+    }
+}

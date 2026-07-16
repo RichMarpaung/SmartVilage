@@ -1,0 +1,133 @@
+<?php
+
+namespace App\Support;
+
+use App\Models\Resident;
+
+final class PopulationData
+{
+    public const FIELDS = [
+        'nik', 'family_card_number', 'full_name', 'photo_path', 'gender', 'blood_type',
+        'birth_place', 'birth_date', 'religion', 'citizenship', 'marital_status',
+        'marriage_registration_status',
+        'family_relationship', 'occupation', 'education', 'has_disability',
+        'disability_description', 'current_address', 'previous_address', 'village_id',
+        'hamlet_id', 'neighborhood_unit_id', 'resident_status', 'father_name', 'father_nik',
+        'mother_name', 'mother_nik', 'has_birth_certificate', 'birth_certificate_number',
+        'has_marriage_certificate', 'marriage_certificate_number', 'marriage_date',
+        'has_divorce_certificate', 'divorce_certificate_number', 'divorce_date',
+        'passport_number', 'passport_expiry_date', 'residence_permit_type',
+        'residence_permit_number', 'residence_permit_expiry_date', 'life_status',
+    ];
+
+    public const BOOLEAN_FIELDS = [
+        'has_disability', 'has_birth_certificate', 'has_marriage_certificate',
+        'has_divorce_certificate',
+    ];
+
+    public const DATE_FIELDS = [
+        'birth_date', 'marriage_date', 'divorce_date', 'passport_expiry_date',
+        'residence_permit_expiry_date',
+    ];
+
+    public const LABELS = [
+        'nik' => 'NIK', 'family_card_number' => 'Nomor KK', 'full_name' => 'Nama Lengkap',
+        'photo_path' => 'Foto', 'gender' => 'Jenis Kelamin', 'blood_type' => 'Golongan Darah',
+        'birth_place' => 'Tempat Lahir', 'birth_date' => 'Tanggal Lahir', 'religion' => 'Agama/Kepercayaan',
+        'citizenship' => 'Kewarganegaraan', 'marital_status' => 'Status Perkawinan',
+        'marriage_registration_status' => 'Pencatatan Perkawinan',
+        'family_relationship' => 'Hubungan dalam Keluarga', 'occupation' => 'Pekerjaan',
+        'education' => 'Pendidikan', 'has_disability' => 'Memiliki Disabilitas',
+        'disability_description' => 'Keterangan Disabilitas', 'current_address' => 'Alamat Sekarang',
+        'previous_address' => 'Alamat Sebelumnya', 'village_id' => 'Desa', 'hamlet_id' => 'Dusun',
+        'neighborhood_unit_id' => 'RT/RW', 'resident_status' => 'Status Penduduk',
+        'father_name' => 'Nama Ayah', 'father_nik' => 'NIK Ayah', 'mother_name' => 'Nama Ibu',
+        'mother_nik' => 'NIK Ibu', 'has_birth_certificate' => 'Memiliki Akta Lahir',
+        'birth_certificate_number' => 'Nomor Akta Lahir', 'has_marriage_certificate' => 'Memiliki Akta Perkawinan',
+        'marriage_certificate_number' => 'Nomor Akta Perkawinan', 'marriage_date' => 'Tanggal Perkawinan',
+        'has_divorce_certificate' => 'Memiliki Akta Perceraian', 'divorce_certificate_number' => 'Nomor Akta Perceraian',
+        'divorce_date' => 'Tanggal Perceraian', 'passport_number' => 'Nomor Paspor',
+        'passport_expiry_date' => 'Masa Berlaku Paspor', 'residence_permit_type' => 'Jenis Izin Tinggal',
+        'residence_permit_number' => 'Nomor Izin Tinggal', 'residence_permit_expiry_date' => 'Masa Berlaku Izin Tinggal',
+        'life_status' => 'Status Hidup',
+    ];
+
+    public static function normalize(array $payload): array
+    {
+        $normalized = array_intersect_key($payload, array_flip(self::FIELDS));
+
+        foreach (self::BOOLEAN_FIELDS as $field) {
+            $normalized[$field] = (bool) ($normalized[$field] ?? false);
+        }
+
+        foreach ($normalized as $field => $value) {
+            if ($value === '') {
+                $normalized[$field] = null;
+            }
+        }
+
+        return $normalized;
+    }
+
+    public static function fromModel(Resident $resident): array
+    {
+        $payload = collect(self::FIELDS)
+            ->mapWithKeys(fn (string $field) => [$field => $resident->{$field}])
+            ->all();
+
+        foreach (self::DATE_FIELDS as $field) {
+            $payload[$field] = $resident->{$field}?->format('Y-m-d');
+        }
+
+        return self::normalize($payload);
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    public static function changedFields(array $before, array $proposed): array
+    {
+        return collect(self::LABELS)
+            ->keys()
+            ->reject(fn (string $field) => $field === 'photo_path')
+            ->filter(fn (string $field) => self::comparisonValue($field, $before[$field] ?? null) !== self::comparisonValue($field, $proposed[$field] ?? null))
+            ->values()
+            ->all();
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    public static function proposedFields(array $proposed): array
+    {
+        return collect(self::LABELS)
+            ->keys()
+            ->reject(fn (string $field) => $field === 'photo_path')
+            ->filter(fn (string $field) => array_key_exists($field, $proposed) && ! in_array($proposed[$field], [null, ''], true))
+            ->values()
+            ->all();
+    }
+
+    private static function comparisonValue(string $field, mixed $value): mixed
+    {
+        if ($value === null || $value === '') {
+            return null;
+        }
+
+        if (in_array($field, self::BOOLEAN_FIELDS, true)) {
+            return (bool) $value;
+        }
+
+        if (in_array($field, self::DATE_FIELDS, true)) {
+            $timestamp = strtotime((string) $value);
+
+            return $timestamp === false ? (string) $value : date('Y-m-d', $timestamp);
+        }
+
+        if (in_array($field, ['village_id', 'hamlet_id', 'neighborhood_unit_id'], true)) {
+            return (string) $value;
+        }
+
+        return is_string($value) ? trim($value) : $value;
+    }
+}

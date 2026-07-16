@@ -1,0 +1,771 @@
+<?php
+
+namespace App\Livewire;
+
+use App\Actions\ManagePopulationChange;
+use App\Models\FamilyCard;
+use App\Models\FamilyCardDocument;
+use App\Models\Hamlet;
+use App\Models\NeighborhoodUnit;
+use App\Models\Resident;
+use App\Models\User;
+use App\Models\Village;
+use App\Support\PopulationData;
+use Illuminate\Contracts\View\View;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+use Livewire\Component;
+use Livewire\WithFileUploads;
+
+class FamilyCards extends Component
+{
+    use WithFileUploads;
+
+    public string $search = '';
+    public string $statusFilter = '';
+    public int $page = 1;
+    public bool $formOpen = false;
+    public ?string $editingUid = null;
+    public ?string $detailUid = null;
+    public array $familyCardForm = [];
+    public string $familyCardVillageSearch = '';
+    public string $selectedVillageLabel = '';
+    public ?string $notice = null;
+    public ?string $error = null;
+    public int $flash = 0;
+    public bool $memberModalOpen = false;
+    public string $memberMode = 'choice';
+    public string $memberSearch = '';
+    public string $selectedResidentId = '';
+    public ?string $managingMemberUid = null;
+    public array $memberForm = [];
+    public bool $documentModalOpen = false;
+    public array $documentForm = [];
+    public $documentFile = null;
+
+    public function mount(): void
+    {
+        abort_unless($this->user()->hasPermission('population.view'), 403);
+        $this->familyCardForm = $this->defaultForm();
+    }
+
+    public function updatedSearch(): void
+    {
+        $this->page = 1;
+    }
+
+    public function updatedStatusFilter(): void
+    {
+        $this->page = 1;
+    }
+
+    public function updatedFamilyCardFormVillageId(): void
+    {
+        $this->familyCardForm['hamlet_id'] = '';
+        $this->familyCardForm['neighborhood_unit_id'] = '';
+    }
+
+    public function updatedFamilyCardFormHamletId(): void
+    {
+        $this->familyCardForm['neighborhood_unit_id'] = '';
+    }
+
+    public function updatedFamilyCardVillageSearch(): void
+    {
+        if ($this->familyCardVillageSearch === $this->selectedVillageLabel) {
+            return;
+        }
+
+        $this->familyCardForm['village_id'] = '';
+        $this->familyCardForm['hamlet_id'] = '';
+        $this->familyCardForm['neighborhood_unit_id'] = '';
+        $this->selectedVillageLabel = '';
+    }
+
+    public function selectFamilyCardVillage(int $id): void
+    {
+        $village = $this->scopedVillages()->with('district.regency')->findOrFail($id);
+        $this->familyCardForm['village_id'] = $village->id;
+        $this->familyCardForm['hamlet_id'] = '';
+        $this->familyCardForm['neighborhood_unit_id'] = '';
+        $this->selectedVillageLabel = $village->name;
+        $this->familyCardVillageSearch = $village->name;
+        $this->resetValidation('familyCardForm.village_id');
+    }
+
+    public function openCreate(): void
+    {
+        abort_unless($this->user()->hasPermission('population.create'), 403);
+        $this->editingUid = null;
+        $this->familyCardForm = $this->defaultForm();
+        $this->syncVillageSearch();
+        $this->formOpen = true;
+        $this->resetValidation();
+    }
+
+    public function openEdit(string $uid): void
+    {
+        abort_unless($this->user()->hasPermission('population.update'), 403);
+        $card = $this->findCard($uid);
+        $this->editingUid = $uid;
+        $this->familyCardForm = [
+            'number' => $card->number,
+            'head_resident_id' => $card->head_resident_id ?: '',
+            'address' => $card->address,
+            'postal_code' => $card->postal_code ?? '',
+            'village_id' => $card->village_id,
+            'hamlet_id' => $card->hamlet_id ?: '',
+            'neighborhood_unit_id' => $card->neighborhood_unit_id ?: '',
+            'issued_date' => $card->issued_date?->format('Y-m-d') ?? '',
+            'status' => $card->status,
+        ];
+        $this->syncVillageSearch($card->village);
+        $this->formOpen = true;
+        $this->resetValidation();
+    }
+
+    public function closeForm(): void
+    {
+        $this->formOpen = false;
+        $this->editingUid = null;
+        $this->familyCardVillageSearch = '';
+        $this->selectedVillageLabel = '';
+        $this->resetValidation();
+    }
+
+    public function openAddMemberFromEdit(): void
+    {
+        abort_unless($this->editingUid, 404);
+        $card = $this->findCard($this->editingUid);
+        $this->formOpen = false;
+        $this->editingUid = null;
+        $this->detailUid = $card->uid;
+        $this->openAddMember();
+    }
+
+    public function openDetail(string $uid): void
+    {
+        $this->findCard($uid);
+        $this->detailUid = $uid;
+    }
+
+    public function closeDetail(): void
+    {
+        $this->detailUid = null;
+        $this->closeMemberModal();
+        $this->closeDocumentModal();
+    }
+
+    public function openDocumentUpload(): void
+    {
+        abort_unless($this->detailUid && $this->user()->hasPermission('population.update'), 403);
+        $card = $this->findCard($this->detailUid);
+        $this->documentForm = [
+            'issued_date' => $card->issued_date?->format('Y-m-d') ?? now()->format('Y-m-d'),
+            'reference_number' => '',
+            'issuer_name' => '',
+            'issuer_nip' => '',
+        ];
+        $this->documentFile = null;
+        $this->documentModalOpen = true;
+        $this->resetValidation();
+    }
+
+    public function closeDocumentModal(): void
+    {
+        $this->documentModalOpen = false;
+        $this->documentForm = [];
+        $this->documentFile = null;
+        $this->resetValidation();
+    }
+
+    public function saveDocument(): void
+    {
+        abort_unless($this->detailUid && $this->user()->hasPermission('population.update'), 403);
+        $card = $this->findCard($this->detailUid);
+        $validated = $this->validate([
+            'documentForm.issued_date' => ['required', 'date', 'before_or_equal:today'],
+            'documentForm.reference_number' => ['nullable', 'string', 'max:255'],
+            'documentForm.issuer_name' => ['required', 'string', 'max:255'],
+            'documentForm.issuer_nip' => ['nullable', 'string', 'max:32'],
+            'documentFile' => ['required', 'file', 'mimes:pdf', 'max:5120'],
+        ]);
+
+        $sha256 = hash_file('sha256', $this->documentFile->getRealPath());
+        $path = $this->documentFile->store('family-card-documents', 'local');
+
+        try {
+            FamilyCardDocument::query()->create([
+                ...$validated['documentForm'],
+                'family_card_id' => $card->id,
+                'pdf_path' => $path,
+                'sha256' => $sha256,
+                'source_type' => 'MANUAL_UPLOAD',
+                'verification_status' => 'PENDING',
+                'uploaded_by' => $this->user()->id,
+            ]);
+        } catch (\Throwable $exception) {
+            Storage::disk('local')->delete($path);
+            throw $exception;
+        }
+
+        $this->notice = 'PDF Dukcapil tersimpan secara privat dan menunggu verifikasi.';
+        $this->error = null;
+        $this->flash++;
+        $this->closeDocumentModal();
+    }
+
+    public function verifyDocument(string $uid): void
+    {
+        abort_unless($this->user()->hasPermission('population.verify'), 403);
+        $document = FamilyCardDocument::query()
+            ->whereHas('familyCard', fn (Builder $query) => $this->applyScope($query))
+            ->where('uid', $uid)
+            ->where('verification_status', 'PENDING')
+            ->firstOrFail();
+        $document->update([
+            'verification_status' => 'VERIFIED',
+            'verified_by' => $this->user()->id,
+            'verified_at' => now(),
+        ]);
+        $this->notice = 'Dokumen resmi telah diverifikasi dan tersedia untuk dilihat.';
+        $this->error = null;
+        $this->flash++;
+    }
+
+    public function openAddMember(): void
+    {
+        abort_unless($this->detailUid && ($this->user()->hasPermission('population.create') || $this->user()->hasPermission('population.update')), 403);
+        $this->findCard($this->detailUid);
+        $this->memberMode = 'choice';
+        $this->memberForm = $this->defaultMemberForm();
+        $this->memberSearch = '';
+        $this->selectedResidentId = '';
+        $this->managingMemberUid = null;
+        $this->memberModalOpen = true;
+        $this->resetValidation();
+    }
+
+    public function chooseMemberMode(string $mode): void
+    {
+        abort_unless(in_array($mode, ['new', 'existing'], true), 404);
+        abort_unless($this->user()->hasPermission($mode === 'new' ? 'population.create' : 'population.update'), 403);
+        $this->memberMode = $mode;
+        $this->memberForm = $this->defaultMemberForm();
+        $this->memberSearch = '';
+        $this->selectedResidentId = '';
+        $this->resetValidation();
+    }
+
+    public function openManageMember(string $uid): void
+    {
+        abort_unless($this->detailUid && $this->user()->hasPermission('population.update'), 403);
+        $card = $this->findCard($this->detailUid);
+        $resident = $this->scopedResidents()->where('uid', $uid)->where('family_card_number', $card->number)->firstOrFail();
+        $this->memberMode = 'manage';
+        $this->managingMemberUid = $uid;
+        $this->memberForm = [
+            ...$this->defaultMemberForm(),
+            'family_relationship' => $resident->family_relationship,
+            'target_card_uid' => $card->uid,
+        ];
+        $this->memberModalOpen = true;
+        $this->resetValidation();
+    }
+
+    public function closeMemberModal(): void
+    {
+        $this->memberModalOpen = false;
+        $this->memberMode = 'choice';
+        $this->memberSearch = '';
+        $this->selectedResidentId = '';
+        $this->managingMemberUid = null;
+        $this->memberForm = [];
+        $this->resetValidation();
+    }
+
+    public function saveMember(ManagePopulationChange $changes): void
+    {
+        abort_unless($this->detailUid, 404);
+        $card = $this->findCard($this->detailUid);
+
+        if ($this->memberMode === 'new') {
+            abort_unless($this->user()->hasPermission('population.create'), 403);
+            $validated = $this->validate($this->newMemberRules())['memberForm'];
+            $payload = [
+                ...array_fill_keys(PopulationData::FIELDS, null),
+                ...$validated,
+                'family_card_number' => $card->number,
+                'current_address' => $card->address,
+                'village_id' => $card->village_id,
+                'hamlet_id' => $card->hamlet_id,
+                'neighborhood_unit_id' => $card->neighborhood_unit_id,
+                'citizenship' => 'INDONESIAN_CITIZEN',
+                'resident_status' => 'PERMANENT',
+                'life_status' => 'ALIVE',
+                'has_disability' => false,
+                'has_birth_certificate' => false,
+                'has_marriage_certificate' => false,
+                'has_divorce_certificate' => false,
+            ];
+            $changes->create($this->user(), $payload);
+            $message = 'Anggota baru ditambahkan dan menunggu verifikasi.';
+        } elseif ($this->memberMode === 'existing') {
+            abort_unless($this->user()->hasPermission('population.update'), 403);
+            $validated = $this->validate([
+                'selectedResidentId' => ['required', 'integer', Rule::exists('residents', 'id')],
+                'memberForm.family_relationship' => ['required', Rule::in(array_keys($this->relationshipOptions()))],
+            ]);
+            $resident = $this->scopedResidents()
+                ->whereKey($validated['selectedResidentId'])
+                ->where('verification_status', 'VERIFIED')
+                ->where('family_card_number', '!=', $card->number)
+                ->firstOrFail();
+            $payload = PopulationData::fromModel($resident);
+            $payload['family_card_number'] = $card->number;
+            $payload['family_relationship'] = $validated['memberForm']['family_relationship'];
+            $payload['current_address'] = $card->address;
+            $payload['village_id'] = $card->village_id;
+            $payload['hamlet_id'] = $card->hamlet_id;
+            $payload['neighborhood_unit_id'] = $card->neighborhood_unit_id;
+            $this->submitMemberUpdate($changes, $resident, $payload);
+            $message = 'Pemindahan anggota diajukan untuk verifikasi.';
+        } elseif ($this->memberMode === 'manage') {
+            abort_unless($this->user()->hasPermission('population.update'), 403);
+            $validated = $this->validate([
+                'memberForm.family_relationship' => ['required', Rule::in(array_keys($this->relationshipOptions()))],
+                'memberForm.target_card_uid' => ['required', 'string', Rule::exists('family_cards', 'uid')],
+            ])['memberForm'];
+            $resident = $this->scopedResidents()->where('uid', $this->managingMemberUid)->where('family_card_number', $card->number)->firstOrFail();
+            $targetCard = $this->findCard($validated['target_card_uid']);
+            $payload = PopulationData::fromModel($resident);
+            $payload['family_card_number'] = $targetCard->number;
+            $payload['family_relationship'] = $validated['family_relationship'];
+            $payload['current_address'] = $targetCard->address;
+            $payload['village_id'] = $targetCard->village_id;
+            $payload['hamlet_id'] = $targetCard->hamlet_id;
+            $payload['neighborhood_unit_id'] = $targetCard->neighborhood_unit_id;
+            $this->submitMemberUpdate($changes, $resident, $payload);
+            $message = $targetCard->is($card) ? 'Perubahan hubungan keluarga diajukan untuk verifikasi.' : 'Pemindahan anggota diajukan untuk verifikasi.';
+        } else {
+            abort(422);
+        }
+
+        $this->notice = $message;
+        $this->error = null;
+        $this->flash++;
+        $this->closeMemberModal();
+    }
+
+    public function save(ManagePopulationChange $changes): void
+    {
+        abort_unless($this->user()->hasPermission($this->editingUid ? 'population.update' : 'population.create'), 403);
+        $card = $this->editingUid ? $this->findCard($this->editingUid) : null;
+        $validated = $this->validate($this->rules($card?->id))['familyCardForm'];
+        $this->validateRelations($validated, $card);
+
+        $selectedHead = $validated['head_resident_id']
+            ? $this->scopedResidents()->whereKey($validated['head_resident_id'])->firstOrFail()
+            : null;
+        $headNeedsVerification = $card
+            && $selectedHead
+            && $card->head_resident_id !== $selectedHead->id
+            && $selectedHead->family_relationship !== 'HEAD';
+
+        if ($headNeedsVerification) {
+            $residentPayload = PopulationData::fromModel($selectedHead);
+            $residentPayload['family_relationship'] = 'HEAD';
+
+            try {
+                $changes->update($this->user(), $selectedHead, $residentPayload);
+            } catch (ValidationException $exception) {
+                throw ValidationException::withMessages([
+                    'familyCardForm.head_resident_id' => $exception->validator->errors()->first('populationForm') ?: 'Pergantian kepala keluarga tidak dapat diajukan.',
+                ]);
+            }
+        }
+
+        $payload = [
+            ...$validated,
+            'head_resident_id' => $headNeedsVerification ? $card->head_resident_id : ($validated['head_resident_id'] ?: null),
+            'hamlet_id' => $validated['hamlet_id'] ?: null,
+            'neighborhood_unit_id' => $validated['neighborhood_unit_id'] ?: null,
+            'issued_date' => $validated['issued_date'] ?: null,
+        ];
+
+        $card ? $card->update($payload) : FamilyCard::query()->create($payload);
+
+        $this->notice = $headNeedsVerification
+            ? 'Data KK diperbarui. Pergantian kepala keluarga menunggu verifikasi.'
+            : ($card ? 'Kartu Keluarga berhasil diperbarui.' : 'Kartu Keluarga berhasil ditambahkan.');
+        $this->error = null;
+        $this->flash++;
+        $this->closeForm();
+    }
+
+    public function delete(string $uid): void
+    {
+        abort_unless($this->user()->hasPermission('population.delete'), 403);
+        $card = $this->findCard($uid);
+
+        if ($card->members()->exists()) {
+            $this->error = 'Kartu Keluarga masih memiliki anggota. Pindahkan atau arsipkan data anggota terlebih dahulu.';
+            $this->notice = null;
+            $this->flash++;
+
+            return;
+        }
+
+        $card->delete();
+        $this->notice = 'Kartu Keluarga berhasil dihapus.';
+        $this->error = null;
+        $this->flash++;
+    }
+
+    public function nextPage(): void
+    {
+        if ($this->page < $this->tableData()['lastPage']) {
+            $this->page++;
+        }
+    }
+
+    public function previousPage(): void
+    {
+        $this->page = max(1, $this->page - 1);
+    }
+
+    public function render(): View
+    {
+        return view('livewire.family-cards', [
+            'table' => $this->tableData(),
+            'stats' => $this->stats(),
+            'detailCard' => $this->detailCard(),
+            'options' => $this->formOptions(),
+            'memberCandidates' => $this->memberCandidates(),
+            'relationshipOptions' => $this->relationshipOptions(),
+            'targetCardOptions' => $this->targetCardOptions(),
+            'religionOptions' => $this->religionOptions(),
+            'maritalStatusOptions' => $this->maritalStatusOptions(),
+            'educationOptions' => $this->educationOptions(),
+            'canCreate' => $this->user()->hasPermission('population.create'),
+            'canUpdate' => $this->user()->hasPermission('population.update'),
+            'canDelete' => $this->user()->hasPermission('population.delete'),
+            'canVerify' => $this->user()->hasPermission('population.verify'),
+        ]);
+    }
+
+    private function rules(?int $ignoreId): array
+    {
+        return [
+            'familyCardForm.number' => ['required', 'digits:16', Rule::unique('family_cards', 'number')->ignore($ignoreId)],
+            'familyCardForm.head_resident_id' => ['nullable', 'integer', Rule::exists('residents', 'id')],
+            'familyCardForm.address' => ['required', 'string', 'max:2000'],
+            'familyCardForm.postal_code' => ['nullable', 'digits_between:5,10'],
+            'familyCardForm.village_id' => ['required', 'integer', Rule::exists('villages', 'id')],
+            'familyCardForm.hamlet_id' => ['nullable', 'integer', Rule::exists('hamlets', 'id')],
+            'familyCardForm.neighborhood_unit_id' => ['nullable', 'integer', Rule::exists('neighborhood_units', 'id')],
+            'familyCardForm.issued_date' => ['nullable', 'date', 'before_or_equal:today'],
+            'familyCardForm.status' => ['required', Rule::in(['ACTIVE', 'INACTIVE'])],
+        ];
+    }
+
+    private function newMemberRules(): array
+    {
+        return [
+            'memberForm.nik' => ['required', 'digits:16', Rule::unique('residents', 'nik')],
+            'memberForm.full_name' => ['required', 'string', 'max:255'],
+            'memberForm.gender' => ['required', Rule::in(['MALE', 'FEMALE'])],
+            'memberForm.birth_place' => ['required', 'string', 'max:255'],
+            'memberForm.birth_date' => ['required', 'date', 'before_or_equal:today'],
+            'memberForm.religion' => ['required', Rule::in(array_keys($this->religionOptions()))],
+            'memberForm.marital_status' => ['required', Rule::in(array_keys($this->maritalStatusOptions()))],
+            'memberForm.marriage_registration_status' => ['required', Rule::in(['UNKNOWN', 'NOT_APPLICABLE', 'REGISTERED', 'UNREGISTERED'])],
+            'memberForm.family_relationship' => ['required', Rule::in(array_keys($this->relationshipOptions()))],
+            'memberForm.occupation' => ['required', 'string', 'max:255'],
+            'memberForm.education' => ['required', Rule::in(array_keys($this->educationOptions()))],
+        ];
+    }
+
+    private function submitMemberUpdate(ManagePopulationChange $changes, Resident $resident, array $payload): void
+    {
+        try {
+            $changes->update($this->user(), $resident, $payload);
+        } catch (ValidationException $exception) {
+            throw ValidationException::withMessages([
+                'memberForm' => $exception->validator->errors()->first('populationForm') ?: 'Perubahan anggota tidak dapat diajukan.',
+            ]);
+        }
+    }
+
+    private function validateRelations(array $payload, ?FamilyCard $card): void
+    {
+        if (! $this->scopedVillages()->whereKey($payload['village_id'])->exists()) {
+            abort(403);
+        }
+
+        if ($payload['hamlet_id'] && ! Hamlet::query()->whereKey($payload['hamlet_id'])->where('village_id', $payload['village_id'])->exists()) {
+            $this->addError('familyCardForm.hamlet_id', 'Dusun tidak termasuk dalam desa yang dipilih.');
+        }
+
+        if ($payload['neighborhood_unit_id'] && ! NeighborhoodUnit::query()->whereKey($payload['neighborhood_unit_id'])->where('hamlet_id', $payload['hamlet_id'])->exists()) {
+            $this->addError('familyCardForm.neighborhood_unit_id', 'RT/RW tidak termasuk dalam dusun yang dipilih.');
+        }
+
+        if ($card && $card->number !== $payload['number'] && $card->members()->exists()) {
+            $this->addError('familyCardForm.number', 'Nomor KK tidak dapat diubah selama masih memiliki anggota.');
+        }
+
+        if ($payload['head_resident_id']) {
+            $validHead = $this->scopedResidents()->whereKey($payload['head_resident_id'])->where('family_card_number', $payload['number'])->where('verification_status', 'VERIFIED')->exists();
+            if (! $validHead) {
+                $this->addError('familyCardForm.head_resident_id', 'Kepala keluarga harus merupakan penduduk terverifikasi pada nomor KK ini.');
+            }
+        }
+
+        if ($this->getErrorBag()->isNotEmpty()) {
+            throw ValidationException::withMessages($this->getErrorBag()->toArray());
+        }
+    }
+
+    private function tableData(): array
+    {
+        $query = $this->scopedCards()->with(['head', 'village', 'hamlet', 'neighborhoodUnit'])->withCount('members');
+        $query->when($this->search, function (Builder $query): void {
+            $term = '%'.$this->search.'%';
+            $query->where(fn (Builder $query) => $query->where('number', 'like', $term)->orWhere('address', 'like', $term)->orWhereHas('head', fn (Builder $query) => $query->where('full_name', 'like', $term)));
+        });
+        $query->when($this->statusFilter, fn (Builder $query) => $query->where('status', $this->statusFilter));
+
+        $perPage = 12;
+        $total = (clone $query)->count();
+        $lastPage = max(1, (int) ceil($total / $perPage));
+        $this->page = min($this->page, $lastPage);
+
+        return [
+            'rows' => $query->orderBy('number')->offset(($this->page - 1) * $perPage)->limit($perPage)->get(),
+            'total' => $total, 'page' => $this->page, 'lastPage' => $lastPage,
+            'from' => $total ? (($this->page - 1) * $perPage) + 1 : 0,
+            'to' => min($this->page * $perPage, $total),
+        ];
+    }
+
+    private function stats(): array
+    {
+        $cards = $this->scopedCards();
+
+        return [
+            'total' => (clone $cards)->count(),
+            'active' => (clone $cards)->where('status', 'ACTIVE')->count(),
+            'members' => $this->scopedResidents()->where('verification_status', 'VERIFIED')->whereIn('family_card_number', (clone $cards)->select('number'))->count(),
+            'withoutHead' => (clone $cards)->whereNull('head_resident_id')->count(),
+        ];
+    }
+
+    private function detailCard(): ?FamilyCard
+    {
+        return $this->detailUid
+            ? $this->scopedCards()->with(['head', 'members' => fn ($query) => $query->with(['changeRequests' => fn ($query) => $query->where('status', 'PENDING')])->orderByRaw("case when family_relationship = 'HEAD' then 0 else 1 end")->orderBy('full_name'), 'village.district.regency.province', 'hamlet', 'neighborhoodUnit', 'documents' => fn ($query) => $query->with(['uploader', 'verifier'])->latest('issued_date')->latest('id')])->where('uid', $this->detailUid)->firstOrFail()
+            : null;
+    }
+
+    private function formOptions(): array
+    {
+        $villageId = $this->familyCardForm['village_id'] ?? null;
+        $hamletId = $this->familyCardForm['hamlet_id'] ?? null;
+        $number = $this->familyCardForm['number'] ?? null;
+
+        return [
+            'villages' => $this->lazyVillageOptions(),
+            'hamlets' => $villageId ? Hamlet::query()->where('village_id', $villageId)->orderBy('name')->pluck('name', 'id')->all() : [],
+            'neighborhoods' => $hamletId ? NeighborhoodUnit::query()->where('hamlet_id', $hamletId)->orderBy('rw')->orderBy('rt')->get()->mapWithKeys(fn (NeighborhoodUnit $unit) => [$unit->id => "RT {$unit->rt} / RW {$unit->rw}"])->all() : [],
+            'heads' => $number ? $this->scopedResidents()->where('family_card_number', $number)->where('verification_status', 'VERIFIED')->orderByRaw("case when family_relationship = 'HEAD' then 0 else 1 end")->orderBy('full_name')->get()->mapWithKeys(fn (Resident $resident) => [$resident->id => $resident->full_name.' · '.$resident->nik.' · '.($this->relationshipOptions()[$resident->family_relationship] ?? str($resident->family_relationship)->headline())])->all() : [],
+        ];
+    }
+
+    private function memberCandidates(): array
+    {
+        if (! $this->detailUid || $this->memberMode !== 'existing' || mb_strlen(trim($this->memberSearch)) < 2) {
+            return [];
+        }
+
+        $card = $this->findCard($this->detailUid);
+        $term = '%'.trim($this->memberSearch).'%';
+
+        return $this->scopedResidents()
+            ->with('familyCard')
+            ->where('verification_status', 'VERIFIED')
+            ->where('family_card_number', '!=', $card->number)
+            ->whereDoesntHave('changeRequests', fn (Builder $query) => $query->where('status', 'PENDING'))
+            ->where(fn (Builder $query) => $query->where('full_name', 'like', $term)->orWhere('nik', 'like', $term))
+            ->orderBy('full_name')
+            ->limit(12)
+            ->get()
+            ->map(fn (Resident $resident) => [
+                'id' => $resident->id,
+                'name' => $resident->full_name,
+                'nik' => $resident->nik,
+                'family_card_number' => $resident->family_card_number,
+            ])
+            ->all();
+    }
+
+    private function targetCardOptions(): array
+    {
+        if (! $this->detailUid || $this->memberMode !== 'manage') {
+            return [];
+        }
+
+        return $this->scopedCards()
+            ->where('status', 'ACTIVE')
+            ->with('head')
+            ->orderBy('number')
+            ->get()
+            ->mapWithKeys(fn (FamilyCard $card) => [$card->uid => $card->number.' · '.($card->head?->full_name ?? 'Belum ada kepala keluarga')])
+            ->all();
+    }
+
+    private function relationshipOptions(): array
+    {
+        return [
+            'HEAD' => 'Kepala Keluarga', 'HUSBAND' => 'Suami', 'WIFE' => 'Istri',
+            'CHILD' => 'Anak', 'CHILD_IN_LAW' => 'Menantu', 'GRANDCHILD' => 'Cucu',
+            'PARENT' => 'Orang Tua', 'PARENT_IN_LAW' => 'Mertua', 'RELATIVE' => 'Famili Lain',
+            'OTHER' => 'Lainnya',
+        ];
+    }
+
+    private function religionOptions(): array
+    {
+        return [
+            'ISLAM' => 'Islam', 'PROTESTANT' => 'Kristen', 'CATHOLIC' => 'Katolik',
+            'HINDU' => 'Hindu', 'BUDDHIST' => 'Buddha', 'CONFUCIAN' => 'Khonghucu',
+            'BELIEF' => 'Kepercayaan',
+        ];
+    }
+
+    private function maritalStatusOptions(): array
+    {
+        return ['SINGLE' => 'Belum Kawin', 'MARRIED' => 'Kawin', 'DIVORCED' => 'Cerai Hidup', 'WIDOWED' => 'Cerai Mati'];
+    }
+
+    private function educationOptions(): array
+    {
+        return [
+            'NONE' => 'Tidak/Belum Sekolah', 'ELEMENTARY' => 'SD/Sederajat',
+            'JUNIOR_HIGH' => 'SMP/Sederajat', 'SENIOR_HIGH' => 'SMA/Sederajat',
+            'DIPLOMA' => 'Diploma', 'BACHELOR' => 'Sarjana', 'POSTGRADUATE' => 'Pascasarjana',
+        ];
+    }
+
+    private function defaultMemberForm(): array
+    {
+        return [
+            'nik' => '', 'full_name' => '', 'gender' => '', 'birth_place' => '',
+            'birth_date' => '', 'religion' => 'ISLAM', 'marital_status' => 'SINGLE',
+            'marriage_registration_status' => 'NOT_APPLICABLE',
+            'family_relationship' => 'OTHER', 'occupation' => '', 'education' => '',
+            'target_card_uid' => $this->detailUid ?? '',
+        ];
+    }
+
+    private function defaultForm(): array
+    {
+        return ['number' => '', 'head_resident_id' => '', 'address' => '', 'postal_code' => '', 'village_id' => $this->user()->scope_type === 'village' ? $this->user()->scope_id : '', 'hamlet_id' => '', 'neighborhood_unit_id' => '', 'issued_date' => '', 'status' => 'ACTIVE'];
+    }
+
+    private function lazyVillageOptions(): array
+    {
+        $search = trim($this->familyCardVillageSearch);
+
+        if (! $this->formOpen || mb_strlen($search) < 2) {
+            return [];
+        }
+
+        if ($search === $this->selectedVillageLabel && ! empty($this->familyCardForm['village_id'])) {
+            return [[
+                'value' => $this->familyCardForm['village_id'],
+                'label' => $this->selectedVillageLabel,
+                'description' => 'Desa/kelurahan terpilih',
+            ]];
+        }
+
+        return $this->scopedVillages()
+            ->with('district.regency.province')
+            ->where('name', 'like', '%'.$search.'%')
+            ->orderBy('name')
+            ->limit(20)
+            ->get()
+            ->map(fn (Village $village) => [
+                'value' => $village->id,
+                'label' => $village->name,
+                'description' => collect([
+                    $village->district?->name,
+                    $village->district?->regency?->name,
+                    $village->district?->regency?->province?->name,
+                ])->filter()->implode(' · '),
+            ])
+            ->all();
+    }
+
+    private function syncVillageSearch(?Village $village = null): void
+    {
+        $village ??= ! empty($this->familyCardForm['village_id'])
+            ? $this->scopedVillages()->find($this->familyCardForm['village_id'])
+            : null;
+        $this->selectedVillageLabel = $village?->name ?? '';
+        $this->familyCardVillageSearch = $this->selectedVillageLabel;
+    }
+
+    private function findCard(string $uid): FamilyCard
+    {
+        return $this->scopedCards()->where('uid', $uid)->firstOrFail();
+    }
+
+    private function scopedCards(): Builder
+    {
+        return $this->applyScope(FamilyCard::query());
+    }
+
+    private function scopedResidents(): Builder
+    {
+        return $this->applyScope(Resident::query());
+    }
+
+    private function applyScope(Builder $query): Builder
+    {
+        $user = $this->user();
+        if ($user->roles()->where('code', 'super_admin')->exists()) {
+            return $query;
+        }
+
+        return match ($user->scope_type) {
+            'village' => $query->where('village_id', $user->scope_id),
+            'district' => $query->whereHas('village', fn (Builder $query) => $query->where('district_id', $user->scope_id)),
+            'regency' => $query->whereHas('village.district', fn (Builder $query) => $query->where('regency_id', $user->scope_id)),
+            default => $query->whereRaw('1 = 0'),
+        };
+    }
+
+    private function scopedVillages(): Builder
+    {
+        $user = $this->user();
+        $query = Village::query();
+        if ($user->roles()->where('code', 'super_admin')->exists()) {
+            return $query;
+        }
+
+        return match ($user->scope_type) {
+            'village' => $query->whereKey($user->scope_id),
+            'district' => $query->where('district_id', $user->scope_id),
+            'regency' => $query->whereHas('district', fn (Builder $query) => $query->where('regency_id', $user->scope_id)),
+            default => $query->whereRaw('1 = 0'),
+        };
+    }
+
+    private function user(): User
+    {
+        return auth()->user() ?? abort(403);
+    }
+}

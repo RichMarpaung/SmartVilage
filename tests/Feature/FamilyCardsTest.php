@@ -1,0 +1,302 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Actions\ManagePopulationChange;
+use App\Livewire\Dashboard;
+use App\Livewire\FamilyCards;
+use App\Models\FamilyCard;
+use App\Models\PopulationChangeRequest;
+use App\Models\Resident;
+use App\Models\User;
+use Database\Seeders\DatabaseSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
+use Livewire\Livewire;
+use Tests\TestCase;
+
+class FamilyCardsTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->seed(DatabaseSeeder::class);
+    }
+
+    public function test_family_cards_are_a_population_submodule_and_seeded_residents_are_linked(): void
+    {
+        $operator = User::query()->where('username', 'operator_desa')->firstOrFail();
+        $this->actingAs($operator);
+        session(['smart_village_role' => 'village', 'smart_village_role_code' => 'operator_desa', 'smart_village_user_name' => $operator->name]);
+
+        $this->assertTrue(Schema::hasTable('family_cards'));
+        $this->assertTrue(Schema::hasTable('family_card_documents'));
+        $this->assertTrue(Schema::hasColumn('family_cards', 'postal_code'));
+        $this->assertTrue(Schema::hasColumn('residents', 'marriage_registration_status'));
+        $this->assertDatabaseHas('family_cards', ['number' => '7306010101900000']);
+
+        Livewire::test(Dashboard::class)
+            ->assertSee('Kependudukan')
+            ->assertSee('Data Penduduk')
+            ->assertSee('Kartu Keluarga')
+            ->call('showPage', 'population_family_cards')
+            ->assertSet('activePage', 'population_family_cards')
+            ->assertSee('Total Kartu Keluarga')
+            ->assertSee('7306010101900000');
+    }
+
+    public function test_operator_can_create_update_and_delete_an_empty_family_card(): void
+    {
+        $operator = User::query()->where('username', 'operator_desa')->firstOrFail();
+        $this->actingAs($operator);
+
+        Livewire::test(FamilyCards::class)
+            ->call('openCreate')
+            ->set('familyCardForm.number', '7306010202900000')
+            ->set('familyCardForm.address', 'Dusun Katangka')
+            ->call('save')
+            ->assertHasNoErrors()
+            ->assertSee('7306010202900000');
+
+        $card = FamilyCard::query()->where('number', '7306010202900000')->firstOrFail();
+
+        Livewire::test(FamilyCards::class)
+            ->call('openEdit', $card->uid)
+            ->set('familyCardForm.address', 'Alamat KK Diperbarui')
+            ->call('save')
+            ->assertHasNoErrors();
+
+        $this->assertSame('Alamat KK Diperbarui', $card->fresh()->address);
+
+        Livewire::test(FamilyCards::class)
+            ->call('delete', $card->uid)
+            ->assertHasNoErrors();
+
+        $this->assertDatabaseMissing('family_cards', ['id' => $card->id]);
+    }
+
+    public function test_family_card_village_select_loads_search_results_lazily(): void
+    {
+        $operator = User::query()->where('username', 'operator_desa')->firstOrFail();
+        $card = FamilyCard::query()->where('number', '7306010101900000')->firstOrFail();
+        $this->actingAs($operator);
+
+        Livewire::test(FamilyCards::class)
+            ->call('openEdit', $card->uid)
+            ->assertSet('familyCardVillageSearch', $card->village->name)
+            ->assertSet('familyCardForm.village_id', $card->village_id)
+            ->assertSee('Desa/kelurahan terpilih')
+            ->set('familyCardVillageSearch', 'Ka')
+            ->assertSet('familyCardForm.village_id', '')
+            ->assertSee($card->village->name)
+            ->call('selectFamilyCardVillage', $card->village_id)
+            ->assertSet('familyCardForm.village_id', $card->village_id)
+            ->assertSet('familyCardVillageSearch', $card->village->name);
+    }
+
+    public function test_family_card_with_members_cannot_be_deleted_and_can_be_printed(): void
+    {
+        $operator = User::query()->where('username', 'operator_desa')->firstOrFail();
+        $card = FamilyCard::query()->where('number', '7306010101900000')->firstOrFail();
+        $this->actingAs($operator);
+
+        Livewire::test(FamilyCards::class)
+            ->call('openDetail', $card->uid)
+            ->assertSee('Warga Desa')
+            ->call('delete', $card->uid)
+            ->assertSee('masih memiliki anggota');
+
+        $this->get(route('family-cards.print', $card->uid))
+            ->assertOk()
+            ->assertSee('DRAF DATA KELUARGA')
+            ->assertSee('BUKAN DOKUMEN KEPENDUDUKAN RESMI')
+            ->assertSee('Gol. Darah')
+            ->assertSee('No. KITAP/KITAS')
+            ->assertSee('Warga Desa');
+
+        $this->assertDatabaseHas('family_cards', ['id' => $card->id]);
+    }
+
+    public function test_official_pdf_is_private_until_a_verifier_approves_it(): void
+    {
+        Storage::fake('local');
+        $operator = User::query()->where('username', 'operator_desa')->firstOrFail();
+        $reviewer = User::query()->where('username', 'kasi_pemerintahan')->firstOrFail();
+        $card = FamilyCard::query()->where('number', '7306010101900000')->firstOrFail();
+        $this->actingAs($operator);
+
+        Livewire::test(FamilyCards::class)
+            ->call('openDetail', $card->uid)
+            ->assertSee('Cetak Draf Data Keluarga')
+            ->call('openDocumentUpload')
+            ->set('documentForm.issued_date', '2026-07-16')
+            ->set('documentForm.reference_number', 'SIAK-2026-001')
+            ->set('documentForm.issuer_name', 'Kepala Disdukcapil Gowa')
+            ->set('documentForm.issuer_nip', '197001011990011001')
+            ->set('documentFile', UploadedFile::fake()->create('kk-resmi.pdf', 100, 'application/pdf'))
+            ->call('saveDocument')
+            ->assertHasNoErrors()
+            ->assertSee('Menunggu verifikasi');
+
+        $document = $card->documents()->firstOrFail();
+        Storage::disk('local')->assertExists($document->pdf_path);
+        $this->assertSame('PENDING', $document->verification_status);
+        $this->get(route('family-cards.documents.show', $document->uid))->assertNotFound();
+
+        $this->actingAs($reviewer);
+        Livewire::test(FamilyCards::class)
+            ->call('openDetail', $card->uid)
+            ->assertSee('Verifikasi')
+            ->call('verifyDocument', $document->uid)
+            ->assertHasNoErrors()
+            ->assertSee('Dokumen Resmi');
+
+        $this->assertSame('VERIFIED', $document->fresh()->verification_status);
+        $this->get(route('family-cards.documents.show', $document->uid))
+            ->assertOk()
+            ->assertHeader('content-type', 'application/pdf');
+    }
+
+    public function test_operator_can_add_a_new_resident_from_family_card_detail(): void
+    {
+        $operator = User::query()->where('username', 'operator_desa')->firstOrFail();
+        $card = FamilyCard::query()->where('number', '7306010101900000')->firstOrFail();
+        $this->actingAs($operator);
+
+        Livewire::test(FamilyCards::class)
+            ->call('openDetail', $card->uid)
+            ->assertSee('Tambah Anggota')
+            ->call('openAddMember')
+            ->assertSee('Penduduk Baru')
+            ->assertSee('Penduduk Terdaftar')
+            ->call('chooseMemberMode', 'new')
+            ->assertSee('Data keluarga sudah terisi otomatis')
+            ->set('memberForm.nik', '7306010202950002')
+            ->set('memberForm.full_name', 'Anak Keluarga')
+            ->set('memberForm.gender', 'FEMALE')
+            ->set('memberForm.family_relationship', 'CHILD')
+            ->set('memberForm.birth_place', 'Gowa')
+            ->set('memberForm.birth_date', '2015-02-02')
+            ->set('memberForm.religion', 'ISLAM')
+            ->set('memberForm.marital_status', 'SINGLE')
+            ->set('memberForm.education', 'ELEMENTARY')
+            ->set('memberForm.occupation', 'Pelajar')
+            ->call('saveMember')
+            ->assertHasNoErrors()
+            ->assertSee('Anak Keluarga')
+            ->assertSee('Menunggu verifikasi');
+
+        $resident = Resident::query()->where('nik', '7306010202950002')->firstOrFail();
+        $this->assertSame($card->number, $resident->family_card_number);
+        $this->assertSame($card->address, $resident->current_address);
+        $this->assertSame('PENDING', $resident->verification_status);
+        $this->assertDatabaseHas('population_change_requests', ['resident_id' => $resident->id, 'type' => 'CREATE', 'status' => 'PENDING']);
+    }
+
+    public function test_operator_can_find_and_propose_moving_an_existing_resident_to_a_family_card(): void
+    {
+        $operator = User::query()->where('username', 'operator_desa')->firstOrFail();
+        $targetCard = FamilyCard::query()->where('number', '7306010101900000')->firstOrFail();
+        $sourceResident = Resident::query()->create([
+            'nik' => '7306010303900003', 'family_card_number' => '7306010303900000',
+            'full_name' => 'Warga KK Lain', 'gender' => 'MALE', 'birth_place' => 'Gowa',
+            'birth_date' => '1990-03-03', 'religion' => 'ISLAM', 'citizenship' => 'INDONESIAN_CITIZEN',
+            'marital_status' => 'SINGLE', 'family_relationship' => 'OTHER', 'occupation' => 'Petani',
+            'education' => 'SENIOR_HIGH', 'current_address' => 'Alamat Lama',
+            'village_id' => $targetCard->village_id, 'hamlet_id' => $targetCard->hamlet_id,
+            'neighborhood_unit_id' => $targetCard->neighborhood_unit_id,
+            'resident_status' => 'PERMANENT', 'life_status' => 'ALIVE', 'verification_status' => 'VERIFIED',
+        ]);
+        FamilyCard::ensureForResident($sourceResident);
+        $this->actingAs($operator);
+
+        Livewire::test(FamilyCards::class)
+            ->call('openDetail', $targetCard->uid)
+            ->call('openAddMember')
+            ->call('chooseMemberMode', 'existing')
+            ->set('memberSearch', 'Warga KK Lain')
+            ->assertSee('KK asal 7306010303900000')
+            ->set('selectedResidentId', (string) $sourceResident->id)
+            ->set('memberForm.family_relationship', 'RELATIVE')
+            ->call('saveMember')
+            ->assertHasNoErrors();
+
+        $request = PopulationChangeRequest::query()->where('resident_id', $sourceResident->id)->where('type', 'UPDATE')->firstOrFail();
+        $this->assertSame('7306010303900000', $sourceResident->fresh()->family_card_number);
+        $this->assertSame($targetCard->number, $request->proposed_payload['family_card_number']);
+        $this->assertSame('RELATIVE', $request->proposed_payload['family_relationship']);
+    }
+
+    public function test_operator_can_propose_a_new_family_head_from_the_member_actions(): void
+    {
+        $operator = User::query()->where('username', 'operator_desa')->firstOrFail();
+        $reviewer = User::query()->where('username', 'kasi_pemerintahan')->firstOrFail();
+        $card = FamilyCard::query()->where('number', '7306010101900000')->firstOrFail();
+        $oldHead = $card->head;
+        $member = Resident::query()->create([
+            'nik' => '7306010404900004', 'family_card_number' => $card->number,
+            'full_name' => 'Calon Kepala Keluarga', 'gender' => 'MALE', 'birth_place' => 'Gowa',
+            'birth_date' => '1990-04-04', 'religion' => 'ISLAM', 'citizenship' => 'INDONESIAN_CITIZEN',
+            'marital_status' => 'MARRIED', 'family_relationship' => 'OTHER', 'occupation' => 'Petani',
+            'education' => 'SENIOR_HIGH', 'current_address' => $card->address,
+            'village_id' => $card->village_id, 'hamlet_id' => $card->hamlet_id,
+            'neighborhood_unit_id' => $card->neighborhood_unit_id,
+            'resident_status' => 'PERMANENT', 'life_status' => 'ALIVE', 'verification_status' => 'VERIFIED',
+        ]);
+        $this->actingAs($operator);
+
+        Livewire::test(FamilyCards::class)
+            ->call('openDetail', $card->uid)
+            ->call('openManageMember', $member->uid)
+            ->assertSee('Kelola Anggota')
+            ->set('memberForm.family_relationship', 'HEAD')
+            ->call('saveMember')
+            ->assertHasNoErrors();
+
+        $request = PopulationChangeRequest::query()->where('resident_id', $member->id)->where('status', 'PENDING')->firstOrFail();
+        app(ManagePopulationChange::class)->approve($reviewer, $request);
+
+        $this->assertSame($member->id, $card->fresh()->head_resident_id);
+        $this->assertSame('HEAD', $member->fresh()->family_relationship);
+        $this->assertSame('OTHER', $oldHead->fresh()->family_relationship);
+    }
+
+    public function test_edit_family_card_lists_all_verified_members_as_head_candidates(): void
+    {
+        $operator = User::query()->where('username', 'operator_desa')->firstOrFail();
+        $reviewer = User::query()->where('username', 'kasi_pemerintahan')->firstOrFail();
+        $card = FamilyCard::query()->where('number', '7306010101900000')->firstOrFail();
+        $oldHead = $card->head;
+        $member = Resident::query()->create([
+            'nik' => '7306010505900005', 'family_card_number' => $card->number,
+            'full_name' => 'Anggota Pilihan Kepala', 'gender' => 'FEMALE', 'birth_place' => 'Gowa',
+            'birth_date' => '1990-05-05', 'religion' => 'ISLAM', 'citizenship' => 'INDONESIAN_CITIZEN',
+            'marital_status' => 'MARRIED', 'family_relationship' => 'WIFE', 'occupation' => 'Guru',
+            'education' => 'BACHELOR', 'current_address' => $card->address,
+            'village_id' => $card->village_id, 'hamlet_id' => $card->hamlet_id,
+            'neighborhood_unit_id' => $card->neighborhood_unit_id,
+            'resident_status' => 'PERMANENT', 'life_status' => 'ALIVE', 'verification_status' => 'VERIFIED',
+        ]);
+        $this->actingAs($operator);
+
+        Livewire::test(FamilyCards::class)
+            ->call('openEdit', $card->uid)
+            ->assertSee('Anggota Pilihan Kepala')
+            ->assertSee('Istri')
+            ->set('familyCardForm.head_resident_id', $member->id)
+            ->call('save')
+            ->assertHasNoErrors()
+            ->assertSee('menunggu verifikasi');
+
+        $request = PopulationChangeRequest::query()->where('resident_id', $member->id)->where('status', 'PENDING')->firstOrFail();
+        $this->assertSame($oldHead->id, $card->fresh()->head_resident_id);
+
+        app(ManagePopulationChange::class)->approve($reviewer, $request);
+        $this->assertSame($member->id, $card->fresh()->head_resident_id);
+        $this->assertSame('OTHER', $oldHead->fresh()->family_relationship);
+    }
+}
