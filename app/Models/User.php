@@ -66,9 +66,46 @@ class User extends Authenticatable
 
     public function hasPermission(string $permissionCode): bool
     {
+        $activeRoleCode = $this->activeRoleCode();
+
+        if (! $activeRoleCode) {
+            return false;
+        }
+
         return $this->roles()
+            ->where('roles.code', $activeRoleCode)
             ->whereHas('permissions', fn ($query) => $query->where('code', $permissionCode))
             ->exists();
+    }
+
+    public function activeRoleCode(): ?string
+    {
+        $sessionRoleCode = app()->bound('session')
+            ? session()->get('smart_village_role_code')
+            : null;
+
+        if (is_string($sessionRoleCode) && $sessionRoleCode !== '' && $this->hasRole($sessionRoleCode)) {
+            return $sessionRoleCode;
+        }
+
+        $roleCodes = $this->roles()->limit(2)->pluck('code');
+
+        return $roleCodes->count() === 1 ? $roleCodes->first() : null;
+    }
+
+    public function hasActiveRole(string $roleCode): bool
+    {
+        return $this->activeRoleCode() === $roleCode;
+    }
+
+    public function hasRole(string $roleCode): bool
+    {
+        return $this->roles()->where('code', $roleCode)->exists();
+    }
+
+    public function isCitizen(): bool
+    {
+        return $this->hasActiveRole('masyarakat');
     }
 
     public function loginAudits(): HasMany

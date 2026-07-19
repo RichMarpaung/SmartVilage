@@ -4,7 +4,6 @@ namespace Database\Seeders;
 
 use App\Models\District;
 use App\Models\Regency;
-use App\Models\Resident;
 use App\Models\Role;
 use App\Models\User;
 use App\Models\Village;
@@ -16,23 +15,21 @@ class UserSeeder extends Seeder
 {
     public function run(): void
     {
-        $regency = Regency::where('code', '73.06')->firstOrFail();
-        $district = District::where('code', '73.06.01')->firstOrFail();
-        $village = Village::where('code', '73.06.01.2018')->firstOrFail();
-        $resident = Resident::where('nik', '7306010101900001')->firstOrFail();
+        $regency = Regency::where('code', '73.12')->firstOrFail();
+        $district = District::where('code', '73.12.02')->firstOrFail();
+        $village = Village::where('code', '73.12.02.2005')->firstOrFail();
 
         $users = [
             ['role' => 'super_admin', 'name' => 'Super Admin', 'email' => 'super_admin@smart-village.test', 'scope_type' => null, 'scope_id' => null, 'resident_id' => null],
-            ['role' => 'admin_kabupaten', 'name' => 'Admin Kabupaten', 'email' => 'admin.kabupaten@smart-village.test', 'scope_type' => 'regency', 'scope_id' => $regency->id, 'resident_id' => null],
-            ['role' => 'admin_kecamatan', 'name' => 'Admin Kecamatan', 'email' => 'admin.kecamatan@smart-village.test', 'scope_type' => 'district', 'scope_id' => $district->id, 'resident_id' => null],
-            ['role' => 'kepala_desa', 'name' => 'Kepala Desa', 'email' => 'kepala.desa@smart-village.test', 'scope_type' => 'village', 'scope_id' => $village->id, 'resident_id' => null],
-            ['role' => 'sekretaris_desa', 'name' => 'Sekretaris Desa', 'email' => 'sekdes@smart-village.test', 'scope_type' => 'village', 'scope_id' => $village->id, 'resident_id' => null],
-            ['role' => 'kaur_tata_usaha', 'name' => 'Kaur Tata Usaha', 'email' => 'kaur.tata.usaha@smart-village.test', 'scope_type' => 'village', 'scope_id' => $village->id, 'resident_id' => null],
-            ['role' => 'operator_desa', 'name' => 'Operator Desa', 'email' => 'operator.desa@smart-village.test', 'scope_type' => 'village', 'scope_id' => $village->id, 'resident_id' => null],
-            ['role' => 'kasi_pemerintahan', 'name' => 'Kasi Pemerintahan', 'email' => 'kasi.pemerintahan@smart-village.test', 'scope_type' => 'village', 'scope_id' => $village->id, 'resident_id' => null],
-            ['role' => 'petugas_loket', 'name' => 'Petugas Loket', 'email' => 'petugas.loket@smart-village.test', 'scope_type' => 'village', 'scope_id' => $village->id, 'resident_id' => null],
-            ['role' => 'operator_pelayanan', 'name' => 'Operator Pelayanan', 'email' => 'operator.pelayanan@smart-village.test', 'scope_type' => 'village', 'scope_id' => $village->id, 'resident_id' => null],
-            ['role' => 'masyarakat', 'name' => 'Warga Desa', 'email' => 'masyarakat@smart-village.test', 'scope_type' => null, 'scope_id' => null, 'resident_id' => $resident->id],
+            ['role' => 'admin_kabupaten', 'name' => 'Admin Kabupaten Soppeng', 'email' => 'admin.kabupaten@smart-village.test', 'scope_type' => 'regency', 'scope_id' => $regency->id, 'resident_id' => null],
+            ['role' => 'admin_kecamatan', 'name' => 'Admin Kecamatan Liliraja', 'email' => 'admin.kecamatan@smart-village.test', 'scope_type' => 'district', 'scope_id' => $district->id, 'resident_id' => null],
+            ['role' => 'kepala_desa', 'name' => 'Kepala Desa Jampu', 'email' => 'kepala.desa@smart-village.test', 'scope_type' => 'village', 'scope_id' => $village->id, 'resident_id' => null],
+            ['role' => 'sekretaris_desa', 'name' => 'Sekretaris Desa Jampu', 'email' => 'sekdes@smart-village.test', 'scope_type' => 'village', 'scope_id' => $village->id, 'resident_id' => null],
+            ['role' => 'kaur_tata_usaha', 'name' => 'Kaur Tata Usaha Desa Jampu', 'email' => 'kaur.tata.usaha@smart-village.test', 'scope_type' => 'village', 'scope_id' => $village->id, 'resident_id' => null],
+            ['role' => 'operator_desa', 'name' => 'Operator Desa Jampu', 'email' => 'operator.desa@smart-village.test', 'scope_type' => 'village', 'scope_id' => $village->id, 'resident_id' => null],
+            ['role' => 'kasi_pemerintahan', 'name' => 'Kasi Pemerintahan Desa Jampu', 'email' => 'kasi.pemerintahan@smart-village.test', 'scope_type' => 'village', 'scope_id' => $village->id, 'resident_id' => null],
+            ['role' => 'petugas_loket', 'name' => 'Petugas Loket Desa Jampu', 'email' => 'petugas.loket@smart-village.test', 'scope_type' => 'village', 'scope_id' => $village->id, 'resident_id' => null],
+            ['role' => 'operator_pelayanan', 'name' => 'Operator Pelayanan Desa Jampu', 'email' => 'operator.pelayanan@smart-village.test', 'scope_type' => 'village', 'scope_id' => $village->id, 'resident_id' => null],
         ];
 
         foreach ($users as $index => $data) {

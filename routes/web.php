@@ -1,8 +1,17 @@
 <?php
 
 use App\Actions\AuthenticatePortalUser;
-use App\Http\Controllers\PrintFamilyCardController;
+use App\Http\Controllers\AdministrationReportController;
+use App\Http\Controllers\PopulationReportController;
+use App\Http\Controllers\PrintBirthLetterController;
+use App\Http\Controllers\PrintDeathLetterController;
+use App\Http\Controllers\PrintMovementLetterController;
+use App\Http\Controllers\PrintOutgoingLetterController;
+use App\Http\Controllers\ShowDigitalArchiveVersionController;
 use App\Http\Controllers\ShowFamilyCardDocumentController;
+use App\Http\Controllers\ShowIncomingLetterAttachmentController;
+use App\Http\Controllers\ShowOutgoingLetterVersionController;
+use App\Http\Controllers\VoterDataReportController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
@@ -77,8 +86,20 @@ Route::post('/login/{role}', function (Request $request, string $role, Authentic
     return redirect()->route('dashboard');
 })->name('login.submit');
 Route::view('/dashboard', 'pages.dashboard')->name('dashboard');
-Route::get('/kependudukan/kartu-keluarga/{uid}/cetak', PrintFamilyCardController::class)->name('family-cards.print');
+Route::get('/kependudukan/kelahiran/{uid}/surat', PrintBirthLetterController::class)->name('birth-registrations.print');
+Route::get('/kependudukan/kematian/{uid}/surat', PrintDeathLetterController::class)->name('death-registrations.print');
+Route::get('/kependudukan/pindah-datang/{uid}/surat', PrintMovementLetterController::class)->name('movement-registrations.print');
+Route::get('/kependudukan/data-pemilih/cetak', [VoterDataReportController::class, 'print'])->name('voter-data.print');
+Route::get('/kependudukan/data-pemilih/unduh', [VoterDataReportController::class, 'download'])->name('voter-data.download');
 Route::get('/kependudukan/kartu-keluarga/dokumen/{uid}', ShowFamilyCardDocumentController::class)->name('family-cards.documents.show');
+Route::get('/kependudukan/laporan/cetak', [PopulationReportController::class, 'print'])->name('population-reports.print');
+Route::get('/kependudukan/laporan/unduh', [PopulationReportController::class, 'download'])->name('population-reports.download');
+Route::get('/administrasi-desa/surat-masuk/lampiran/{uid}', ShowIncomingLetterAttachmentController::class)->name('incoming-letter-attachments.show');
+Route::get('/administrasi-desa/surat-keluar/{uid}/cetak', PrintOutgoingLetterController::class)->name('outgoing-letters.print');
+Route::get('/administrasi-desa/surat-keluar/versi/{uid}', ShowOutgoingLetterVersionController::class)->name('outgoing-letter-versions.show');
+Route::get('/administrasi-desa/arsip/versi/{uid}', ShowDigitalArchiveVersionController::class)->name('digital-archive-versions.show');
+Route::get('/administrasi-desa/laporan/cetak', [AdministrationReportController::class, 'print'])->name('administration-reports.print');
+Route::get('/administrasi-desa/laporan/unduh', [AdministrationReportController::class, 'download'])->name('administration-reports.download');
 
 Route::get('/logout', function () {
     auth()->logout();

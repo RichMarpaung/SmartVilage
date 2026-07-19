@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Models\Village;
 use App\Support\PopulationData;
 use Database\Seeders\DatabaseSeeder;
+use Database\Seeders\TestCitizenSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Schema;
 use Livewire\Livewire;
@@ -24,6 +25,7 @@ class PopulationResidentsTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
+        $this->seed(TestCitizenSeeder::class);
     }
 
     public function test_population_schema_and_internal_contract_use_english_names(): void
@@ -116,7 +118,7 @@ class PopulationResidentsTest extends TestCase
     public function test_operator_can_open_resident_detail_with_casted_dates(): void
     {
         $operator = User::query()->where('username', 'operator_desa')->firstOrFail();
-        $resident = Resident::query()->where('nik', '7306010101900001')->firstOrFail();
+        $resident = Resident::query()->where('nik', '7312020101900001')->firstOrFail();
         $this->actingAs($operator);
 
         Livewire::test(PopulationResidents::class)
@@ -130,7 +132,7 @@ class PopulationResidentsTest extends TestCase
     public function test_verified_resident_edit_uses_change_request_wording(): void
     {
         $operator = User::query()->where('username', 'operator_desa')->firstOrFail();
-        $resident = Resident::query()->where('nik', '7306010101900001')->firstOrFail();
+        $resident = Resident::query()->where('nik', '7312020101900001')->firstOrFail();
         $this->actingAs($operator);
 
         Livewire::test(PopulationResidents::class)
@@ -144,17 +146,17 @@ class PopulationResidentsTest extends TestCase
     {
         $operator = User::query()->where('username', 'operator_desa')->firstOrFail();
         $reviewer = User::query()->where('username', 'kasi_pemerintahan')->firstOrFail();
-        $resident = Resident::query()->where('nik', '7306010101900001')->firstOrFail();
+        $resident = Resident::query()->where('nik', '7312020101900001')->firstOrFail();
         $payload = PopulationData::fromModel($resident);
         $payload['full_name'] = 'Nama Setelah Verifikasi';
 
         $request = app(ManagePopulationChange::class)->update($operator, $resident, $payload);
-        $this->assertSame('Warga Desa', $resident->fresh()->full_name);
+        $this->assertSame('Penduduk Contoh Jampu', $resident->fresh()->full_name);
 
         $this->actingAs($reviewer);
         Livewire::test(PopulationResidents::class)
             ->set('mode', 'pending')
-            ->assertSee('Warga Desa')
+            ->assertSee('Penduduk Contoh Jampu')
             ->call('openReview', $request->uid)
             ->assertSee('Data Saat Ini')
             ->assertSee('Nama Setelah Verifikasi')
@@ -170,7 +172,7 @@ class PopulationResidentsTest extends TestCase
     {
         $operator = User::query()->where('username', 'operator_desa')->firstOrFail();
         $reviewer = User::query()->where('username', 'kasi_pemerintahan')->firstOrFail();
-        $resident = Resident::query()->where('nik', '7306010101900001')->firstOrFail();
+        $resident = Resident::query()->where('nik', '7312020101900001')->firstOrFail();
 
         $this->actingAs($operator);
         Livewire::test(PopulationResidents::class)
@@ -199,7 +201,7 @@ class PopulationResidentsTest extends TestCase
     public function test_unchanged_verified_data_cannot_be_submitted_for_review(): void
     {
         $operator = User::query()->where('username', 'operator_desa')->firstOrFail();
-        $resident = Resident::query()->where('nik', '7306010101900001')->firstOrFail();
+        $resident = Resident::query()->where('nik', '7312020101900001')->firstOrFail();
         $this->actingAs($operator);
 
         Livewire::test(PopulationResidents::class)
@@ -218,7 +220,7 @@ class PopulationResidentsTest extends TestCase
     {
         $operator = User::query()->where('username', 'operator_desa')->firstOrFail();
         $reviewer = User::query()->where('username', 'kasi_pemerintahan')->firstOrFail();
-        $resident = Resident::query()->where('nik', '7306010101900001')->firstOrFail();
+        $resident = Resident::query()->where('nik', '7312020101900001')->firstOrFail();
         $payload = PopulationData::fromModel($resident);
         $payload['occupation'] = 'Pekerjaan Usulan';
         $request = app(ManagePopulationChange::class)->update($operator, $resident, $payload);

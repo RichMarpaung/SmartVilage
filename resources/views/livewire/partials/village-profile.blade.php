@@ -1,0 +1,32 @@
+@php($village = $villageData['village'])
+
+@if(!$village)
+    <section class="rounded-[1.7rem] border border-rose-100 bg-rose-50 p-6 text-rose-800"><h2 class="text-xl font-bold">Profil desa belum tersedia</h2><p class="mt-2 text-sm">Akun belum memiliki cakupan desa.</p></section>
+@else
+    <div class="space-y-6">
+        <section class="relative overflow-hidden rounded-[2rem] bg-gradient-to-br from-emerald-950 via-emerald-900 to-teal-800 p-6 text-white shadow-2xl shadow-emerald-950/20 sm:p-8">
+            <div class="pointer-events-none absolute -right-20 -top-24 h-72 w-72 rounded-full bg-white/10 blur-3xl"></div>
+            <div class="relative flex flex-col gap-5 sm:flex-row sm:items-center"><span class="grid h-20 w-20 shrink-0 place-items-center rounded-3xl bg-white/10 ring-1 ring-white/15"><x-icon name="building" class="h-9 w-9" /></span><div class="min-w-0 flex-1"><span class="rounded-full bg-emerald-300/15 px-3 py-1 text-xs font-bold text-emerald-100 ring-1 ring-emerald-200/20">Wilayah Aktif</span><h2 class="mt-3 text-3xl font-bold">{{ str($village->type)->headline() }} {{ $village->name }}</h2><p class="mt-1 font-mono text-sm text-emerald-100/70">Kode wilayah {{ $village->code }}</p></div></div>
+        </section>
+
+        <section class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            @foreach([['Dusun',$village->hamlets->count(),'home','bg-emerald-50 text-emerald-600'],['RT/RW',$village->hamlets->sum('neighborhood_units_count'),'map','bg-sky-50 text-sky-600'],['Penduduk Terverifikasi',$villageData['verifiedResidents'],'users','bg-amber-50 text-amber-600'],['Akun Perangkat',$villageData['operators']->count(),'shield','bg-violet-50 text-violet-600']] as [$label,$value,$icon,$tone])
+                <article class="rounded-3xl border border-white/80 bg-white/90 p-5 shadow-lg shadow-emerald-950/5"><div class="flex items-center justify-between"><div><p class="text-2xl font-bold text-stone-900">{{ number_format($value, 0, ',', '.') }}</p><p class="mt-1 text-xs font-semibold uppercase tracking-wide text-stone-400">{{ $label }}</p></div><span class="grid h-11 w-11 place-items-center rounded-2xl {{ $tone }}"><x-icon :name="$icon" /></span></div></article>
+            @endforeach
+        </section>
+
+        <div class="grid gap-6 xl:grid-cols-[0.8fr_1.2fr]">
+            <div class="space-y-6">
+                <section class="rounded-[1.7rem] border border-white/80 bg-white/90 p-5 shadow-lg shadow-emerald-950/5 sm:p-6"><div class="flex items-center gap-3"><span class="grid h-11 w-11 place-items-center rounded-2xl bg-emerald-50 text-emerald-600"><x-icon name="map" /></span><div><h3 class="font-bold text-stone-900">Hierarki Wilayah</h3><p class="text-xs text-stone-400">Sesuai kode referensi nasional.</p></div></div><dl class="mt-5 space-y-4">@foreach([['Provinsi',$village->district?->regency?->province?->name],['Kabupaten/Kota',$village->district?->regency?->name],['Kecamatan',$village->district?->name],['Desa/Kelurahan',$village->name],['Jenis Wilayah',str($village->type)->headline()],['Kode Wilayah',$village->code]] as [$label,$value])<div class="flex items-start justify-between gap-4 border-b border-stone-100 pb-3 last:border-0 last:pb-0"><dt class="text-sm text-stone-400">{{ $label }}</dt><dd class="text-right text-sm font-bold text-stone-800">{{ $value ?: 'Belum tersedia' }}</dd></div>@endforeach</dl></section>
+
+                <section class="rounded-[1.7rem] border border-white/80 bg-white/90 p-5 shadow-lg shadow-emerald-950/5 sm:p-6"><h3 class="font-bold text-stone-900">Komposisi Penduduk</h3><p class="mt-1 text-xs text-stone-400">Penduduk hidup dengan status terverifikasi.</p>@php($genderTotal = max($villageData['gender']['male'] + $villageData['gender']['female'], 1))<div class="mt-5 space-y-4">@foreach([['Laki-laki',$villageData['gender']['male'],'bg-sky-500'],['Perempuan',$villageData['gender']['female'],'bg-violet-500']] as [$label,$value,$color])<div><div class="mb-1.5 flex justify-between text-sm"><span class="font-semibold text-stone-600">{{ $label }}</span><span class="font-bold text-stone-800">{{ number_format($value, 0, ',', '.') }}</span></div><div class="h-2 overflow-hidden rounded-full bg-stone-100"><div class="h-full rounded-full {{ $color }}" style="width: {{ ($value / $genderTotal) * 100 }}%"></div></div></div>@endforeach</div></section>
+            </div>
+
+            <div class="space-y-6">
+                <section class="overflow-hidden rounded-[1.7rem] border border-white/80 bg-white/90 shadow-lg shadow-emerald-950/5"><div class="p-5 sm:p-6"><h3 class="font-bold text-stone-900">Struktur Dusun dan RT/RW</h3><p class="mt-1 text-xs text-stone-400">Wilayah administratif di bawah desa.</p></div><div class="divide-y divide-stone-100 border-t border-stone-100">@forelse($village->hamlets as $hamlet)<article class="flex items-center gap-4 p-4 sm:px-6"><span class="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-emerald-50 font-bold text-emerald-600">{{ $loop->iteration }}</span><div class="min-w-0 flex-1"><p class="font-bold text-stone-800">{{ $hamlet->name }}</p><p class="mt-0.5 text-xs text-stone-400">{{ $hamlet->neighborhood_units_count }} RT/RW · {{ number_format($hamlet->residents_count, 0, ',', '.') }} penduduk tercatat</p></div></article>@empty<div class="p-8 text-center text-sm text-stone-400">Belum ada data dusun.</div>@endforelse</div></section>
+
+                <section class="overflow-hidden rounded-[1.7rem] border border-white/80 bg-white/90 shadow-lg shadow-emerald-950/5"><div class="p-5 sm:p-6"><h3 class="font-bold text-stone-900">Perangkat yang Memiliki Akses</h3><p class="mt-1 text-xs text-stone-400">Akun aktif dengan cakupan {{ $village->name }}.</p></div><div class="grid gap-3 border-t border-stone-100 p-5 sm:grid-cols-2 sm:p-6">@forelse($villageData['operators'] as $operator)<article class="flex items-center gap-3 rounded-2xl bg-stone-50 p-3"><span class="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white font-bold text-emerald-600 shadow-sm">{{ str($operator->name)->substr(0,1) }}</span><div class="min-w-0"><p class="truncate text-sm font-bold text-stone-800">{{ $operator->name }}</p><p class="truncate text-xs text-stone-400">{{ $operator->roles->pluck('name')->implode(', ') ?: 'Tanpa role' }}</p></div></article>@empty<p class="text-sm text-stone-400">Belum ada akun perangkat desa.</p>@endforelse</div></section>
+            </div>
+        </div>
+    </div>
+@endif

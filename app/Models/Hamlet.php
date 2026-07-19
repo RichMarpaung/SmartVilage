@@ -24,4 +24,9 @@ class Hamlet extends Model
     {
         return $this->hasMany(NeighborhoodUnit::class);
     }
+
+    public function residents(): HasMany
+    {
+        return $this->hasMany(Resident::class);
+    }
 }

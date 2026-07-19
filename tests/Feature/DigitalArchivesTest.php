@@ -1,0 +1,159 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Actions\ManageDigitalArchive;
+use App\Contracts\OcrEngine;
+use App\Livewire\Dashboard;
+use App\Livewire\DigitalArchives;
+use App\Models\DigitalArchive;
+use App\Models\OcrJob;
+use App\Models\User;
+use App\Models\Village;
+use Database\Seeders\DatabaseSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
+use Livewire\Livewire;
+use Tests\TestCase;
+
+class DigitalArchivesTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->seed(DatabaseSeeder::class);
+        Storage::fake('local');
+    }
+
+    public function test_operator_can_create_versioned_village_document_archive_without_public_file(): void
+    {
+        $operator = $this->user('operator_desa');
+        $this->activate($operator, 'operator_desa');
+        $file = $this->storedFile('village-rule.pdf', 'application/pdf', 'dokumen peraturan desa');
+
+        $archive = app(ManageDigitalArchive::class)->createStandalone($operator, [
+            'title' => 'Peraturan Desa tentang Administrasi', 'category' => 'VILLAGE_REGULATION',
+            'document_number' => '03/2026', 'document_date' => '2026-07-19',
+            'classification_code' => '180', 'description' => 'Peraturan administrasi desa.',
+        ], $file);
+
+        $this->assertSame('ARS/2026/000001', $archive->archive_number);
+        $this->assertSame('ACTIVE', $archive->status);
+        $this->assertCount(1, $archive->versions);
+        $this->assertSame('local', $archive->versions->first()->disk);
+        $this->assertDatabaseHas('village_documents', ['digital_archive_id' => $archive->id, 'document_number' => '03/2026']);
+    }
+
+    public function test_ocr_result_requires_human_confirmation_before_becoming_searchable(): void
+    {
+        $this->app->bind(OcrEngine::class, fn () => new class implements OcrEngine
+        {
+            public function recognize(string $path, string $mimeType, string $languages): array
+            {
+                return ['text' => "Nomor: 005/2026\nPerihal: Musyawarah Desa", 'confidence' => 91.5, 'searchable_pdf_path' => null];
+            }
+
+            public function available(): bool
+            {
+                return true;
+            }
+        });
+        $operator = $this->user('operator_desa');
+        $this->activate($operator, 'operator_desa');
+        $archive = app(ManageDigitalArchive::class)->createStandalone($operator, [
+            'title' => 'Scan Undangan', 'category' => 'OTHER', 'document_date' => '2026-07-19',
+        ], $this->storedFile('scan.png', 'image/png', 'fake png'));
+
+        $job = app(ManageDigitalArchive::class)->queueOcr($operator, $archive->versions->first())->fresh();
+        $this->assertSame('REVIEW_REQUIRED', $job->status);
+        $this->assertSame('REVIEW_REQUIRED', $archive->fresh()->ocr_status);
+        $this->assertSame('005/2026', $job->metadata_suggestions['document_number']);
+        $this->assertStringNotContainsString('Musyawarah Desa', $archive->fresh()->search_text ?? '');
+
+        app(ManageDigitalArchive::class)->confirmOcr($operator, $job, "Nomor: 005/2026\nPerihal: Musyawarah Desa Tahunan");
+
+        $this->assertSame('CONFIRMED', $archive->fresh()->ocr_status);
+        $this->assertStringContainsString('Musyawarah Desa Tahunan', $archive->fresh()->search_text);
+        $this->assertSame('CONFIRMED', OcrJob::query()->findOrFail($job->id)->status);
+    }
+
+    public function test_retention_review_never_deletes_file_directly(): void
+    {
+        $operator = $this->user('operator_desa');
+        $this->activate($operator, 'operator_desa');
+        $archive = app(ManageDigitalArchive::class)->createStandalone($operator, [
+            'title' => 'Dokumen Lama', 'category' => 'OTHER', 'document_date' => '2020-01-01',
+        ], $this->storedFile('lama.pdf', 'application/pdf', 'dokumen lama'));
+        $administrationHead = $this->user('kaur_tata_usaha');
+        $this->activate($administrationHead, 'kaur_tata_usaha');
+
+        app(ManageDigitalArchive::class)->decideRetention($administrationHead, $archive, 'PROPOSE_DESTRUCTION', 'Masa retensi telah berakhir.');
+
+        $this->assertSame('DESTRUCTION_PROPOSED', $archive->fresh()->status);
+        Storage::disk('local')->assertExists($archive->versions->first()->path);
+        $this->assertDatabaseHas('archive_retention_decisions', ['digital_archive_id' => $archive->id, 'decision' => 'PROPOSE_DESTRUCTION']);
+    }
+
+    public function test_operator_can_use_archive_workspace_and_private_download_is_village_scoped(): void
+    {
+        $operator = $this->user('operator_desa');
+        $this->activate($operator, 'operator_desa');
+
+        Livewire::test(Dashboard::class)
+            ->assertSee('Arsip Digital & Dokumen')
+            ->call('showPage', 'administration_archives')
+            ->assertSet('activePage', 'administration_archives')
+            ->assertSee('Unggah Dokumen Desa');
+
+        Livewire::test(DigitalArchives::class)
+            ->call('openCreate')
+            ->set('form.title', 'Berita Acara Musyawarah Desa')
+            ->set('form.category', 'MINUTES')
+            ->set('form.document_number', 'BA-01/2026')
+            ->set('form.document_date', '2026-07-19')
+            ->set('form.access_level', 'INTERNAL')
+            ->set('documentFile', UploadedFile::fake()->create('berita-acara.pdf', 80, 'application/pdf'))
+            ->call('save')
+            ->assertHasNoErrors()
+            ->assertSee('Dokumen berhasil disimpan sebagai arsip digital.');
+
+        $archive = DigitalArchive::query()->where('title', 'Berita Acara Musyawarah Desa')->firstOrFail();
+        $version = $archive->versions()->firstOrFail();
+        Storage::disk('local')->assertExists($version->path);
+        $this->get(route('digital-archive-versions.show', $version->uid))->assertOk();
+
+        $outsideVillage = Village::query()->whereKeyNot($operator->scope_id)->firstOrFail();
+        $operator->update(['scope_id' => $outsideVillage->id]);
+        $this->get(route('digital-archive-versions.show', $version->uid))->assertForbidden();
+    }
+
+    private function storedFile(string $name, string $mime, string $contents): array
+    {
+        $path = 'administration/testing/'.$name;
+        Storage::disk('local')->put($path, $contents);
+
+        return [
+            'disk' => 'local', 'path' => $path, 'original_name' => $name, 'mime_type' => $mime,
+            'size_bytes' => strlen($contents), 'checksum' => hash('sha256', $contents),
+        ];
+    }
+
+    private function user(string $username): User
+    {
+        return User::query()->where('username', $username)->firstOrFail();
+    }
+
+    private function activate(User $user, string $roleCode): void
+    {
+        $this->actingAs($user);
+        session([
+            'smart_village_role' => 'village',
+            'smart_village_role_code' => $roleCode,
+            'smart_village_user_id' => $user->id,
+            'smart_village_user_name' => $user->name,
+        ]);
+    }
+}

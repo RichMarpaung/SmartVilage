@@ -2,12 +2,19 @@
 
 namespace Tests\Feature;
 
+use App\Livewire\BirthRegistrations;
 use App\Livewire\Dashboard;
 use App\Livewire\LoginForm;
 use App\Livewire\RolePicker;
+use App\Models\FamilyCard;
+use App\Models\NeighborhoodUnit;
 use App\Models\Position;
+use App\Models\Resident;
+use App\Models\User;
 use Database\Seeders\DatabaseSeeder;
+use Database\Seeders\TestCitizenSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 use Tests\TestCase;
 
@@ -41,8 +48,8 @@ class SmartVillageAppTest extends TestCase
 
     public function test_dashboard_header_shows_logged_in_region_scope(): void
     {
-        $this->seed(DatabaseSeeder::class);
-        $user = \App\Models\User::where('email', 'admin.kabupaten@smart-village.test')->firstOrFail();
+        $this->seed([DatabaseSeeder::class, TestCitizenSeeder::class]);
+        $user = User::where('email', 'admin.kabupaten@smart-village.test')->firstOrFail();
 
         session([
             'smart_village_role' => 'regency',
@@ -52,6 +59,7 @@ class SmartVillageAppTest extends TestCase
         ]);
 
         Livewire::test(Dashboard::class)
+            ->assertViewHas('accountRoleLabel', 'Admin Kabupaten')
             ->assertSet('scopeLabel', fn ($value) => is_string($value) && str_starts_with($value, 'Kabupaten '));
     }
 
@@ -62,9 +70,30 @@ class SmartVillageAppTest extends TestCase
             ->assertRedirect(route('login', ['role' => 'village']));
     }
 
-    public function test_login_authenticates_seeded_user_and_redirects_to_dashboard(): void
+    public function test_public_village_summary_aggregates_all_registered_villages(): void
     {
         $this->seed(DatabaseSeeder::class);
+
+        $registeredRws = NeighborhoodUnit::query()
+            ->join('hamlets', 'hamlets.id', '=', 'neighborhood_units.hamlet_id')
+            ->select('hamlets.village_id', 'neighborhood_units.rw')
+            ->distinct();
+        $expectedRws = DB::query()->fromSub($registeredRws, 'registered_rws')->count();
+
+        Livewire::test(RolePicker::class)
+            ->assertViewHas('villageSummary', function (array $summary) use ($expectedRws): bool {
+                $values = collect($summary['items'])->pluck('value', 'label');
+
+                return $values['Kepala Keluarga'] === FamilyCard::query()->where('status', 'ACTIVE')->count()
+                    && $values['Warga Terdaftar'] === Resident::query()->where('verification_status', 'VERIFIED')->where('life_status', 'ALIVE')->count()
+                    && $values['RT'] === NeighborhoodUnit::query()->count()
+                    && $values['RW'] === $expectedRws;
+            });
+    }
+
+    public function test_login_authenticates_seeded_user_and_redirects_to_dashboard(): void
+    {
+        $this->seed([DatabaseSeeder::class, TestCitizenSeeder::class]);
 
         Livewire::test(LoginForm::class, ['role' => 'regency'])
             ->set('login', 'admin.kabupaten@smart-village.test')
@@ -74,13 +103,13 @@ class SmartVillageAppTest extends TestCase
 
         $this->assertSame('regency', session('smart_village_role'));
         $this->assertSame('admin_kabupaten', session('smart_village_role_code'));
-        $this->assertSame('Admin Kabupaten', session('smart_village_user_name'));
+        $this->assertSame('Admin Kabupaten Soppeng', session('smart_village_user_name'));
         $this->assertAuthenticated();
     }
 
     public function test_standard_post_login_authenticates_masyarakat_user(): void
     {
-        $this->seed(DatabaseSeeder::class);
+        $this->seed([DatabaseSeeder::class, TestCitizenSeeder::class]);
 
         $this->post(route('login.submit', ['role' => 'citizen']), [
             'login' => 'masyarakat@smart-village.test',
@@ -94,7 +123,7 @@ class SmartVillageAppTest extends TestCase
 
     public function test_standard_post_login_authenticates_super_admin_on_super_admin_portal(): void
     {
-        $this->seed(DatabaseSeeder::class);
+        $this->seed([DatabaseSeeder::class, TestCitizenSeeder::class]);
 
         $this->post(route('login.submit', ['role' => 'super-admin']), [
             'login' => 'super_admin@smart-village.test',
@@ -108,7 +137,7 @@ class SmartVillageAppTest extends TestCase
 
     public function test_super_admin_cannot_login_from_kabupaten_portal(): void
     {
-        $this->seed(DatabaseSeeder::class);
+        $this->seed([DatabaseSeeder::class, TestCitizenSeeder::class]);
 
         $this->from(route('login', ['role' => 'regency']))
             ->post(route('login.submit', ['role' => 'regency']), [
@@ -123,7 +152,7 @@ class SmartVillageAppTest extends TestCase
 
     public function test_standard_post_login_accepts_masyarakat_username(): void
     {
-        $this->seed(DatabaseSeeder::class);
+        $this->seed([DatabaseSeeder::class, TestCitizenSeeder::class]);
 
         $this->post(route('login.submit', ['role' => 'citizen']), [
             'login' => 'masyarakat',
@@ -136,7 +165,7 @@ class SmartVillageAppTest extends TestCase
 
     public function test_standard_post_login_redirects_back_with_errors_for_wrong_user(): void
     {
-        $this->seed(DatabaseSeeder::class);
+        $this->seed([DatabaseSeeder::class, TestCitizenSeeder::class]);
 
         $this->from(route('login', ['role' => 'citizen']))
             ->post(route('login.submit', ['role' => 'citizen']), [
@@ -151,7 +180,7 @@ class SmartVillageAppTest extends TestCase
 
     public function test_login_rejects_wrong_password(): void
     {
-        $this->seed(DatabaseSeeder::class);
+        $this->seed([DatabaseSeeder::class, TestCitizenSeeder::class]);
 
         Livewire::test(LoginForm::class, ['role' => 'regency'])
             ->set('login', 'admin.kabupaten@smart-village.test')
@@ -206,6 +235,83 @@ class SmartVillageAppTest extends TestCase
             ->assertOk()
             ->assertSee('Portal Layanan Warga')
             ->assertSee('Ajukan Surat');
+    }
+
+    public function test_village_operator_dashboard_profile_and_active_modules_are_wired(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+        $operator = User::query()->where('username', 'operator_desa')->firstOrFail();
+        $expectedResidents = Resident::query()->where('village_id', $operator->scope_id)->where('verification_status', 'VERIFIED')->where('life_status', 'ALIVE')->count();
+        $this->actingAs($operator);
+        session([
+            'smart_village_role' => 'village',
+            'smart_village_role_code' => 'operator_desa',
+            'smart_village_user_id' => $operator->id,
+            'smart_village_user_name' => $operator->name,
+        ]);
+
+        Livewire::test(Dashboard::class)
+            ->assertViewHas('accountRoleLabel', 'Operator Desa')
+            ->assertSet('activePage', 'dashboard')
+            ->assertSee('Dashboard Operasional Desa')
+            ->assertSee('Penduduk Aktif')
+            ->assertSee('Kartu Keluarga')
+            ->assertSee('Perlu Diproses')
+            ->assertViewHas('villageData', fn (array $data) => collect($data['stats'])->firstWhere('label', 'Penduduk Aktif')['value'] === $expectedResidents)
+            ->assertSee('Profil Desa')
+            ->assertDontSee('Segera')
+            ->assertSee('Administrasi Desa')
+            ->assertSee('Surat Masuk & Disposisi')
+            ->assertDontSee('Surat Menyurat')
+            ->assertDontSee('Master')
+            ->call('showPage', 'village_profile')
+            ->assertSet('activePage', 'village_profile')
+            ->assertSee('Hierarki Wilayah')
+            ->assertSee('Struktur Dusun dan RT/RW')
+            ->assertSee('Perangkat yang Memiliki Akses')
+            ->call('showPage', 'population_residents')
+            ->assertSet('activePage', 'population_residents')
+            ->assertSee('Data Penduduk');
+
+        Livewire::test(Dashboard::class)
+            ->call('showPage', 'master')
+            ->assertNotFound();
+    }
+
+    public function test_government_affairs_dashboard_only_exposes_verification_workflow(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+        $reviewer = User::query()->where('username', 'kasi_pemerintahan')->firstOrFail();
+        $this->actingAs($reviewer);
+        session([
+            'smart_village_role' => 'village',
+            'smart_village_role_code' => 'kasi_pemerintahan',
+            'smart_village_user_id' => $reviewer->id,
+            'smart_village_user_name' => $reviewer->name,
+        ]);
+
+        Livewire::test(Dashboard::class)
+            ->assertViewHas('accountRoleLabel', 'Kasi Pemerintahan')
+            ->assertSee('Ruang Kerja Kasi Pemerintahan')
+            ->assertSee('Menunggu Verifikasi')
+            ->assertSee('Antrean verifikasi')
+            ->assertSee('Verifikasi Data Penduduk')
+            ->assertSee('Verifikasi Kelahiran')
+            ->assertSee('Verifikasi Kematian')
+            ->assertSee('Verifikasi Pindah')
+            ->assertDontSee('Tambah, verifikasi, dan perbarui data penduduk')
+            ->assertDontSee('Master')
+            ->assertDontSee('Administrasi')
+            ->assertDontSee('Surat Menyurat')
+            ->call('showPage', 'population_births')
+            ->assertSet('activePage', 'population_births')
+            ->assertDontSee('Buat Pengajuan')
+            ->call('showPage', 'village_profile')
+            ->assertSee('Hierarki Wilayah');
+
+        Livewire::test(BirthRegistrations::class)
+            ->call('openCreate')
+            ->assertForbidden();
     }
 
     public function test_dashboard_master_submenus_render_seeded_master_data(): void

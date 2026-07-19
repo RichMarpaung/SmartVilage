@@ -41,6 +41,15 @@
             <path d="M8 13h8" />
             <path d="M8 17h5" />
             @break
+        @case('download')
+            <path d="M12 3v12" />
+            <path d="m7 10 5 5 5-5" />
+            <path d="M5 21h14" />
+            @break
+        @case('refresh')
+            <path d="M20 11a8.1 8.1 0 0 0-15.5-2M4 4v5h5" />
+            <path d="M4 13a8.1 8.1 0 0 0 15.5 2M20 20v-5h-5" />
+            @break
         @case('folder')
             <path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z" />
             @break

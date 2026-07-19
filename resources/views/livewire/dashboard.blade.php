@@ -1,3 +1,8 @@
+@php
+    // Satu sistem desain sidebar dipakai konsisten oleh seluruh role.
+    $hasVillageSidebar = true;
+@endphp
+
 <div x-data="{ sidebarOpen: false }" @keydown.escape.window="sidebarOpen = false" class="min-h-screen bg-[radial-gradient(circle_at_top_left,_#dff5e5,_transparent_36%),linear-gradient(135deg,_#f7fbf5,_#eef7f1)]">
     {{-- Drawer navigasi untuk mobile/tablet (<lg) --}}
     <div x-cloak x-show="sidebarOpen" class="fixed inset-0 z-50 lg:hidden">
@@ -5,8 +10,13 @@
         <aside x-show="sidebarOpen"
                x-transition:enter="transition duration-300 ease-out" x-transition:enter-start="-translate-x-full" x-transition:enter-end="translate-x-0"
                x-transition:leave="transition duration-200 ease-in" x-transition:leave-start="translate-x-0" x-transition:leave-end="-translate-x-full"
-               class="bg-smart-grid absolute inset-y-0 left-0 flex w-72 max-w-[82%] flex-col bg-white p-4 shadow-2xl">
-            <div class="flex shrink-0 items-center justify-between gap-3 border-b border-stone-200/60 px-1 pb-4">
+               class="absolute inset-y-0 left-0 flex w-72 max-w-[82%] flex-col overflow-hidden p-4 shadow-2xl {{ $hasVillageSidebar ? 'bg-emerald-950' : 'bg-smart-grid bg-white' }}">
+            @if ($hasVillageSidebar)
+                <img src="{{ asset('images/village-sidebar-smart-bg.webp') }}" alt="" aria-hidden="true" class="pointer-events-none absolute inset-0 h-full w-full object-cover object-center">
+                <div aria-hidden="true" class="pointer-events-none absolute inset-0 bg-gradient-to-b from-emerald-950/45 via-emerald-950/58 to-emerald-950/72"></div>
+            @endif
+
+            <div class="relative z-10 flex shrink-0 items-center justify-between gap-3 border-b px-1 pb-4 {{ $hasVillageSidebar ? 'border-white/15' : 'border-stone-200/60' }}">
                 <div class="flex items-center gap-3">
                     <div class="relative grid h-11 w-11 place-items-center rounded-2xl bg-gradient-to-br from-emerald-500 to-emerald-600 text-white shadow-lg shadow-emerald-600/25 ring-1 ring-white/60">
                         <x-icon name="building" class="h-5 w-5" />
@@ -14,43 +24,52 @@
                         <span class="absolute -right-0.5 -top-0.5 h-3 w-3 animate-ping rounded-full bg-amber-300/70"></span>
                     </div>
                     <div>
-                        <p class="text-xs font-bold uppercase tracking-[0.16em] text-emerald-700">Smart Village</p>
-                        <p class="text-base font-bold leading-tight text-stone-900">{{ $config['label'] }}</p>
+                        <p class="text-xs font-bold uppercase tracking-[0.16em] {{ $hasVillageSidebar ? 'text-emerald-200' : 'text-emerald-700' }}">Smart Village</p>
+                        <p class="text-base font-bold leading-tight {{ $hasVillageSidebar ? 'text-white' : 'text-stone-900' }}">{{ $config['label'] }}</p>
                     </div>
                 </div>
-                <button type="button" @click="sidebarOpen = false" class="grid h-9 w-9 shrink-0 cursor-pointer place-items-center rounded-xl text-stone-500 transition hover:bg-stone-100 hover:text-stone-800">
+                <button type="button" @click="sidebarOpen = false" class="grid h-9 w-9 shrink-0 cursor-pointer place-items-center rounded-xl transition {{ $hasVillageSidebar ? 'text-emerald-100 hover:bg-white/15 hover:text-white' : 'text-stone-500 hover:bg-stone-100 hover:text-stone-800' }}">
                     <x-icon name="close" class="h-5 w-5" />
                 </button>
             </div>
 
-            <div class="min-h-0 flex-1 overflow-y-auto [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-stone-200 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar]:w-1.5">
+            <div class="relative z-10 min-h-0 flex-1 overflow-y-auto [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar]:w-1.5 {{ $hasVillageSidebar ? '[&::-webkit-scrollbar-thumb]:bg-white/20' : '[&::-webkit-scrollbar-thumb]:bg-stone-200' }}">
                 @include('livewire.partials.dashboard-nav', ['mobile' => true])
             </div>
 
-            @include('livewire.partials.village-scene')
+            @unless ($hasVillageSidebar)
+                @include('livewire.partials.village-scene')
+            @endunless
         </aside>
     </div>
 
     <div class="flex min-h-screen">
         {{-- Sidebar desktop: fixed (sticky) sepanjang layar, tidak ikut scroll --}}
-        <aside class="bg-smart-grid sticky top-0 hidden h-screen w-72 shrink-0 flex-col border-r border-white/70 bg-white/75 p-4 shadow-xl shadow-emerald-950/5 backdrop-blur-xl lg:flex">
-            <div class="flex shrink-0 items-center gap-3 border-b border-stone-200/60 px-1 pb-4">
+        <aside class="sticky top-0 hidden h-screen w-72 shrink-0 flex-col overflow-hidden border-r p-4 shadow-xl shadow-emerald-950/10 lg:flex {{ $hasVillageSidebar ? 'border-emerald-900 bg-emerald-950' : 'bg-smart-grid border-white/70 bg-white/75 backdrop-blur-xl' }}">
+            @if ($hasVillageSidebar)
+                <img src="{{ asset('images/village-sidebar-smart-bg.webp') }}" alt="" aria-hidden="true" class="pointer-events-none absolute inset-0 h-full w-full object-cover object-center">
+                <div aria-hidden="true" class="pointer-events-none absolute inset-0 bg-gradient-to-b from-emerald-950/45 via-emerald-950/58 to-emerald-950/72"></div>
+            @endif
+
+            <div class="relative z-10 flex shrink-0 items-center gap-3 border-b px-1 pb-4 {{ $hasVillageSidebar ? 'border-white/15' : 'border-stone-200/60' }}">
                 <div class="relative grid h-12 w-12 place-items-center rounded-2xl bg-gradient-to-br from-emerald-500 to-emerald-600 text-white shadow-lg shadow-emerald-600/25 ring-1 ring-white/60">
                     <x-icon name="building" class="h-6 w-6" />
                     <span class="absolute -right-0.5 -top-0.5 h-3 w-3 rounded-full bg-amber-300 ring-2 ring-white"></span>
                     <span class="absolute -right-0.5 -top-0.5 h-3 w-3 animate-ping rounded-full bg-amber-300/70"></span>
                 </div>
                 <div>
-                    <p class="text-xs font-bold uppercase tracking-[0.16em] text-emerald-700">Smart Village</p>
-                    <p class="text-lg font-bold leading-tight text-stone-900">{{ $config['label'] }}</p>
+                    <p class="text-xs font-bold uppercase tracking-[0.16em] {{ $hasVillageSidebar ? 'text-emerald-200' : 'text-emerald-700' }}">Smart Village</p>
+                    <p class="text-lg font-bold leading-tight {{ $hasVillageSidebar ? 'text-white' : 'text-stone-900' }}">{{ $config['label'] }}</p>
                 </div>
             </div>
 
-            <div class="min-h-0 flex-1 overflow-y-auto [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-stone-200 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar]:w-1.5">
+            <div class="relative z-10 min-h-0 flex-1 overflow-y-auto [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar]:w-1.5 {{ $hasVillageSidebar ? '[&::-webkit-scrollbar-thumb]:bg-white/20' : '[&::-webkit-scrollbar-thumb]:bg-stone-200' }}">
                 @include('livewire.partials.dashboard-nav')
             </div>
 
-            @include('livewire.partials.village-scene')
+            @unless ($hasVillageSidebar)
+                @include('livewire.partials.village-scene')
+            @endunless
         </aside>
 
         <main class="flex min-w-0 flex-1 flex-col">
@@ -63,7 +82,7 @@
 
                     <div class="min-w-0 flex-1">
                         <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-                            <h1 class="text-2xl font-bold text-stone-900">{{ str_starts_with($activePage, 'master_') ? 'Master Data' : (str_starts_with($activePage, 'user_') ? 'Manajemen Pengguna' : (str_starts_with($activePage, 'population_') ? 'Kependudukan' : 'Dashboard')) }}</h1>
+                            <h1 class="text-2xl font-bold text-stone-900">{{ $pageTitle }}</h1>
                             @if ($scopeLabel)
                                 <span class="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700 ring-1 ring-emerald-100">
                                     <x-icon name="map" class="h-3.5 w-3.5" />
@@ -75,15 +94,15 @@
 
                     <div class="flex shrink-0 items-center gap-2.5">
                         {{-- Desktop: tombol terpisah --}}
-                        <button type="button" class="relative hidden h-11 w-11 cursor-pointer place-items-center rounded-2xl border border-white/60 bg-white/70 text-stone-600 shadow-sm ring-1 ring-white/40 transition hover:border-emerald-200 hover:text-emerald-700 lg:grid" title="Notifikasi">
-                            <x-icon name="bell" class="h-5 w-5" />
-                        </button>
+                        @if($role !== 'citizen')
+                            <button type="button" class="relative hidden h-11 w-11 cursor-pointer place-items-center rounded-2xl border border-white/60 bg-white/70 text-stone-600 shadow-sm ring-1 ring-white/40 transition hover:border-emerald-200 hover:text-emerald-700 lg:grid" title="Notifikasi"><x-icon name="bell" class="h-5 w-5" /></button>
+                        @endif
 
                         <div class="hidden items-center gap-3 rounded-2xl border border-white/60 bg-white/70 py-1.5 pl-1.5 pr-3 shadow-sm ring-1 ring-white/40 lg:flex">
                             <div class="grid h-9 w-9 place-items-center rounded-xl bg-gradient-to-br from-emerald-500 to-emerald-600 text-sm font-bold text-white shadow-md shadow-emerald-600/25 ring-2 ring-white">{{ strtoupper(substr($userName, 0, 1)) }}</div>
                             <div class="hidden leading-tight sm:block">
                                 <p class="text-sm font-bold text-stone-900">{{ $userName }}</p>
-                                <p class="text-xs text-stone-500">{{ $config['label'] }}</p>
+                                <p class="text-xs text-stone-500">{{ $accountRoleLabel }}</p>
                             </div>
                         </div>
 
@@ -101,12 +120,11 @@
                                  class="absolute right-0 z-40 mt-2 w-56 overflow-hidden rounded-2xl border border-stone-100 bg-white p-1.5 shadow-xl shadow-stone-900/10">
                                 <div class="border-b border-stone-100 px-3 py-2.5 sm:hidden">
                                     <p class="truncate text-sm font-bold text-stone-900">{{ $userName }}</p>
-                                    <p class="truncate text-xs text-stone-500">{{ $config['label'] }}{{ $scopeLabel ? ' · '.$scopeLabel : '' }}</p>
+                                    <p class="truncate text-xs text-stone-500">{{ $accountRoleLabel }}{{ $scopeLabel ? ' · '.$scopeLabel : '' }}</p>
                                 </div>
-                                <button type="button" class="flex w-full cursor-pointer items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-stone-700 transition hover:bg-emerald-50 hover:text-emerald-800">
-                                    <x-icon name="bell" class="h-4 w-4" />
-                                    Notifikasi
-                                </button>
+                                @if($role !== 'citizen')
+                                    <button type="button" class="flex w-full cursor-pointer items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-stone-700 transition hover:bg-emerald-50 hover:text-emerald-800"><x-icon name="bell" class="h-4 w-4" /> Notifikasi</button>
+                                @endif
                                 <a href="{{ route('logout') }}" class="flex w-full cursor-pointer items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-rose-600 transition hover:bg-rose-50">
                                     <x-icon name="logout" class="h-4 w-4" />
                                     Keluar
@@ -120,6 +138,11 @@
             {{-- Area konten: satu-satunya bagian yang scroll --}}
             <div class="flex-1 p-4 sm:p-6 lg:p-8">
                 @if ($activePage === 'dashboard')
+                @if ($role === 'citizen')
+                    @include('livewire.partials.citizen-home')
+                @elseif ($role === 'village')
+                    @include('livewire.partials.village-home')
+                @else
                 <section class="relative overflow-hidden rounded-[2rem] bg-emerald-900 shadow-2xl shadow-emerald-950/20 ring-1 ring-inset ring-white/10">
                     <img src="{{ asset('images/village-hero.png') }}" alt="Ilustrasi desa modern" class="h-72 w-full object-cover sm:h-80 lg:h-[22rem]">
                     <div class="absolute inset-0 bg-gradient-to-r from-emerald-950/90 via-emerald-950/45 to-transparent"></div>
@@ -170,7 +193,7 @@
                 </section>
                 <p class="mt-2 flex items-center gap-1.5 text-xs font-medium text-stone-400">
                     <span class="h-1 w-1 rounded-full bg-stone-300"></span>
-                    Angka ringkasan masih menggunakan data contoh.
+                    {{ $role === 'citizen' ? 'Ringkasan dihitung dari pengajuan dan Data Penduduk akun Anda.' : 'Angka ringkasan masih menggunakan data contoh.' }}
                 </p>
 
                 <section class="mt-6 grid gap-6 xl:grid-cols-[1.2fr_0.8fr]">
@@ -198,13 +221,13 @@
                                         <p class="font-semibold text-stone-800">{{ $activity }}</p>
                                         <p class="mt-1 inline-flex items-center gap-1.5 text-xs font-medium text-stone-400">
                                             <x-icon name="clock" class="h-3.5 w-3.5" />
-                                            2 Juli 2026, 09:30 WITA
+                                            {{ $role === 'citizen' ? 'Informasi portal layanan' : '2 Juli 2026, 09:30 WITA' }}
                                         </p>
                                     </div>
                                 </div>
                             @endforeach
                         </div>
-                        <button type="button" class="mt-4 flex w-full cursor-pointer items-center justify-center gap-2 rounded-2xl border border-stone-100 bg-stone-50/70 py-3 text-sm font-semibold text-stone-600 transition hover:border-emerald-200 hover:bg-emerald-50 hover:text-emerald-800">
+                        <button type="button" @if($role === 'citizen') wire:click="showPage('citizen_status')" @endif class="mt-4 flex w-full cursor-pointer items-center justify-center gap-2 rounded-2xl border border-stone-100 bg-stone-50/70 py-3 text-sm font-semibold text-stone-600 transition hover:border-emerald-200 hover:bg-emerald-50 hover:text-emerald-800">
                             Lihat semua aktivitas
                             <x-icon name="arrow-right" class="h-4 w-4" />
                         </button>
@@ -215,7 +238,15 @@
                         <p class="mt-1 text-sm text-stone-500">Aksi utama berdasarkan role aktif.</p>
                         <div class="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-1">
                             @foreach ($config['quickLinks'] as $link)
-                                <button type="button" class="group flex cursor-pointer items-center justify-between gap-2 rounded-2xl border border-emerald-100 bg-emerald-50/60 px-4 py-3 text-left text-sm font-semibold text-emerald-800 transition duration-300 hover:border-emerald-300 hover:bg-emerald-100">
+                                @php
+                                    $citizenQuickPage = [
+                                        'Ajukan Surat Kelahiran' => 'citizen_births',
+                                        'Lihat Status' => 'citizen_status',
+                                        'Perbarui Profil' => 'citizen_profile',
+                                        'Hubungi Desa' => 'citizen_help',
+                                    ][$link] ?? null;
+                                @endphp
+                                <button type="button" @if($role === 'citizen' && $citizenQuickPage) wire:click="showPage('{{ $citizenQuickPage }}')" @endif class="group flex cursor-pointer items-center justify-between gap-2 rounded-2xl border border-emerald-100 bg-emerald-50/60 px-4 py-3 text-left text-sm font-semibold text-emerald-800 transition duration-300 hover:border-emerald-300 hover:bg-emerald-100">
                                     {{ $link }}
                                     <span class="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-white/70 text-emerald-600 ring-1 ring-emerald-200 transition duration-300 group-hover:bg-emerald-600 group-hover:text-white group-hover:ring-emerald-600">
                                         <x-icon name="arrow-right" class="h-4 w-4 transition duration-300 group-hover:translate-x-0.5" />
@@ -250,10 +281,45 @@
                         </div>
                     </section>
                 @endif
+                @endif
+                @elseif ($activePage === 'village_profile')
+                    @include('livewire.partials.village-profile')
                 @elseif ($activePage === 'population_residents')
                     <livewire:population-residents />
                 @elseif ($activePage === 'population_family_cards')
                     <livewire:family-cards />
+                @elseif ($activePage === 'population_births')
+                    <livewire:birth-registrations />
+                @elseif ($activePage === 'population_deaths')
+                    <livewire:death-registrations />
+                @elseif ($activePage === 'population_movements')
+                    <livewire:movement-registrations />
+                @elseif ($activePage === 'population_mutations')
+                    <livewire:resident-mutations />
+                @elseif ($activePage === 'population_special')
+                    <livewire:special-population-data />
+                @elseif ($activePage === 'population_voters')
+                    <livewire:voter-data />
+                @elseif ($activePage === 'population_statistics')
+                    <livewire:population-statistics />
+                @elseif ($activePage === 'population_reports')
+                    <livewire:population-reports />
+                @elseif (str_starts_with($activePage, 'administration_'))
+                    <livewire:administration-workspace :section="$activePage" :key="'administration-workspace'" />
+                @elseif ($activePage === 'citizen_apply')
+                    <livewire:citizen-portal section="apply" />
+                @elseif ($activePage === 'citizen_status')
+                    <livewire:citizen-portal section="status" />
+                @elseif ($activePage === 'citizen_profile')
+                    <livewire:citizen-portal section="profile" />
+                @elseif ($activePage === 'citizen_help')
+                    <livewire:citizen-portal section="help" />
+                @elseif ($activePage === 'citizen_births')
+                    <livewire:birth-registrations />
+                @elseif ($activePage === 'citizen_deaths')
+                    <livewire:death-registrations />
+                @elseif ($activePage === 'citizen_movements')
+                    <livewire:movement-registrations />
                 @elseif (str_starts_with($activePage, 'user_'))
                     <livewire:user-management :section="$activePage" :key="$activePage" />
                 @else

@@ -4,14 +4,25 @@ namespace App\Actions;
 
 use App\Models\User;
 use App\Models\UserActivityLog;
+use Illuminate\Database\Eloquent\Model;
 
 class RecordUserActivity
 {
-    public function handle(User $actor, string $action, string $description, ?User $subject = null, ?array $before = null, ?array $after = null): UserActivityLog
+    public function handle(User $actor, string $action, string $description, ?Model $subject = null, ?array $before = null, ?array $after = null, ?int $villageId = null): UserActivityLog
     {
+        $resolvedVillageId = $villageId ?? $subject?->getAttribute('village_id');
+
+        if (! $resolvedVillageId && $subject instanceof User && $subject->scope_type === 'village') {
+            $resolvedVillageId = $subject->scope_id;
+        }
+
         return UserActivityLog::query()->create([
             'actor_id' => $actor->id,
-            'subject_user_id' => $subject?->id,
+            'subject_user_id' => $subject instanceof User ? $subject->id : null,
+            'subject_type' => $subject?->getMorphClass(),
+            'subject_id' => $subject?->getKey(),
+            'village_id' => $resolvedVillageId,
+            'active_role_code' => $actor->activeRoleCode(),
             'action' => $action,
             'description' => $description,
             'before_payload' => $before,

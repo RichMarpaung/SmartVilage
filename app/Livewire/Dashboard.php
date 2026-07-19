@@ -2,16 +2,29 @@
 
 namespace App\Livewire;
 
+use App\Models\BirthRegistration;
+use App\Models\DeathRegistration;
+use App\Models\DigitalArchive;
 use App\Models\District;
+use App\Models\FamilyCard;
 use App\Models\Hamlet;
+use App\Models\IncomingLetter;
 use App\Models\Institution;
+use App\Models\LetterDisposition;
+use App\Models\MovementRegistration;
 use App\Models\NeighborhoodUnit;
+use App\Models\OutgoingLetter;
+use App\Models\PopulationChangeRequest;
 use App\Models\Position;
 use App\Models\Province;
 use App\Models\Regency;
+use App\Models\Resident;
+use App\Models\SpecialPopulationRecord;
 use App\Models\SystemReference;
 use App\Models\User;
 use App\Models\Village;
+use App\Models\VillageAgenda;
+use App\Models\VillageAnnouncement;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -60,6 +73,10 @@ class Dashboard extends Component
         $this->userName = session('smart_village_user_name', 'Pengguna');
         $this->scopeLabel = $this->resolveScopeLabel();
 
+        if ($this->role === 'citizen' && $this->activePage === 'citizen_services') {
+            $this->activePage = 'citizen_births';
+        }
+
         if (! in_array($this->activePage, $this->allowedPages(), true)) {
             $this->activePage = 'dashboard';
         }
@@ -101,6 +118,10 @@ class Dashboard extends Component
     {
         if ($page === 'master') {
             $page = 'master_provinces';
+        }
+
+        if ($this->role === 'citizen' && $page === 'citizen_services') {
+            $page = 'citizen_births';
         }
 
         abort_unless(in_array($page, $this->allowedPages(), true), 404);
@@ -207,9 +228,16 @@ class Dashboard extends Component
     public function render(): View
     {
         $activeMasterKey = $this->activeMasterKey();
+        $villageData = $this->role === 'village' && in_array($this->activePage, ['dashboard', 'village_profile'], true)
+            ? $this->villageData()
+            : null;
 
         return view('livewire.dashboard', [
             'config' => $this->config,
+            'citizenHome' => $this->role === 'citizen' && $this->activePage === 'dashboard' ? $this->citizenHomeData() : null,
+            'pageTitle' => $this->pageTitle(),
+            'accountRoleLabel' => $this->accountRoleLabel(),
+            'villageData' => $villageData,
             'masterData' => $this->masterDataItems(),
             'activeMasterKey' => $activeMasterKey,
             'masterDefinition' => $this->masterDefinitions()[$activeMasterKey],
@@ -228,6 +256,37 @@ class Dashboard extends Component
         $this->masterNotice = null;
         $this->masterError = null;
         $this->resetValidation();
+    }
+
+    private function pageTitle(): string
+    {
+        if ($this->role !== 'citizen') {
+            return str_starts_with($this->activePage, 'master_') ? 'Master Data' : (str_starts_with($this->activePage, 'user_') ? 'Manajemen Pengguna' : (str_starts_with($this->activePage, 'population_') ? 'Kependudukan' : (str_starts_with($this->activePage, 'administration_') ? 'Administrasi Desa' : 'Dashboard')));
+        }
+
+        $activeMenu = collect($this->config['menus'])
+            ->flatMap(fn (array $menu) => collect([$menu])->merge($menu['children'] ?? []))
+            ->firstWhere('key', $this->activePage);
+
+        return $activeMenu['label'] ?? 'Beranda';
+    }
+
+    private function accountRoleLabel(): string
+    {
+        $user = auth()->user() ?? (($userId = session('smart_village_user_id')) ? User::find($userId) : null);
+        $roleCode = session('smart_village_role_code');
+
+        if ($user instanceof User) {
+            $roleName = $user->roles()
+                ->when($roleCode, fn (Builder $query) => $query->where('code', $roleCode))
+                ->value('name');
+
+            if ($roleName) {
+                return $roleName;
+            }
+        }
+
+        return $this->config['label'];
     }
 
     private function activeMasterKey(): string
@@ -281,7 +340,41 @@ class Dashboard extends Component
             'children' => [
                 ['key' => 'population_residents', 'label' => 'Data Penduduk', 'icon' => 'users'],
                 ['key' => 'population_family_cards', 'label' => 'Kartu Keluarga', 'icon' => 'file'],
+                ['key' => 'population_births', 'label' => 'Pengajuan Surat Kelahiran', 'icon' => 'spark'],
+                ['key' => 'population_deaths', 'label' => 'Pengajuan Surat Kematian', 'icon' => 'file'],
+                ['key' => 'population_movements', 'label' => 'Pindah Datang', 'icon' => 'arrow-right'],
+                ['key' => 'population_mutations', 'label' => 'Mutasi Penduduk', 'icon' => 'settings'],
+                ['key' => 'population_special', 'label' => 'Data Khusus', 'icon' => 'shield'],
+                ['key' => 'population_voters', 'label' => 'Data Pemilih', 'icon' => 'users'],
+                ['key' => 'population_statistics', 'label' => 'Statistik Kependudukan', 'icon' => 'chart'],
+                ['key' => 'population_reports', 'label' => 'Laporan Kependudukan', 'icon' => 'file'],
             ],
+        ];
+    }
+
+    private function administrationMenu(): array
+    {
+        $user = auth()->user();
+        $children = collect([
+            ['permission' => 'surat_masuk.view', 'key' => 'administration_incoming', 'label' => 'Surat Masuk & Disposisi', 'icon' => 'file'],
+            ['permission' => 'surat_keluar.view', 'key' => 'administration_outgoing', 'label' => 'Surat Keluar', 'icon' => 'file-plus'],
+            ['permission' => 'arsip_digital.view', 'key' => 'administration_archives', 'label' => 'Arsip Digital & Dokumen', 'icon' => 'folder'],
+            ['permission' => 'agenda_desa.view', 'key' => 'administration_agendas', 'label' => 'Agenda Desa', 'icon' => 'calendar'],
+            ['permission' => 'pengumuman.view', 'key' => 'administration_announcements', 'label' => 'Pengumuman', 'icon' => 'bell'],
+            ['permission' => 'laporan_administrasi.view', 'key' => 'administration_reports', 'label' => 'Laporan Administrasi', 'icon' => 'chart'],
+            ['permission' => 'audit_administrasi.view', 'key' => 'administration_audit', 'label' => 'Audit Trail', 'icon' => 'shield'],
+        ])->filter(fn (array $item) => $user?->hasPermission($item['permission']))
+            ->map(function (array $item): array {
+                unset($item['permission']);
+
+                return $item;
+            })->values()->all();
+
+        return [
+            'key' => 'administration',
+            'label' => 'Administrasi Desa',
+            'icon' => 'folder',
+            'children' => $children,
         ];
     }
 
@@ -671,6 +764,180 @@ class Dashboard extends Component
         return $validated;
     }
 
+    private function citizenStats(): array
+    {
+        $user = auth()->user();
+        if (! $user || ! $user->isCitizen()) {
+            return [
+                ['label' => 'Pengajuan Aktif', 'value' => '0', 'tone' => 'green', 'icon' => 'file'],
+                ['label' => 'Surat Selesai', 'value' => '0', 'tone' => 'blue', 'icon' => 'check'],
+                ['label' => 'Perlu Perbaikan', 'value' => '0', 'tone' => 'amber', 'icon' => 'alert'],
+                ['label' => 'Anggota Keluarga', 'value' => '0', 'tone' => 'rose', 'icon' => 'family'],
+            ];
+        }
+
+        $queries = [BirthRegistration::query(), DeathRegistration::query(), MovementRegistration::query()];
+        $pending = collect($queries)->sum(fn (Builder $query) => (clone $query)->where('submitted_by', $user->id)->whereIn('status', ['PENDING', 'VERIFIED'])->count());
+        $approved = collect($queries)->sum(fn (Builder $query) => (clone $query)->where('submitted_by', $user->id)->where('status', 'APPROVED')->count());
+        $rejected = collect($queries)->sum(fn (Builder $query) => (clone $query)->where('submitted_by', $user->id)->where('status', 'REJECTED')->count());
+        $family = $user->resident ? $user->resident->newQuery()->where('family_card_number', $user->resident->family_card_number)->where('verification_status', 'VERIFIED')->count() : 0;
+
+        return [
+            ['label' => 'Pengajuan Aktif', 'value' => (string) $pending, 'tone' => 'green', 'icon' => 'file', 'page' => 'citizen_status'],
+            ['label' => 'Surat Selesai', 'value' => (string) $approved, 'tone' => 'blue', 'icon' => 'check', 'page' => 'citizen_status'],
+            ['label' => 'Perlu Perbaikan', 'value' => (string) $rejected, 'tone' => 'amber', 'icon' => 'alert', 'page' => 'citizen_status'],
+            ['label' => 'Anggota Keluarga', 'value' => (string) $family, 'tone' => 'rose', 'icon' => 'family', 'page' => 'citizen_profile'],
+        ];
+    }
+
+    private function citizenHomeData(): array
+    {
+        $user = auth()->user();
+        $resident = $user?->resident?->loadMissing(['village.district.regency.province', 'hamlet', 'neighborhoodUnit', 'familyCard']);
+
+        if (! $user || ! $user->isCitizen()) {
+            return ['resident' => null, 'recentSubmissions' => collect(), 'profileCompletion' => 0];
+        }
+
+        $births = BirthRegistration::query()->where('submitted_by', $user->id)->latest()->limit(5)->get()->map(fn (BirthRegistration $item) => [
+            'type' => 'Surat Kelahiran', 'subject' => $item->child_name, 'number' => $item->registration_number,
+            'status' => $item->status, 'date' => $item->created_at, 'page' => 'citizen_births', 'icon' => 'spark',
+        ]);
+        $deaths = DeathRegistration::query()->where('submitted_by', $user->id)->with('resident')->latest()->limit(5)->get()->map(fn (DeathRegistration $item) => [
+            'type' => 'Surat Kematian', 'subject' => $item->resident?->full_name ?? 'Penduduk', 'number' => $item->registration_number,
+            'status' => $item->status, 'date' => $item->created_at, 'page' => 'citizen_deaths', 'icon' => 'file',
+        ]);
+        $movements = MovementRegistration::query()->where('submitted_by', $user->id)->latest()->limit(5)->get()->map(fn (MovementRegistration $item) => [
+            'type' => 'Surat Pindah Keluar', 'subject' => $item->full_name, 'number' => $item->registration_number,
+            'status' => $item->status, 'date' => $item->created_at, 'page' => 'citizen_movements', 'icon' => 'arrow-right',
+        ]);
+
+        $profileFields = ['nik', 'family_card_number', 'full_name', 'gender', 'birth_place', 'birth_date', 'religion', 'marital_status', 'family_relationship', 'occupation', 'education', 'current_address', 'village_id', 'hamlet_id', 'neighborhood_unit_id', 'father_name', 'mother_name'];
+        $completedFields = $resident ? collect($profileFields)->reject(fn (string $field) => blank($resident->{$field}))->count() : 0;
+
+        return [
+            'resident' => $resident,
+            'recentSubmissions' => $births->concat($deaths)->concat($movements)->sortByDesc('date')->take(5)->values(),
+            'profileCompletion' => $resident ? (int) round(($completedFields / count($profileFields)) * 100) : 0,
+        ];
+    }
+
+    private function villageData(): array
+    {
+        $user = auth()->user();
+        $village = $user?->scope_type === 'village'
+            ? Village::query()->with([
+                'district.regency.province',
+                'hamlets' => fn ($query) => $query->withCount(['neighborhoodUnits', 'residents'])->with('neighborhoodUnits'),
+            ])->find($user->scope_id)
+            : null;
+
+        if (! $village) {
+            return [
+                'village' => null, 'stats' => [], 'recentSubmissions' => collect(),
+                'gender' => ['male' => 0, 'female' => 0], 'verifiedResidents' => 0, 'operators' => collect(),
+                'administrationStats' => [],
+                'upcomingAgendas' => collect(), 'activeAnnouncements' => collect(),
+                'canCreatePopulation' => false, 'canVerifyPopulation' => false, 'canApprovePopulation' => false, 'roleName' => 'Perangkat Desa',
+            ];
+        }
+
+        $canCreatePopulation = $user->hasPermission('population.create');
+        $canVerifyPopulation = $user->hasPermission('population.verify');
+        $canApprovePopulation = $user->hasPermission('population.approve');
+        $residents = Resident::query()->where('village_id', $village->id);
+        $births = BirthRegistration::query()->whereHas('familyCard', fn (Builder $query) => $query->where('village_id', $village->id));
+        $deaths = DeathRegistration::query()->whereHas('resident', fn (Builder $query) => $query->where('village_id', $village->id));
+        $movements = MovementRegistration::query()->where(fn (Builder $query) => $query
+            ->where(fn (Builder $query) => $query->where('movement_type', 'ARRIVAL')->where('destination_village_id', $village->id))
+            ->orWhere(fn (Builder $query) => $query->where('movement_type', 'DEPARTURE')->where('origin_village_id', $village->id)));
+        $changes = PopulationChangeRequest::query()->whereHas('resident', fn (Builder $query) => $query->where('village_id', $village->id));
+        $specialRecords = SpecialPopulationRecord::query()->where(fn (Builder $query) => $query
+            ->whereHas('resident', fn (Builder $query) => $query->where('village_id', $village->id))
+            ->orWhereHas('familyCard', fn (Builder $query) => $query->where('village_id', $village->id)));
+        $registrations = [$births, $deaths, $movements, $changes, $specialRecords];
+        $pendingVerification = collect($registrations)->sum(fn (Builder $query) => (clone $query)->where('status', 'PENDING')->count());
+        $pendingApproval = collect([$births, $deaths, $movements])->sum(fn (Builder $query) => (clone $query)->where('status', 'VERIFIED')->where('approval_required', true)->count());
+        $pending = $canApprovePopulation && ! $canVerifyPopulation
+            ? $pendingApproval
+            : ($canVerifyPopulation && ! $canCreatePopulation ? $pendingVerification : $pendingVerification + $pendingApproval);
+        $completedThisMonth = collect([$births, $deaths, $movements, $changes])->sum(fn (Builder $query) => (clone $query)->where('status', 'APPROVED')->whereBetween('reviewed_at', [now()->startOfMonth(), now()->endOfMonth()])->count())
+            + (clone $specialRecords)->whereIn('status', ['VERIFIED', 'APPROVED'])->whereBetween('verified_at', [now()->startOfMonth(), now()->endOfMonth()])->count();
+
+        $recentBirths = (clone $births)->latest()->limit(5)->get()->map(fn (BirthRegistration $item) => [
+            'type' => 'Kelahiran', 'subject' => $item->child_name, 'number' => $item->registration_number,
+            'status' => $item->status, 'date' => $item->created_at, 'page' => 'population_births', 'icon' => 'spark',
+        ]);
+        $recentDeaths = (clone $deaths)->with('resident')->latest()->limit(5)->get()->map(fn (DeathRegistration $item) => [
+            'type' => 'Kematian', 'subject' => $item->resident?->full_name ?? 'Penduduk', 'number' => $item->registration_number,
+            'status' => $item->status, 'date' => $item->created_at, 'page' => 'population_deaths', 'icon' => 'file',
+        ]);
+        $recentMovements = (clone $movements)->latest()->limit(5)->get()->map(fn (MovementRegistration $item) => [
+            'type' => $item->movement_type === 'ARRIVAL' ? 'Pindah Datang' : 'Pindah Keluar', 'subject' => $item->full_name,
+            'number' => $item->registration_number, 'status' => $item->status, 'date' => $item->created_at,
+            'page' => 'population_movements', 'icon' => 'arrow-right',
+        ]);
+        $recentChanges = (clone $changes)->with('resident')->latest()->limit(5)->get()->map(fn (PopulationChangeRequest $item) => [
+            'type' => 'Perubahan Data', 'subject' => $item->resident?->full_name ?? 'Penduduk',
+            'number' => $item->source_reference ?: $item->uid, 'status' => $item->status, 'date' => $item->created_at,
+            'page' => 'population_mutations', 'icon' => 'settings',
+        ]);
+        $recentSpecialRecords = (clone $specialRecords)->with(['resident', 'familyCard'])->latest()->limit(5)->get()->map(fn (SpecialPopulationRecord $item) => [
+            'type' => 'Pendataan Khusus', 'subject' => $item->resident?->full_name ?? ($item->familyCard ? 'KK '.$item->familyCard->number : 'Penduduk'),
+            'number' => $item->reference_number ?: $item->uid, 'status' => $item->status, 'date' => $item->created_at,
+            'page' => 'population_special', 'icon' => 'users',
+        ]);
+
+        $verifiedResidents = (clone $residents)->where('verification_status', 'VERIFIED')->where('life_status', 'ALIVE');
+        $administrationStats = [];
+        if ($user->hasPermission('administrasi_dashboard.view')) {
+            $incomingLetters = IncomingLetter::query()->where('village_id', $village->id);
+            $digitalArchives = DigitalArchive::query()->where('village_id', $village->id);
+            $dispositionDurations = LetterDisposition::query()->whereNotNull('completed_at')
+                ->whereHas('incomingLetter', fn (Builder $query) => $query->where('village_id', $village->id))
+                ->whereBetween('completed_at', [now()->startOfMonth(), now()->endOfMonth()])->get()
+                ->map(fn (LetterDisposition $item) => $item->created_at->diffInMinutes($item->completed_at) / 60);
+            $administrationStats = [
+                ['label' => 'Surat Masuk Bulan Ini', 'value' => (clone $incomingLetters)->whereBetween('received_date', [now()->startOfMonth(), now()->endOfMonth()])->count()],
+                ['label' => 'Belum Diregistrasi', 'value' => (clone $incomingLetters)->where('status', 'RECEIVED')->count()],
+                ['label' => 'Disposisi Aktif', 'value' => LetterDisposition::query()->whereHas('incomingLetter', fn (Builder $query) => $query->where('village_id', $village->id))->whereIn('status', ['PENDING', 'READ', 'IN_PROGRESS'])->count()],
+                ['label' => 'Tugas Disposisi Saya', 'value' => LetterDisposition::query()->where('to_user_id', $user->id)->whereIn('status', ['PENDING', 'READ', 'IN_PROGRESS'])->count()],
+                ['label' => 'Draft Surat Keluar', 'value' => OutgoingLetter::query()->where('village_id', $village->id)->whereIn('status', ['DRAFT', 'REVISION_REQUIRED'])->count()],
+                ['label' => 'Surat Keluar Diproses', 'value' => OutgoingLetter::query()->where('village_id', $village->id)->whereIn('status', ['IN_PRECHECK', 'IN_REVIEW', 'PENDING_APPROVAL', 'APPROVED', 'SIGNED', 'NUMBERED'])->count()],
+                ['label' => 'Arsip Digital', 'value' => (clone $digitalArchives)->count()],
+                ['label' => 'Perlu Review OCR', 'value' => (clone $digitalArchives)->where('ocr_status', 'REVIEW_REQUIRED')->count()],
+                ['label' => 'Retensi Jatuh Tempo', 'value' => (clone $digitalArchives)->whereDate('retention_until', '<=', now())->whereNotIn('status', ['DESTRUCTION_PROPOSED'])->count()],
+                ['label' => 'Agenda Mendatang', 'value' => VillageAgenda::query()->where('village_id', $village->id)->where('status', 'SCHEDULED')->where('starts_at', '>=', now())->count()],
+                ['label' => 'Pengumuman Aktif', 'value' => VillageAnnouncement::query()->where('village_id', $village->id)->where('status', 'PUBLISHED')->where(fn (Builder $query) => $query->whereNull('starts_at')->orWhere('starts_at', '<=', now()))->where(fn (Builder $query) => $query->whereNull('ends_at')->orWhere('ends_at', '>', now()))->count()],
+                ['label' => 'Rata-rata SLA Disposisi (jam)', 'value' => $dispositionDurations->isEmpty() ? 0 : round($dispositionDurations->average(), 1)],
+            ];
+        }
+
+        return [
+            'village' => $village,
+            'stats' => [
+                ['label' => 'Penduduk Aktif', 'value' => (clone $verifiedResidents)->count(), 'icon' => 'users', 'tone' => 'emerald'],
+                ['label' => 'Kartu Keluarga', 'value' => FamilyCard::query()->where('village_id', $village->id)->where('status', 'ACTIVE')->count(), 'icon' => 'family', 'tone' => 'sky'],
+                ['label' => $canApprovePopulation && ! $canVerifyPopulation ? 'Menunggu Persetujuan' : ($canVerifyPopulation && ! $canCreatePopulation ? 'Menunggu Verifikasi' : 'Perlu Diproses'), 'value' => $pending, 'icon' => 'clock', 'tone' => 'amber'],
+                ['label' => 'Selesai Bulan Ini', 'value' => $completedThisMonth, 'icon' => 'check', 'tone' => 'violet'],
+            ],
+            'recentSubmissions' => $recentBirths->concat($recentDeaths)->concat($recentMovements)->concat($recentChanges)->concat($recentSpecialRecords)->sortByDesc('date')->take(5)->values(),
+            'gender' => [
+                'male' => (clone $verifiedResidents)->where('gender', 'MALE')->count(),
+                'female' => (clone $verifiedResidents)->where('gender', 'FEMALE')->count(),
+            ],
+            'verifiedResidents' => (clone $verifiedResidents)->count(),
+            'operators' => User::query()->where('scope_type', 'village')->where('scope_id', $village->id)->where('is_active', true)->with('roles')->orderBy('name')->get(),
+            'administrationStats' => $administrationStats,
+            'upcomingAgendas' => VillageAgenda::query()->with('responsibleUser')->where('village_id', $village->id)->where('status', 'SCHEDULED')->where('starts_at', '>=', now())->orderBy('starts_at')->limit(5)->get(),
+            'activeAnnouncements' => VillageAnnouncement::query()->where('village_id', $village->id)->where('status', 'PUBLISHED')->where(fn (Builder $query) => $query->whereNull('starts_at')->orWhere('starts_at', '<=', now()))->where(fn (Builder $query) => $query->whereNull('ends_at')->orWhere('ends_at', '>', now()))->latest('published_at')->limit(3)->get(),
+            'canCreatePopulation' => $canCreatePopulation,
+            'canVerifyPopulation' => $canVerifyPopulation,
+            'canApprovePopulation' => $canApprovePopulation,
+            'roleName' => $user->roles->first()?->name ?? 'Perangkat Desa',
+        ];
+    }
+
     private function configs(): array
     {
         return [
@@ -688,6 +955,7 @@ class Dashboard extends Component
                         'children' => $this->masterMenu(),
                     ],
                     ...($this->canViewPopulation() ? [$this->populationMenu()] : []),
+                    ...($this->canViewAdministration() ? [$this->administrationMenu()] : []),
                     [
                         'key' => 'user_management',
                         'label' => 'Manajemen Pengguna',
@@ -705,7 +973,7 @@ class Dashboard extends Component
                     ['label' => 'Provinsi', 'value' => number_format(Province::count(), 0, ',', '.'), 'tone' => 'green', 'icon' => 'map'],
                     ['label' => 'Kab/Kota', 'value' => number_format(Regency::count(), 0, ',', '.'), 'tone' => 'blue', 'icon' => 'building'],
                     ['label' => 'Role Sistem', 'value' => '11', 'tone' => 'amber', 'icon' => 'shield'],
-                    ['label' => 'Permission', 'value' => '56', 'tone' => 'rose', 'icon' => 'lock'],
+                    ['label' => 'Permission', 'value' => '91', 'tone' => 'rose', 'icon' => 'lock'],
                 ],
                 'activities' => [
                     'Master wilayah nasional telah tersedia sampai desa/kelurahan.',
@@ -720,24 +988,26 @@ class Dashboard extends Component
                 'title' => 'Selamat datang di layanan digital desa',
                 'subtitle' => 'Ajukan surat, cek status, dan akses informasi administrasi tanpa harus menunggu di kantor desa.',
                 'menus' => [
-                    ['label' => 'Beranda', 'icon' => 'home', 'active' => true],
-                    ['label' => 'Ajukan Surat', 'icon' => 'file-plus', 'active' => false],
-                    ['label' => 'Status Pengajuan', 'icon' => 'clock', 'active' => false],
-                    ['label' => 'Profil Saya', 'icon' => 'user', 'active' => false],
-                    ['label' => 'Bantuan', 'icon' => 'help', 'active' => false],
+                    ['key' => 'dashboard', 'label' => 'Beranda', 'icon' => 'home'],
+                    [
+                        'key' => 'citizen_services', 'label' => 'Ajukan Surat', 'icon' => 'file-plus',
+                        'children' => [
+                            ['key' => 'citizen_births', 'label' => 'Surat Kelahiran', 'icon' => 'spark'],
+                            ['key' => 'citizen_deaths', 'label' => 'Surat Kematian', 'icon' => 'file'],
+                            ['key' => 'citizen_movements', 'label' => 'Surat Pindah Keluar', 'icon' => 'arrow-right'],
+                        ],
+                    ],
+                    ['key' => 'citizen_status', 'label' => 'Status Pengajuan', 'icon' => 'clock'],
+                    ['key' => 'citizen_profile', 'label' => 'Profil Saya', 'icon' => 'user'],
+                    ['key' => 'citizen_help', 'label' => 'Bantuan', 'icon' => 'help'],
                 ],
-                'stats' => [
-                    ['label' => 'Pengajuan Aktif', 'value' => '3', 'tone' => 'green', 'icon' => 'file'],
-                    ['label' => 'Surat Selesai', 'value' => '12', 'tone' => 'blue', 'icon' => 'check'],
-                    ['label' => 'Estimasi Tercepat', 'value' => '1 hari', 'tone' => 'amber', 'icon' => 'spark'],
-                    ['label' => 'Notifikasi', 'value' => '5', 'tone' => 'rose', 'icon' => 'bell'],
-                ],
+                'stats' => $this->citizenStats(),
                 'activities' => [
-                    'Surat keterangan domisili sedang diverifikasi.',
-                    'Pengajuan SKTM diterima oleh operator desa.',
-                    'Profil keluarga terakhir diperbarui kemarin.',
+                    'Ajukan surat kelahiran, kematian, dan pindah keluar secara daring.',
+                    'Pantau setiap perubahan status melalui Status Pengajuan.',
+                    'Data keluarga dibatasi otomatis berdasarkan nomor KK akun.',
                 ],
-                'quickLinks' => ['Ajukan Surat Baru', 'Lihat Status', 'Perbarui Profil', 'Hubungi Desa'],
+                'quickLinks' => ['Ajukan Surat Kelahiran', 'Lihat Status', 'Perbarui Profil', 'Hubungi Desa'],
             ],
             'village' => [
                 'label' => 'Desa',
@@ -746,29 +1016,19 @@ class Dashboard extends Component
                 'subtitle' => 'Pantau data kependudukan, permohonan surat, dan aktivitas pelayanan dalam dashboard yang mudah dipindai.',
                 'menus' => [
                     ['key' => 'dashboard', 'label' => 'Dashboard', 'icon' => 'home'],
-                    [
+                    ...($this->canViewMasterData() ? [[
                         'key' => 'master',
                         'label' => 'Master',
                         'icon' => 'folder',
                         'children' => $this->masterMenu(),
-                    ],
-                    ['label' => 'Profil Desa', 'icon' => 'building', 'active' => false],
+                    ]] : []),
+                    ['key' => 'village_profile', 'label' => 'Profil Desa', 'icon' => 'building'],
                     ...($this->canViewPopulation() ? [$this->populationMenu()] : []),
-                    ['label' => 'Administrasi', 'icon' => 'folder', 'active' => false],
-                    ['label' => 'Surat Menyurat', 'icon' => 'mail', 'active' => false],
+                    ...($this->canViewAdministration() ? [$this->administrationMenu()] : []),
                 ],
-                'stats' => [
-                    ['label' => 'Total Penduduk', 'value' => '2.450', 'tone' => 'green', 'icon' => 'users'],
-                    ['label' => 'Total KK', 'value' => '680', 'tone' => 'blue', 'icon' => 'family'],
-                    ['label' => 'Surat Bulan Ini', 'value' => '42', 'tone' => 'amber', 'icon' => 'file'],
-                    ['label' => 'Layanan Aktif', 'value' => '18', 'tone' => 'rose', 'icon' => 'spark'],
-                ],
-                'activities' => [
-                    'Data penduduk baru ditambahkan oleh operator.',
-                    'Surat keterangan usaha selesai diterbitkan.',
-                    'Rekap layanan harian siap dikirim ke kecamatan.',
-                ],
-                'quickLinks' => ['Tambah Penduduk', 'Cetak Surat', 'Validasi Pengajuan', 'Lihat Rekap'],
+                'stats' => [],
+                'activities' => [],
+                'quickLinks' => [],
             ],
             'district' => [
                 'label' => 'Kecamatan',
@@ -785,6 +1045,7 @@ class Dashboard extends Component
                     ],
                     ['label' => 'Data Desa', 'icon' => 'building', 'active' => false],
                     ...($this->canViewPopulation() ? [$this->populationMenu()] : []),
+                    ...($this->canViewAdministration() ? [$this->administrationMenu()] : []),
                     ['label' => 'Rekap Layanan', 'icon' => 'file', 'active' => false],
                     ['label' => 'Statistik', 'icon' => 'chart', 'active' => false],
                 ],
@@ -816,6 +1077,7 @@ class Dashboard extends Component
                     ],
                     ['label' => 'Statistik Penduduk', 'icon' => 'chart', 'active' => false],
                     ...($this->canViewPopulation() ? [$this->populationMenu()] : []),
+                    ...($this->canViewAdministration() ? [$this->administrationMenu()] : []),
                     ['label' => 'Laporan Layanan', 'icon' => 'file', 'active' => false],
                     ['label' => 'Rekap Administrasi', 'icon' => 'folder', 'active' => false],
                 ],
@@ -840,5 +1102,19 @@ class Dashboard extends Component
         $user = auth()->user();
 
         return $user instanceof User && $user->hasPermission('population.view');
+    }
+
+    private function canViewMasterData(): bool
+    {
+        $user = auth()->user();
+
+        return $user instanceof User && $user->hasPermission('master_data.view');
+    }
+
+    private function canViewAdministration(): bool
+    {
+        $user = auth()->user();
+
+        return $user instanceof User && $user->hasPermission('administrasi_desa.view');
     }
 }

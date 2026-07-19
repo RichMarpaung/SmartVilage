@@ -34,9 +34,9 @@ class ManagePopulationChange
         });
     }
 
-    public function update(User $user, Resident $resident, array $payload): PopulationChangeRequest
+    public function update(User $user, Resident $resident, array $payload, ?string $category = null): PopulationChangeRequest
     {
-        return DB::transaction(function () use ($user, $resident, $payload): PopulationChangeRequest {
+        return DB::transaction(function () use ($user, $resident, $payload, $category): PopulationChangeRequest {
             $resident = Resident::query()->lockForUpdate()->findOrFail($resident->id);
             $this->ensureNoPendingRequest($resident);
             $payload = PopulationData::normalize($payload);
@@ -47,6 +47,7 @@ class ManagePopulationChange
                 return PopulationChangeRequest::query()->create([
                     'resident_id' => $resident->id,
                     'type' => 'CREATE',
+                    'category' => $category,
                     'status' => 'PENDING',
                     'proposed_payload' => PopulationData::fromModel($resident),
                     'source_type' => 'MANUAL',
@@ -65,6 +66,7 @@ class ManagePopulationChange
             return PopulationChangeRequest::query()->create([
                 'resident_id' => $resident->id,
                 'type' => 'UPDATE',
+                'category' => $category,
                 'status' => 'PENDING',
                 'before_payload' => $beforePayload,
                 'proposed_payload' => $payload,

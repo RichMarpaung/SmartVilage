@@ -52,18 +52,18 @@
                         </span>
                         <div>
                             <p class="font-semibold">Sekilas Desa</p>
-                            <p class="text-xs leading-snug text-emerald-100/75">Ringkasan wilayah dan warga.</p>
+                            <p class="text-xs leading-snug text-emerald-100/75">Akumulasi seluruh desa terdaftar.</p>
                             <p class="mt-2 flex items-center gap-1.5 text-[0.7rem] text-emerald-100/70">
                                 <x-icon name="calendar" class="h-3.5 w-3.5" />
-                                Diperbarui 12 Mei 2025
+                                Diperbarui {{ $villageSummary['updated_at'] }}
                             </p>
                         </div>
                     </div>
                     <div class="grid flex-1 grid-cols-2 gap-x-4 gap-y-4 sm:grid-cols-4 sm:border-l sm:border-white/15 sm:pl-6">
-                        @foreach ([['1.284', 'Kepala Keluarga'], ['5.612', 'Warga Terdaftar'], ['38', 'RT'], ['12', 'RW']] as [$num, $lbl])
+                        @foreach ($villageSummary['items'] as $summaryItem)
                             <div>
-                                <p class="text-2xl font-bold tracking-tight">{{ $num }}</p>
-                                <p class="text-xs text-emerald-100/75">{{ $lbl }}</p>
+                                <p class="text-2xl font-bold tracking-tight tabular-nums">{{ number_format($summaryItem['value'], 0, ',', '.') }}</p>
+                                <p class="text-xs text-emerald-100/75">{{ $summaryItem['label'] }}</p>
                             </div>
                         @endforeach
                     </div>
@@ -143,7 +143,7 @@
                         </span>
 
                         {{-- Panel cakupan role (mengembang di dalam kartu; span-block agar valid di dalam button) --}}
-                        <span x-show="open" x-collapse x-cloak class="relative mt-3 block">
+                        <span x-show="open" x-transition x-cloak class="relative mt-3 block">
                             <span class="block rounded-2xl border border-emerald-100 bg-emerald-50/70 p-3">
                                 <span class="flex items-center gap-1.5 text-[0.65rem] font-bold uppercase tracking-[0.12em] text-emerald-700">
                                     <x-icon name="users" class="h-3.5 w-3.5" />

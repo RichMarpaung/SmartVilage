@@ -2,7 +2,12 @@
 
 namespace App\Livewire;
 
+use App\Models\FamilyCard;
+use App\Models\NeighborhoodUnit;
+use App\Models\Resident;
+use Carbon\Carbon;
 use Illuminate\Contracts\View\View;
+use Illuminate\Support\Facades\DB;
 use Livewire\Component;
 
 class RolePicker extends Component
@@ -78,6 +83,33 @@ class RolePicker extends Component
 
         return view('livewire.role-picker', [
             'filteredRoles' => $filteredRoles,
+            'villageSummary' => $this->villageSummary(),
         ]);
+    }
+
+    private function villageSummary(): array
+    {
+        $registeredRws = NeighborhoodUnit::query()
+            ->join('hamlets', 'hamlets.id', '=', 'neighborhood_units.hamlet_id')
+            ->select('hamlets.village_id', 'neighborhood_units.rw')
+            ->distinct();
+
+        $latestUpdate = collect([
+            FamilyCard::query()->max('updated_at'),
+            Resident::query()->max('updated_at'),
+            NeighborhoodUnit::query()->max('updated_at'),
+        ])->filter()->max();
+
+        return [
+            'updated_at' => $latestUpdate
+                ? Carbon::parse($latestUpdate)->locale('id')->translatedFormat('j F Y')
+                : 'Belum ada data',
+            'items' => [
+                ['value' => FamilyCard::query()->where('status', 'ACTIVE')->count(), 'label' => 'Kepala Keluarga'],
+                ['value' => Resident::query()->where('verification_status', 'VERIFIED')->where('life_status', 'ALIVE')->count(), 'label' => 'Warga Terdaftar'],
+                ['value' => NeighborhoodUnit::query()->count(), 'label' => 'RT'],
+                ['value' => DB::query()->fromSub($registeredRws, 'registered_rws')->count(), 'label' => 'RW'],
+            ],
+        ];
     }
 }

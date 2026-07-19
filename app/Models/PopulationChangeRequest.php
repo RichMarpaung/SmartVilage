@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'uid',
     'resident_id',
     'type',
+    'category',
     'status',
     'before_payload',
     'proposed_payload',

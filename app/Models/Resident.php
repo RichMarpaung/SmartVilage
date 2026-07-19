@@ -73,6 +73,26 @@ class Resident extends Model
         return $this->hasMany(PopulationChangeRequest::class);
     }
 
+    public function birthRegistration(): HasOne
+    {
+        return $this->hasOne(BirthRegistration::class, 'child_resident_id');
+    }
+
+    public function deathRegistration(): HasOne
+    {
+        return $this->hasOne(DeathRegistration::class);
+    }
+
+    public function movementRegistrations(): HasMany
+    {
+        return $this->hasMany(MovementRegistration::class);
+    }
+
+    public function specialPopulationRecords(): HasMany
+    {
+        return $this->hasMany(SpecialPopulationRecord::class);
+    }
+
     public function familyCard(): BelongsTo
     {
         return $this->belongsTo(FamilyCard::class, 'family_card_number', 'number');

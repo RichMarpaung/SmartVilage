@@ -1,0 +1,184 @@
+<?php
+
+namespace App\Actions;
+
+use App\Models\FamilyCard;
+use App\Models\Resident;
+use App\Models\SpecialPopulationRecord;
+use App\Models\User;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+class ManageSpecialPopulationRecord
+{
+    public function submit(User $user, array $payload, ?SpecialPopulationRecord $record = null): SpecialPopulationRecord
+    {
+        return DB::transaction(function () use ($user, $payload, $record): SpecialPopulationRecord {
+            $category = (string) ($payload['category'] ?? '');
+            $this->ensureSubjectIsValid($category, $payload);
+
+            if ($record) {
+                $record = SpecialPopulationRecord::query()->lockForUpdate()->findOrFail($record->id);
+
+                if (! in_array($record->status, ['PENDING', 'REJECTED'], true)) {
+                    throw ValidationException::withMessages(['form' => 'Data yang sudah diverifikasi tidak dapat diubah.']);
+                }
+
+                $this->ensureNoDuplicate($category, $payload, $record);
+                $record->update([
+                    ...$payload,
+                    'status' => 'PENDING',
+                    'submitted_by' => $user->id,
+                    'verified_by' => null,
+                    'verified_at' => null,
+                    'approved_by' => null,
+                    'approved_at' => null,
+                    'rejected_by' => null,
+                    'rejected_at' => null,
+                    'review_note' => null,
+                ]);
+
+                return $record->fresh();
+            }
+
+            $this->ensureNoDuplicate($category, $payload);
+
+            return SpecialPopulationRecord::query()->create([
+                ...$payload,
+                'status' => 'PENDING',
+                'submitted_by' => $user->id,
+            ]);
+        });
+    }
+
+    public function verify(User $reviewer, SpecialPopulationRecord $record): void
+    {
+        DB::transaction(function () use ($reviewer, $record): void {
+            $record = SpecialPopulationRecord::query()->lockForUpdate()->findOrFail($record->id);
+            $this->ensureStatus($record, 'PENDING');
+            $record->update([
+                'status' => 'VERIFIED',
+                'verified_by' => $reviewer->id,
+                'verified_at' => now(),
+                'review_note' => null,
+            ]);
+        });
+    }
+
+    public function approve(User $approver, SpecialPopulationRecord $record): void
+    {
+        DB::transaction(function () use ($approver, $record): void {
+            $record = SpecialPopulationRecord::query()->lockForUpdate()->findOrFail($record->id);
+            $this->ensureStatus($record, 'VERIFIED');
+            $this->ensureSubjectIsValid($record->category, $record->getAttributes());
+            $record->update([
+                'status' => 'APPROVED',
+                'approved_by' => $approver->id,
+                'approved_at' => now(),
+                'review_note' => null,
+            ]);
+
+            if ($record->category === 'DISABILITY') {
+                Resident::query()->whereKey($record->resident_id)->update(['has_disability' => true]);
+            }
+        });
+    }
+
+    public function reject(User $reviewer, SpecialPopulationRecord $record, string $note): void
+    {
+        DB::transaction(function () use ($reviewer, $record, $note): void {
+            $record = SpecialPopulationRecord::query()->lockForUpdate()->findOrFail($record->id);
+
+            if (! in_array($record->status, ['PENDING', 'VERIFIED'], true)) {
+                throw ValidationException::withMessages(['review' => 'Data ini sudah selesai diproses.']);
+            }
+
+            $record->update([
+                'status' => 'REJECTED',
+                'rejected_by' => $reviewer->id,
+                'rejected_at' => now(),
+                'review_note' => trim($note),
+            ]);
+        });
+    }
+
+    public function archive(SpecialPopulationRecord $record): void
+    {
+        DB::transaction(function () use ($record): void {
+            $record = SpecialPopulationRecord::query()->lockForUpdate()->findOrFail($record->id);
+
+            if ($record->status === 'APPROVED') {
+                throw ValidationException::withMessages(['record' => 'Data yang sudah ditetapkan tidak dapat dihapus.']);
+            }
+
+            $record->delete();
+        });
+    }
+
+    private function ensureSubjectIsValid(string $category, array $payload): void
+    {
+        if (! in_array($category, ['POVERTY', 'DISABILITY', 'ELDERLY'], true)) {
+            throw ValidationException::withMessages(['form.category' => 'Kategori data khusus tidak valid.']);
+        }
+
+        if ($category === 'POVERTY') {
+            if (empty($payload['family_card_id']) || ! empty($payload['resident_id'])) {
+                throw ValidationException::withMessages(['form.family_card_id' => 'Penduduk miskin harus ditetapkan berdasarkan kartu keluarga.']);
+            }
+
+            FamilyCard::query()->where('status', 'ACTIVE')->findOrFail($payload['family_card_id']);
+
+            return;
+        }
+
+        if (empty($payload['resident_id']) || ! empty($payload['family_card_id'])) {
+            throw ValidationException::withMessages(['form.resident_id' => 'Penduduk wajib dipilih.']);
+        }
+
+        $resident = Resident::query()
+            ->where('verification_status', 'VERIFIED')
+            ->where('life_status', 'ALIVE')
+            ->findOrFail($payload['resident_id']);
+
+        if ($category === 'ELDERLY' && (! $resident->birth_date || $resident->birth_date->age < config('population.elderly_minimum_age'))) {
+            throw ValidationException::withMessages(['form.resident_id' => 'Penduduk belum memenuhi batas usia lansia.']);
+        }
+    }
+
+    private function ensureNoDuplicate(string $category, array $payload, ?SpecialPopulationRecord $record = null): void
+    {
+        $query = SpecialPopulationRecord::query()
+            ->where('category', $category)
+            ->whereIn('status', ['PENDING', 'VERIFIED', 'APPROVED'])
+            ->when($record, fn ($query) => $query->whereKeyNot($record->id));
+
+        if ($category === 'POVERTY') {
+            $query->where('family_card_id', $payload['family_card_id']);
+        } else {
+            $query->where('resident_id', $payload['resident_id']);
+        }
+
+        if ($category === 'DISABILITY') {
+            $query->where('classification', $payload['classification'] ?? null);
+        }
+
+        $query->where(function ($query): void {
+            $query->whereIn('status', ['PENDING', 'VERIFIED'])
+                ->orWhere(function ($query): void {
+                    $query->where('status', 'APPROVED')
+                        ->where(fn ($query) => $query->whereNull('valid_until')->orWhereDate('valid_until', '>=', today()));
+                });
+        });
+
+        if ($query->exists()) {
+            throw ValidationException::withMessages(['form' => 'Subjek ini masih memiliki data khusus aktif atau menunggu proses.']);
+        }
+    }
+
+    private function ensureStatus(SpecialPopulationRecord $record, string $expected): void
+    {
+        if ($record->status !== $expected) {
+            throw ValidationException::withMessages(['review' => 'Tahapan data ini sudah berubah atau selesai diproses.']);
+        }
+    }
+}

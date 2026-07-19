@@ -37,7 +37,7 @@ class FamilyCardsTest extends TestCase
         $this->assertTrue(Schema::hasTable('family_card_documents'));
         $this->assertTrue(Schema::hasColumn('family_cards', 'postal_code'));
         $this->assertTrue(Schema::hasColumn('residents', 'marriage_registration_status'));
-        $this->assertDatabaseHas('family_cards', ['number' => '7306010101900000']);
+        $this->assertDatabaseHas('family_cards', ['number' => '7312020101900000']);
 
         Livewire::test(Dashboard::class)
             ->assertSee('Kependudukan')
@@ -46,7 +46,7 @@ class FamilyCardsTest extends TestCase
             ->call('showPage', 'population_family_cards')
             ->assertSet('activePage', 'population_family_cards')
             ->assertSee('Total Kartu Keluarga')
-            ->assertSee('7306010101900000');
+            ->assertSee('7312020101900000');
     }
 
     public function test_operator_can_create_update_and_delete_an_empty_family_card(): void
@@ -82,7 +82,7 @@ class FamilyCardsTest extends TestCase
     public function test_family_card_village_select_loads_search_results_lazily(): void
     {
         $operator = User::query()->where('username', 'operator_desa')->firstOrFail();
-        $card = FamilyCard::query()->where('number', '7306010101900000')->firstOrFail();
+        $card = FamilyCard::query()->where('number', '7312020101900000')->firstOrFail();
         $this->actingAs($operator);
 
         Livewire::test(FamilyCards::class)
@@ -98,25 +98,20 @@ class FamilyCardsTest extends TestCase
             ->assertSet('familyCardVillageSearch', $card->village->name);
     }
 
-    public function test_family_card_with_members_cannot_be_deleted_and_can_be_printed(): void
+    public function test_family_card_with_members_cannot_be_deleted_and_has_no_print_action(): void
     {
         $operator = User::query()->where('username', 'operator_desa')->firstOrFail();
-        $card = FamilyCard::query()->where('number', '7306010101900000')->firstOrFail();
+        $card = FamilyCard::query()->where('number', '7312020101900000')->firstOrFail();
         $this->actingAs($operator);
 
         Livewire::test(FamilyCards::class)
             ->call('openDetail', $card->uid)
-            ->assertSee('Warga Desa')
+            ->assertSee('Penduduk Contoh Jampu')
+            ->assertDontSee('Cetak Draf Data Keluarga')
             ->call('delete', $card->uid)
             ->assertSee('masih memiliki anggota');
 
-        $this->get(route('family-cards.print', $card->uid))
-            ->assertOk()
-            ->assertSee('DRAF DATA KELUARGA')
-            ->assertSee('BUKAN DOKUMEN KEPENDUDUKAN RESMI')
-            ->assertSee('Gol. Darah')
-            ->assertSee('No. KITAP/KITAS')
-            ->assertSee('Warga Desa');
+        $this->get('/kependudukan/kartu-keluarga/'.$card->uid.'/cetak')->assertNotFound();
 
         $this->assertDatabaseHas('family_cards', ['id' => $card->id]);
     }
@@ -126,12 +121,12 @@ class FamilyCardsTest extends TestCase
         Storage::fake('local');
         $operator = User::query()->where('username', 'operator_desa')->firstOrFail();
         $reviewer = User::query()->where('username', 'kasi_pemerintahan')->firstOrFail();
-        $card = FamilyCard::query()->where('number', '7306010101900000')->firstOrFail();
+        $card = FamilyCard::query()->where('number', '7312020101900000')->firstOrFail();
         $this->actingAs($operator);
 
         Livewire::test(FamilyCards::class)
             ->call('openDetail', $card->uid)
-            ->assertSee('Cetak Draf Data Keluarga')
+            ->assertDontSee('Cetak Draf Data Keluarga')
             ->call('openDocumentUpload')
             ->set('documentForm.issued_date', '2026-07-16')
             ->set('documentForm.reference_number', 'SIAK-2026-001')
@@ -161,10 +156,59 @@ class FamilyCardsTest extends TestCase
             ->assertHeader('content-type', 'application/pdf');
     }
 
+    public function test_operator_can_split_a_family_card_and_select_the_new_head(): void
+    {
+        $operator = User::query()->where('username', 'operator_desa')->firstOrFail();
+        $sourceCard = FamilyCard::query()->where('number', '7312020101900000')->firstOrFail();
+        $oldHead = $sourceCard->head;
+        $wife = Resident::query()->create([
+            'nik' => '7312020202920002', 'family_card_number' => $sourceCard->number,
+            'full_name' => 'Calon Kepala KK Baru', 'gender' => 'FEMALE', 'birth_place' => 'Soppeng',
+            'birth_date' => '1992-02-02', 'religion' => 'ISLAM', 'citizenship' => 'INDONESIAN_CITIZEN',
+            'marital_status' => 'MARRIED', 'family_relationship' => 'WIFE', 'occupation' => 'Wiraswasta',
+            'education' => 'SENIOR_HIGH', 'current_address' => $sourceCard->address,
+            'village_id' => $sourceCard->village_id, 'hamlet_id' => $sourceCard->hamlet_id,
+            'neighborhood_unit_id' => $sourceCard->neighborhood_unit_id,
+            'resident_status' => 'PERMANENT', 'life_status' => 'ALIVE', 'verification_status' => 'VERIFIED',
+        ]);
+        $child = Resident::query()->create([
+            'nik' => '7312020303150003', 'family_card_number' => $sourceCard->number,
+            'full_name' => 'Anak KK Baru', 'gender' => 'MALE', 'birth_place' => 'Soppeng',
+            'birth_date' => '2015-03-03', 'religion' => 'ISLAM', 'citizenship' => 'INDONESIAN_CITIZEN',
+            'marital_status' => 'SINGLE', 'family_relationship' => 'CHILD', 'occupation' => 'Pelajar',
+            'education' => 'ELEMENTARY', 'current_address' => $sourceCard->address,
+            'village_id' => $sourceCard->village_id, 'hamlet_id' => $sourceCard->hamlet_id,
+            'neighborhood_unit_id' => $sourceCard->neighborhood_unit_id,
+            'resident_status' => 'PERMANENT', 'life_status' => 'ALIVE', 'verification_status' => 'VERIFIED',
+        ]);
+        $this->actingAs($operator);
+
+        Livewire::test(FamilyCards::class)
+            ->call('openDetail', $sourceCard->uid)
+            ->assertSee('Pecah KK')
+            ->call('openSplit')
+            ->assertSee('KK asal '.$sourceCard->number)
+            ->set('splitForm.number', '7312020303900000')
+            ->set('splitForm.member_ids', [(string) $wife->id, (string) $child->id])
+            ->set('splitForm.head_resident_id', (string) $wife->id)
+            ->set('splitForm.address', 'Dusun Jampu, Desa Jampu')
+            ->call('saveSplit')
+            ->assertHasNoErrors()
+            ->assertSee('Pecah KK berhasil');
+
+        $newCard = FamilyCard::query()->where('number', '7312020303900000')->firstOrFail();
+        $this->assertSame($wife->id, $newCard->head_resident_id);
+        $this->assertSame('HEAD', $wife->fresh()->family_relationship);
+        $this->assertSame($newCard->number, $wife->fresh()->family_card_number);
+        $this->assertSame($newCard->number, $child->fresh()->family_card_number);
+        $this->assertSame($sourceCard->number, $oldHead->fresh()->family_card_number);
+        $this->assertSame($oldHead->id, $sourceCard->fresh()->head_resident_id);
+    }
+
     public function test_operator_can_add_a_new_resident_from_family_card_detail(): void
     {
         $operator = User::query()->where('username', 'operator_desa')->firstOrFail();
-        $card = FamilyCard::query()->where('number', '7306010101900000')->firstOrFail();
+        $card = FamilyCard::query()->where('number', '7312020101900000')->firstOrFail();
         $this->actingAs($operator);
 
         Livewire::test(FamilyCards::class)
@@ -200,7 +244,7 @@ class FamilyCardsTest extends TestCase
     public function test_operator_can_find_and_propose_moving_an_existing_resident_to_a_family_card(): void
     {
         $operator = User::query()->where('username', 'operator_desa')->firstOrFail();
-        $targetCard = FamilyCard::query()->where('number', '7306010101900000')->firstOrFail();
+        $targetCard = FamilyCard::query()->where('number', '7312020101900000')->firstOrFail();
         $sourceResident = Resident::query()->create([
             'nik' => '7306010303900003', 'family_card_number' => '7306010303900000',
             'full_name' => 'Warga KK Lain', 'gender' => 'MALE', 'birth_place' => 'Gowa',
@@ -235,7 +279,7 @@ class FamilyCardsTest extends TestCase
     {
         $operator = User::query()->where('username', 'operator_desa')->firstOrFail();
         $reviewer = User::query()->where('username', 'kasi_pemerintahan')->firstOrFail();
-        $card = FamilyCard::query()->where('number', '7306010101900000')->firstOrFail();
+        $card = FamilyCard::query()->where('number', '7312020101900000')->firstOrFail();
         $oldHead = $card->head;
         $member = Resident::query()->create([
             'nik' => '7306010404900004', 'family_card_number' => $card->number,
@@ -269,7 +313,7 @@ class FamilyCardsTest extends TestCase
     {
         $operator = User::query()->where('username', 'operator_desa')->firstOrFail();
         $reviewer = User::query()->where('username', 'kasi_pemerintahan')->firstOrFail();
-        $card = FamilyCard::query()->where('number', '7306010101900000')->firstOrFail();
+        $card = FamilyCard::query()->where('number', '7312020101900000')->firstOrFail();
         $oldHead = $card->head;
         $member = Resident::query()->create([
             'nik' => '7306010505900005', 'family_card_number' => $card->number,

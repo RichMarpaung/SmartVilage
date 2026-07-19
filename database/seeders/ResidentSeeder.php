@@ -14,20 +14,20 @@ class ResidentSeeder extends Seeder
 {
     public function run(): void
     {
-        $village = Village::where('code', '73.06.01.2018')->firstOrFail();
-        $hamlet = Hamlet::where('village_id', $village->id)->firstOrFail();
+        $village = Village::where('code', '73.12.02.2005')->firstOrFail();
+        $hamlet = Hamlet::where('village_id', $village->id)->where('name', 'Dusun Jampu')->firstOrFail();
         $neighborhoodUnit = NeighborhoodUnit::where('hamlet_id', $hamlet->id)->firstOrFail();
 
         $resident = Resident::updateOrCreate(
-            ['nik' => '7306010101900001'],
+            ['nik' => '7312020101900001'],
             [
-                'uid' => Resident::where('nik', '7306010101900001')->value('uid') ?? (string) Str::ulid(),
-                'family_card_number' => '7306010101900000',
-                'full_name' => 'Warga Desa',
+                'uid' => Resident::where('nik', '7312020101900001')->value('uid') ?? (string) Str::ulid(),
+                'family_card_number' => '7312020101900000',
+                'full_name' => 'Penduduk Contoh Jampu',
                 'photo_path' => null,
                 'gender' => 'MALE',
                 'blood_type' => 'O',
-                'birth_place' => 'Gowa',
+                'birth_place' => 'Soppeng',
                 'birth_date' => '1990-01-01',
                 'religion' => 'ISLAM',
                 'citizenship' => 'INDONESIAN_CITIZEN',
@@ -36,14 +36,14 @@ class ResidentSeeder extends Seeder
                 'occupation' => 'Wiraswasta',
                 'education' => 'SENIOR_HIGH',
                 'has_disability' => false,
-                'current_address' => 'Jl. Poros Katangka',
+                'current_address' => 'Dusun Jampu',
                 'village_id' => $village->id,
                 'hamlet_id' => $hamlet->id,
                 'neighborhood_unit_id' => $neighborhoodUnit->id,
                 'resident_status' => 'PERMANENT',
                 'life_status' => 'ALIVE',
-                'father_name' => 'Bapak Warga',
-                'mother_name' => 'Ibu Warga',
+                'father_name' => 'Bapak Contoh',
+                'mother_name' => 'Ibu Contoh',
                 'verification_status' => 'VERIFIED',
                 'verified_at' => now(),
                 'source_type' => 'MANUAL',

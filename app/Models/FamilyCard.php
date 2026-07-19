@@ -37,6 +37,16 @@ class FamilyCard extends Model
         return $this->hasMany(FamilyCardDocument::class);
     }
 
+    public function birthRegistrations(): HasMany
+    {
+        return $this->hasMany(BirthRegistration::class);
+    }
+
+    public function specialPopulationRecords(): HasMany
+    {
+        return $this->hasMany(SpecialPopulationRecord::class);
+    }
+
     public function village(): BelongsTo
     {
         return $this->belongsTo(Village::class);

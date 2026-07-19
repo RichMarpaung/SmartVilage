@@ -7,12 +7,14 @@ use App\Models\FamilyCard;
 use App\Models\FamilyCardDocument;
 use App\Models\Hamlet;
 use App\Models\NeighborhoodUnit;
+use App\Models\PopulationChangeRequest;
 use App\Models\Resident;
 use App\Models\User;
 use App\Models\Village;
 use App\Support\PopulationData;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -44,6 +46,8 @@ class FamilyCards extends Component
     public bool $documentModalOpen = false;
     public array $documentForm = [];
     public $documentFile = null;
+    public bool $splitModalOpen = false;
+    public array $splitForm = [];
 
     public function mount(): void
     {
@@ -156,6 +160,121 @@ class FamilyCards extends Component
         $this->detailUid = null;
         $this->closeMemberModal();
         $this->closeDocumentModal();
+        $this->closeSplitModal();
+    }
+
+    public function openSplit(): void
+    {
+        abort_unless($this->detailUid && $this->user()->hasPermission('population.update'), 403);
+        $card = $this->findCard($this->detailUid);
+
+        if ($card->members()->where('verification_status', 'VERIFIED')->count() < 2) {
+            throw ValidationException::withMessages(['splitForm' => 'Pecah KK membutuhkan sedikitnya dua anggota terverifikasi pada KK asal.']);
+        }
+
+        $this->splitForm = [
+            'number' => '',
+            'member_ids' => [],
+            'head_resident_id' => '',
+            'issued_date' => now()->format('Y-m-d'),
+            'postal_code' => $card->postal_code ?? '',
+            'address' => $card->address,
+        ];
+        $this->splitModalOpen = true;
+        $this->resetValidation();
+    }
+
+    public function closeSplitModal(): void
+    {
+        $this->splitModalOpen = false;
+        $this->splitForm = [];
+        $this->resetValidation();
+    }
+
+    public function saveSplit(): void
+    {
+        abort_unless($this->detailUid && $this->user()->hasPermission('population.update'), 403);
+        $sourceCard = $this->findCard($this->detailUid);
+        $validated = $this->validate([
+            'splitForm.number' => ['required', 'digits:16', Rule::unique('family_cards', 'number')],
+            'splitForm.member_ids' => ['required', 'array', 'min:1'],
+            'splitForm.member_ids.*' => ['required', 'integer', Rule::exists('residents', 'id')],
+            'splitForm.head_resident_id' => ['required', 'integer', Rule::exists('residents', 'id')],
+            'splitForm.issued_date' => ['nullable', 'date', 'before_or_equal:today'],
+            'splitForm.postal_code' => ['nullable', 'digits_between:5,10'],
+            'splitForm.address' => ['required', 'string', 'max:2000'],
+        ])['splitForm'];
+
+        $memberIds = collect($validated['member_ids'])->map(fn ($id) => (int) $id)->unique()->values();
+        $headId = (int) $validated['head_resident_id'];
+
+        if (! $memberIds->contains($headId)) {
+            throw ValidationException::withMessages(['splitForm.head_resident_id' => 'Calon kepala KK harus termasuk anggota yang dipindahkan.']);
+        }
+
+        $newCard = DB::transaction(function () use ($sourceCard, $validated, $memberIds, $headId): FamilyCard {
+            $sourceCard = FamilyCard::query()->lockForUpdate()->findOrFail($sourceCard->id);
+            $members = Resident::query()
+                ->lockForUpdate()
+                ->whereIn('id', $memberIds)
+                ->where('family_card_number', $sourceCard->number)
+                ->where('verification_status', 'VERIFIED')
+                ->get();
+
+            if ($members->count() !== $memberIds->count()) {
+                throw ValidationException::withMessages(['splitForm.member_ids' => 'Sebagian anggota tidak lagi tersedia pada KK asal.']);
+            }
+
+            if ($sourceCard->head_resident_id && $memberIds->contains((int) $sourceCard->head_resident_id)) {
+                throw ValidationException::withMessages(['splitForm.member_ids' => 'Kepala KK asal tidak dapat dipindahkan melalui pecah KK. Ganti kepala KK asal terlebih dahulu.']);
+            }
+
+            if ($sourceCard->members()->count() <= $memberIds->count()) {
+                throw ValidationException::withMessages(['splitForm.member_ids' => 'Sedikitnya satu anggota harus tetap berada pada KK asal.']);
+            }
+
+            if (PopulationChangeRequest::query()->whereIn('resident_id', $memberIds)->where('status', 'PENDING')->exists()) {
+                throw ValidationException::withMessages(['splitForm.member_ids' => 'Salah satu anggota masih memiliki perubahan yang menunggu verifikasi.']);
+            }
+
+            if (Resident::query()->where('family_card_number', $validated['number'])->exists()) {
+                throw ValidationException::withMessages(['splitForm.number' => 'Nomor KK sudah digunakan oleh data penduduk.']);
+            }
+
+            $newCard = FamilyCard::query()->create([
+                'number' => $validated['number'],
+                'head_resident_id' => $headId,
+                'address' => $validated['address'],
+                'postal_code' => $validated['postal_code'] ?: null,
+                'village_id' => $sourceCard->village_id,
+                'hamlet_id' => $sourceCard->hamlet_id,
+                'neighborhood_unit_id' => $sourceCard->neighborhood_unit_id,
+                'issued_date' => $validated['issued_date'] ?: null,
+                'status' => 'ACTIVE',
+            ]);
+
+            foreach ($members as $member) {
+                $member->update([
+                    'family_card_number' => $newCard->number,
+                    'family_relationship' => $member->id === $headId ? 'HEAD' : ($member->family_relationship === 'HEAD' ? 'OTHER' : $member->family_relationship),
+                    'current_address' => $newCard->address,
+                    'village_id' => $newCard->village_id,
+                    'hamlet_id' => $newCard->hamlet_id,
+                    'neighborhood_unit_id' => $newCard->neighborhood_unit_id,
+                ]);
+            }
+
+            FamilyCard::reconcileHead($sourceCard->number);
+            FamilyCard::reconcileHead($newCard->number);
+
+            return $newCard->fresh();
+        });
+
+        $this->notice = 'Pecah KK berhasil. KK baru '.$newCard->number.' telah dibuat dengan '.$memberIds->count().' anggota.';
+        $this->error = null;
+        $this->flash++;
+        $this->closeSplitModal();
+        $this->detailUid = $newCard->uid;
     }
 
     public function openDocumentUpload(): void

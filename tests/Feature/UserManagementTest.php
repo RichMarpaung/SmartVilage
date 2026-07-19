@@ -10,6 +10,7 @@ use App\Models\Resident;
 use App\Models\Role;
 use App\Models\User;
 use Database\Seeders\DatabaseSeeder;
+use Database\Seeders\TestCitizenSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
@@ -23,6 +24,7 @@ class UserManagementTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
+        $this->seed(TestCitizenSeeder::class);
     }
 
     public function test_only_super_admin_can_open_user_management(): void
@@ -85,7 +87,7 @@ class UserManagementTest extends TestCase
     public function test_one_resident_cannot_be_linked_to_multiple_accounts(): void
     {
         $superAdmin = User::where('username', 'super_admin')->firstOrFail();
-        $linkedResident = Resident::where('nik', '7306010101900001')->firstOrFail();
+        $linkedResident = Resident::where('nik', '7312020101900001')->firstOrFail();
         $this->actingAs($superAdmin);
 
         Livewire::test(UserManagement::class, ['section' => 'user_accounts'])
@@ -118,7 +120,7 @@ class UserManagementTest extends TestCase
     public function test_scope_selector_uses_regency_and_district_hierarchy(): void
     {
         $superAdmin = User::where('username', 'super_admin')->firstOrFail();
-        $resident = Resident::with('village.district')->where('nik', '7306010101900001')->firstOrFail();
+        $resident = Resident::with('village.district')->where('nik', '7312020101900001')->firstOrFail();
         $this->actingAs($superAdmin);
 
         Livewire::test(UserManagement::class, ['section' => 'user_accounts'])
