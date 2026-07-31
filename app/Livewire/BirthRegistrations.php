@@ -475,17 +475,19 @@ class BirthRegistrations extends Component
 
     private function canReview(): bool
     {
-        return $this->user()->hasPermission('population.verify') || $this->user()->hasPermission('population.approve');
+        return $this->canVerify() || $this->canApprove();
     }
 
     private function canVerify(): bool
     {
-        return $this->user()->hasPermission('population.verify');
+        return $this->user()->hasPermission('population.verify')
+            || $this->user()->hasPermission('pelayanan_publik.verify');
     }
 
     private function canApprove(): bool
     {
-        return $this->user()->hasPermission('population.approve');
+        return $this->user()->hasPermission('population.approve')
+            || $this->user()->hasPermission('pelayanan_publik.approve');
     }
 
     private function authorizeReview(BirthRegistration $registration): void
@@ -506,13 +508,13 @@ class BirthRegistrations extends Component
     private function canServiceWrite(): bool
     {
         return $this->user()->hasPermission('population.create')
-            || ($this->isCitizen() && $this->user()->hasPermission('pelayanan_publik.create'));
+            || $this->user()->hasPermission('pelayanan_publik.create');
     }
 
     private function authorizeServiceView(): void
     {
         abort_unless($this->user()->hasPermission('population.view')
-            || ($this->isCitizen() && $this->user()->hasPermission('pelayanan_publik.view')), 403);
+            || $this->user()->hasPermission('pelayanan_publik.view'), 403);
     }
 
     private function authorizeServiceWrite(): void

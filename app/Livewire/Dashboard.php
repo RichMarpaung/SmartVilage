@@ -261,7 +261,7 @@ class Dashboard extends Component
     private function pageTitle(): string
     {
         if ($this->role !== 'citizen') {
-            return str_starts_with($this->activePage, 'master_') ? 'Master Data' : (str_starts_with($this->activePage, 'user_') ? 'Manajemen Pengguna' : (str_starts_with($this->activePage, 'population_') ? 'Kependudukan' : (str_starts_with($this->activePage, 'administration_') ? 'Administrasi Desa' : 'Dashboard')));
+            return str_starts_with($this->activePage, 'master_') ? 'Master Data' : (str_starts_with($this->activePage, 'user_') ? 'Manajemen Pengguna' : (str_starts_with($this->activePage, 'population_') ? 'Kependudukan' : (str_starts_with($this->activePage, 'public_service_') ? 'Pelayanan Publik' : (str_starts_with($this->activePage, 'administration_') ? 'Administrasi Desa' : 'Dashboard'))));
         }
 
         $activeMenu = collect($this->config['menus'])
@@ -307,13 +307,18 @@ class Dashboard extends Component
 
     private function allowedPages(): array
     {
-        return collect($this->config['menus'])
+        $pages = collect($this->config['menus'])
             ->flatMap(fn (array $menu) => collect([$menu])
                 ->merge($menu['children'] ?? [])
                 ->pluck('key'))
             ->push('dashboard')
-            ->unique()
-            ->all();
+            ->unique();
+
+        if ($this->canViewPublicServices()) {
+            $pages->push('public_service_births', 'public_service_deaths', 'public_service_movements');
+        }
+
+        return $pages->all();
     }
 
     private function masterMenu(): array
@@ -349,6 +354,32 @@ class Dashboard extends Component
                 ['key' => 'population_statistics', 'label' => 'Statistik Kependudukan', 'icon' => 'chart'],
                 ['key' => 'population_reports', 'label' => 'Laporan Kependudukan', 'icon' => 'file'],
             ],
+        ];
+    }
+
+    private function publicServiceMenu(): array
+    {
+        $user = auth()->user();
+        $children = [
+            ['key' => 'public_service_dashboard', 'label' => 'Dashboard Pelayanan', 'icon' => 'home'],
+            ['key' => 'public_service_applications', 'label' => 'Semua Permohonan', 'icon' => 'file'],
+        ];
+
+        if ($user?->hasPermission('pelayanan_publik.verify')) {
+            $children[] = ['key' => 'public_service_verification', 'label' => 'Verifikasi Berkas', 'icon' => 'check'];
+        }
+
+        if ($user?->hasPermission('pelayanan_publik.approve')) {
+            $children[] = ['key' => 'public_service_approval', 'label' => 'Menunggu Persetujuan', 'icon' => 'shield'];
+        }
+
+        $children[] = ['key' => 'public_service_documents', 'label' => 'Dokumen Terbit', 'icon' => 'folder'];
+
+        return [
+            'key' => 'public_service',
+            'label' => 'Pelayanan Publik',
+            'icon' => 'file-plus',
+            'children' => $children,
         ];
     }
 
@@ -955,6 +986,7 @@ class Dashboard extends Component
                         'children' => $this->masterMenu(),
                     ],
                     ...($this->canViewPopulation() ? [$this->populationMenu()] : []),
+                    ...($this->canViewPublicServices() ? [$this->publicServiceMenu()] : []),
                     ...($this->canViewAdministration() ? [$this->administrationMenu()] : []),
                     [
                         'key' => 'user_management',
@@ -1023,6 +1055,7 @@ class Dashboard extends Component
                         'children' => $this->masterMenu(),
                     ]] : []),
                     ['key' => 'village_profile', 'label' => 'Profil Desa', 'icon' => 'building'],
+                    ...($this->canViewPublicServices() ? [$this->publicServiceMenu()] : []),
                     ...($this->canViewPopulation() ? [$this->populationMenu()] : []),
                     ...($this->canViewAdministration() ? [$this->administrationMenu()] : []),
                 ],
@@ -1044,6 +1077,7 @@ class Dashboard extends Component
                         'children' => $this->masterMenu(),
                     ],
                     ['label' => 'Data Desa', 'icon' => 'building', 'active' => false],
+                    ...($this->canViewPublicServices() ? [$this->publicServiceMenu()] : []),
                     ...($this->canViewPopulation() ? [$this->populationMenu()] : []),
                     ...($this->canViewAdministration() ? [$this->administrationMenu()] : []),
                     ['label' => 'Rekap Layanan', 'icon' => 'file', 'active' => false],
@@ -1076,6 +1110,7 @@ class Dashboard extends Component
                         'children' => $this->masterMenu(),
                     ],
                     ['label' => 'Statistik Penduduk', 'icon' => 'chart', 'active' => false],
+                    ...($this->canViewPublicServices() ? [$this->publicServiceMenu()] : []),
                     ...($this->canViewPopulation() ? [$this->populationMenu()] : []),
                     ...($this->canViewAdministration() ? [$this->administrationMenu()] : []),
                     ['label' => 'Laporan Layanan', 'icon' => 'file', 'active' => false],
@@ -1102,6 +1137,13 @@ class Dashboard extends Component
         $user = auth()->user();
 
         return $user instanceof User && $user->hasPermission('population.view');
+    }
+
+    private function canViewPublicServices(): bool
+    {
+        $user = auth()->user();
+
+        return $user instanceof User && ! $user->isCitizen() && $user->hasPermission('pelayanan_publik.view');
     }
 
     private function canViewMasterData(): bool

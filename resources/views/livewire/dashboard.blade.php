@@ -306,6 +306,14 @@
                     <livewire:population-reports />
                 @elseif (str_starts_with($activePage, 'administration_'))
                     <livewire:administration-workspace :section="$activePage" :key="'administration-workspace'" />
+                @elseif (in_array($activePage, ['public_service_dashboard', 'public_service_applications', 'public_service_verification', 'public_service_approval', 'public_service_documents']))
+                    <livewire:public-services :section="$activePage" :key="$activePage" />
+                @elseif ($activePage === 'public_service_births')
+                    <livewire:birth-registrations />
+                @elseif ($activePage === 'public_service_deaths')
+                    <livewire:death-registrations />
+                @elseif ($activePage === 'public_service_movements')
+                    <livewire:movement-registrations />
                 @elseif ($activePage === 'citizen_apply')
                     <livewire:citizen-portal section="apply" />
                 @elseif ($activePage === 'citizen_status')
