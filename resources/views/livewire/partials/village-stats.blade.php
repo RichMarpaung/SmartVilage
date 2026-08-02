@@ -16,7 +16,7 @@
     <div class="grid flex-1 grid-cols-2 gap-x-4 gap-y-5 sm:grid-cols-4 sm:gap-x-0 sm:gap-y-4">
         @foreach ($villageSummary['items'] as $summaryItem)
             <div class="sm:border-l sm:border-emerald-900/20 sm:px-5">
-                <p class="text-[1.7rem] font-bold tracking-tight tabular-nums"
+                <p class="text-[1.7rem] font-extrabold tracking-tight text-emerald-700 tabular-nums"
                    x-data="{ shown: 0, target: {{ $summaryItem['value'] }} }"
                    x-init="const start = performance.now();
                            const step = (t) => {
