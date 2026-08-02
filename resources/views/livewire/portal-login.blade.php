@@ -85,7 +85,7 @@
             {{-- Kartu fitur + statistik --}}
             <div class="animate-fade [animation-delay:0.16s]">
                 {{-- Bar statistik desa --}}
-                <div class="flex flex-col gap-5 rounded-2xl bg-emerald-900/88 p-5 text-white shadow-xl shadow-emerald-950/20 backdrop-blur-md sm:flex-row sm:items-center sm:gap-6">
+                <div class="relative flex flex-col gap-5 rounded-2xl bg-emerald-900/88 p-5 text-white shadow-xl shadow-emerald-950/20 backdrop-blur-md sm:flex-row sm:items-center sm:gap-6">
                     <div class="flex items-start gap-3 sm:w-56 sm:shrink-0">
                         <span class="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-white/15">
                             <x-icon name="building" class="h-5 w-5" />
@@ -93,18 +93,19 @@
                         <div>
                             <p class="font-semibold">Sekilas Desa</p>
                             <p class="text-xs leading-snug text-emerald-100/75">Akumulasi seluruh desa terdaftar.</p>
-                            <p class="mt-2 flex items-center gap-1.5 text-[0.7rem] text-emerald-100/70">
-                                <span class="relative flex h-2 w-2">
+                            {{-- Status sinkron: pill ringkas satu baris --}}
+                            <p class="mt-2 inline-flex w-fit items-center gap-1.5 whitespace-nowrap rounded-full bg-white/10 px-2.5 py-1 text-[0.65rem] font-medium text-emerald-50/85 ring-1 ring-inset ring-white/15">
+                                <span class="relative flex h-1.5 w-1.5 shrink-0">
                                     <span class="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-300 opacity-75"></span>
-                                    <span class="relative inline-flex h-2 w-2 rounded-full bg-emerald-300"></span>
+                                    <span class="relative inline-flex h-1.5 w-1.5 rounded-full bg-emerald-300"></span>
                                 </span>
-                                Data tersinkron · {{ $villageSummary['updated_at'] }}
+                                Tersinkron · {{ $villageSummary['updated_at'] }}
                             </p>
                         </div>
                     </div>
-                    <div class="grid flex-1 grid-cols-2 gap-x-4 gap-y-4 sm:grid-cols-4 sm:border-l sm:border-white/15 sm:pl-6">
+                    <div class="grid flex-1 grid-cols-2 gap-x-4 gap-y-4 sm:grid-cols-4 sm:gap-x-0">
                         @foreach ($villageSummary['items'] as $summaryItem)
-                            <div>
+                            <div class="sm:border-l sm:border-white/15 sm:px-5">
                                 <p class="text-2xl font-bold tracking-tight tabular-nums"
                                    x-data="{ shown: 0, target: {{ $summaryItem['value'] }} }"
                                    x-init="const start = performance.now();
