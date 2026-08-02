@@ -131,16 +131,24 @@
                 class="pointer-events-none absolute right-0 top-0 h-56 w-56 max-w-none translate-x-[12%] select-none object-contain sm:h-64 sm:w-64"
             >
 
-            <div class="relative shrink-0">
+            {{-- Lapisan hangat: gradient tipis + glow lembut (pola kartu login lama) --}}
+            <span class="pointer-events-none absolute inset-0 bg-gradient-to-b from-transparent via-transparent to-emerald-50/70"></span>
+            <span class="pointer-events-none absolute -left-14 top-24 h-40 w-40 rounded-full bg-emerald-400/15 blur-3xl"></span>
+            <span class="pointer-events-none absolute -bottom-14 -right-10 h-44 w-44 rounded-full bg-amber-300/20 blur-3xl"></span>
+
+            <div class="relative mx-auto w-full max-w-sm shrink-0">
+                <div class="mb-5 grid h-14 w-14 place-items-center rounded-2xl bg-gradient-to-br from-emerald-500 to-emerald-600 text-white shadow-lg shadow-emerald-600/30">
+                    <x-icon name="sprout" class="h-7 w-7" />
+                </div>
                 <p class="flex items-center gap-2 text-sm font-semibold text-emerald-600">
                     <x-icon name="sun" class="h-4 w-4" />
                     Selamat datang
                 </p>
                 <h2 class="mt-1.5 text-[1.85rem] font-bold leading-tight tracking-tight text-stone-900 sm:text-[2rem]">Masuk ke Smart Village</h2>
-                <p class="mt-1.5 max-w-sm text-sm leading-6 text-stone-500">Satu akun untuk semua layanan — sistem otomatis mengenali peran Anda.</p>
+                <p class="mt-1.5 text-sm leading-6 text-stone-500">Satu akun untuk semua layanan — sistem otomatis mengenali peran Anda.</p>
             </div>
 
-            <form data-login-form method="POST" action="{{ route('login.submit') }}" wire:submit="login" x-data="{ login: @entangle('login').live, password: @entangle('password').live, showPassword: false }" class="relative mt-8 space-y-4">
+            <form data-login-form method="POST" action="{{ route('login.submit') }}" wire:submit="login" x-data="{ login: @entangle('login').live, password: @entangle('password').live, showPassword: false }" class="relative mx-auto mt-8 w-full max-w-sm space-y-4">
                 @csrf
 
                 <label class="block">
@@ -150,7 +158,7 @@
                             <x-icon name="user" class="h-5 w-5" />
                         </span>
                         <input data-login-input wire:model.live="login" name="login" type="text" autocomplete="username" autofocus required minlength="3"
-                               class="w-full rounded-2xl border border-stone-200 bg-white/80 py-3 pl-11 pr-4 text-stone-900 outline-none transition focus:border-emerald-400 focus:bg-white focus:ring-4 focus:ring-emerald-100">
+                               class="w-full rounded-2xl border border-stone-200 bg-stone-50/80 py-3 pl-11 pr-4 text-stone-900 outline-none transition hover:border-stone-300 focus:border-emerald-400 focus:bg-white focus:ring-4 focus:ring-emerald-100">
                     </div>
                     @error('login') <span class="mt-1 block text-sm text-rose-600">{{ $message }}</span> @enderror
                 </label>
@@ -162,7 +170,7 @@
                             <x-icon name="lock" class="h-5 w-5" />
                         </span>
                         <input data-login-input wire:model.live="password" name="password" x-bind:type="showPassword ? 'text' : 'password'" autocomplete="current-password" required
-                               class="w-full rounded-2xl border border-stone-200 bg-white/80 py-3 pl-11 pr-12 text-stone-900 outline-none transition placeholder:text-stone-400 focus:border-emerald-400 focus:bg-white focus:ring-4 focus:ring-emerald-100">
+                               class="w-full rounded-2xl border border-stone-200 bg-stone-50/80 py-3 pl-11 pr-12 text-stone-900 outline-none transition placeholder:text-stone-400 hover:border-stone-300 focus:border-emerald-400 focus:bg-white focus:ring-4 focus:ring-emerald-100">
                         <button type="button" x-on:click="showPassword = !showPassword" x-bind:aria-label="showPassword ? 'Sembunyikan password' : 'Lihat password'"
                                 class="absolute inset-y-0 right-3 my-auto grid h-8 w-8 cursor-pointer place-items-center rounded-full text-stone-400 transition hover:bg-stone-100 hover:text-stone-600">
                             <span x-show="!showPassword"><x-icon name="eye" class="h-5 w-5" /></span>
@@ -183,13 +191,13 @@
 
                 <button data-login-submit type="submit"
                         x-bind:disabled="login.trim().length < 3 || password.trim().length === 0"
-                        x-bind:class="login.trim().length < 3 || password.trim().length === 0 ? 'cursor-not-allowed bg-stone-300 text-stone-500 shadow-none' : 'cursor-pointer bg-gradient-to-br from-emerald-500 to-emerald-600 text-white shadow-lg shadow-emerald-600/30 hover:-translate-y-0.5 hover:shadow-emerald-600/50 hover:brightness-105'"
+                        x-bind:class="login.trim().length < 3 || password.trim().length === 0 ? 'cursor-not-allowed bg-white/55 text-stone-400 ring-1 ring-inset ring-stone-200 shadow-none' : 'cursor-pointer bg-gradient-to-br from-emerald-500 to-emerald-600 text-white shadow-lg shadow-emerald-600/30 hover:-translate-y-0.5 hover:shadow-emerald-600/50 hover:brightness-105'"
                         wire:loading.attr="disabled"
                         wire:target="login"
                         @disabled($loginIncomplete)
                         @class([
                             'group mt-2 flex w-full items-center justify-center gap-2 rounded-2xl px-5 py-3.5 font-semibold transition duration-300 focus:outline-none focus:ring-4 focus:ring-emerald-200',
-                            'cursor-not-allowed bg-stone-300 text-stone-500 shadow-none' => $loginIncomplete,
+                            'cursor-not-allowed bg-white/55 text-stone-400 ring-1 ring-inset ring-stone-200 shadow-none' => $loginIncomplete,
                             'cursor-pointer bg-gradient-to-br from-emerald-500 to-emerald-600 text-white shadow-lg shadow-emerald-600/30 hover:-translate-y-0.5 hover:shadow-emerald-600/50 hover:brightness-105' => ! $loginIncomplete,
                         ])>
                     <span wire:loading.remove wire:target="login">Masuk</span>
@@ -201,9 +209,13 @@
                 </button>
             </form>
 
-            <p class="relative mt-5 flex items-center justify-center gap-1.5 text-xs text-stone-400">
-                <x-icon name="lock" class="h-3.5 w-3.5" />
-                Koneksi aman · Data warga dilindungi
+            <p class="relative mx-auto mt-6 flex w-full max-w-sm items-center justify-center gap-1.5 text-xs text-stone-400">
+                <span class="h-px flex-1 bg-gradient-to-r from-transparent to-stone-200"></span>
+                <span class="flex shrink-0 items-center gap-1.5 px-1">
+                    <x-icon name="lock" class="h-3.5 w-3.5" />
+                    Koneksi aman · Data warga dilindungi
+                </span>
+                <span class="h-px flex-1 bg-gradient-to-l from-transparent to-stone-200"></span>
             </p>
         </aside>
     </div>
@@ -215,7 +227,7 @@
                     const inputs = [...form.querySelectorAll('[data-login-input]')];
                     const submit = form.querySelector('[data-login-submit]');
                     const active = ['cursor-pointer', 'bg-gradient-to-br', 'from-emerald-500', 'to-emerald-600', 'text-white', 'shadow-lg', 'shadow-emerald-600/30', 'hover:-translate-y-0.5', 'hover:shadow-emerald-600/50', 'hover:brightness-105'];
-                    const inactive = ['cursor-not-allowed', 'bg-stone-300', 'text-stone-500', 'shadow-none'];
+                    const inactive = ['cursor-not-allowed', 'bg-white/55', 'text-stone-400', 'ring-1', 'ring-inset', 'ring-stone-200', 'shadow-none'];
 
                     const sync = () => {
                         const [login, password] = inputs;
