@@ -140,11 +140,7 @@
                 <div class="mb-5 grid h-14 w-14 place-items-center rounded-2xl bg-gradient-to-br from-emerald-500 to-emerald-600 text-white shadow-lg shadow-emerald-600/30">
                     <x-icon name="sprout" class="h-7 w-7" />
                 </div>
-                <p class="flex items-center gap-2 text-sm font-semibold text-emerald-600">
-                    <x-icon name="sun" class="h-4 w-4" />
-                    Selamat datang
-                </p>
-                <h2 class="mt-1.5 text-[1.85rem] font-bold leading-tight tracking-tight text-stone-900 sm:text-[2rem]">Masuk ke Smart Village</h2>
+                <h2 class="text-[1.85rem] font-bold leading-tight tracking-tight text-stone-900 sm:text-[2rem]">Masuk ke Smart Village</h2>
                 <p class="mt-1.5 text-sm leading-6 text-stone-500">Satu akun untuk semua layanan — sistem otomatis mengenali peran Anda.</p>
             </div>
 
