@@ -12,12 +12,14 @@
     x-on:login-failed.window="showToast($event.detail.message)"
     class="relative min-h-screen overflow-x-hidden text-stone-800 lg:h-screen lg:overflow-hidden"
 >
-    {{-- ===== Background desa full-screen ===== --}}
-    <img
-        src="{{ asset('images/village-hero.png') }}"
-        alt="Balai desa dengan pengibaran bendera, persawahan terasering, dan pegunungan"
-        class="absolute inset-0 -z-30 h-full w-full object-cover object-[72%_center] saturate-[1.08]"
-    >
+    {{-- ===== Background desa full-screen (Ken Burns: zoom pelan bolak-balik) ===== --}}
+    <div class="absolute inset-0 -z-30 overflow-hidden">
+        <img
+            src="{{ asset('images/village-hero.png') }}"
+            alt="Balai desa dengan pengibaran bendera, persawahan terasering, dan pegunungan"
+            class="animate-kenburns h-full w-full object-cover object-[72%_center] origin-[60%_45%] saturate-[1.08]"
+        >
+    </div>
     {{-- Overlay "desa terhubung": node & garis sangat halus, hanya desktop --}}
     <svg aria-hidden="true" class="pointer-events-none absolute inset-0 -z-20 hidden h-full w-full opacity-[0.13] lg:block" viewBox="0 0 1000 600" preserveAspectRatio="xMidYMid slice" fill="none" stroke="#a7f3d0" stroke-width="1">
         <path d="M180 420 L340 300 L560 360 L700 250 L850 330" stroke-dasharray="4 6" />
