@@ -17,7 +17,7 @@
         <img
             src="{{ asset('images/village-hero.png') }}"
             alt="Balai desa dengan pengibaran bendera, persawahan terasering, dan pegunungan"
-            class="animate-kenburns h-full w-full object-cover object-[72%_center] origin-[60%_45%] saturate-[1.08]"
+            class="animate-kenburns h-full w-full object-cover object-[72%_center] origin-[60%_45%] saturate-[1.15]"
         >
     </div>
     {{-- Overlay "desa terhubung": node & garis sangat halus, hanya desktop --}}
@@ -30,14 +30,14 @@
             </circle>
         @endforeach
     </svg>
-    {{-- Wash desktop: cerahkan area teks kiri (horizontal), hanya di layar besar --}}
-    <div class="absolute inset-0 -z-20 hidden bg-gradient-to-r from-[#eef3ea]/95 from-5% via-[#eef3ea]/55 via-42% to-transparent to-80% lg:block"></div>
+    {{-- Wash desktop: kuat hanya di belakang headline kiri, berhenti sebelum tengah layar --}}
+    <div class="absolute inset-0 -z-20 hidden bg-gradient-to-r from-[#eef3ea]/90 from-0% via-[#eef3ea]/35 via-30% to-transparent to-55% lg:block"></div>
     {{-- Wash mobile: tipis, supaya gambar desa tetap terlihat namun teks terbaca --}}
     <div class="absolute inset-0 -z-20 bg-gradient-to-b from-white/55 via-white/15 to-white/35 lg:hidden"></div>
     {{-- Wash halus umum --}}
-    <div class="absolute inset-0 -z-20 bg-gradient-to-b from-white/20 via-transparent to-emerald-950/10 lg:from-white/40"></div>
+    <div class="absolute inset-0 -z-20 bg-gradient-to-b from-white/20 via-transparent to-emerald-950/10 lg:from-white/20"></div>
     {{-- Scrim bawah: terangkan tepi bawah foto agar statistik hijau gelap tetap terbaca --}}
-    <div class="pointer-events-none absolute inset-x-0 bottom-0 -z-20 h-[26rem] bg-gradient-to-t from-[#eef3ea]/90 via-[#eef3ea]/45 to-transparent lg:h-72"></div>
+    <div class="pointer-events-none absolute inset-x-0 bottom-0 -z-20 h-[26rem] bg-gradient-to-t from-[#eef3ea]/90 via-[#eef3ea]/45 to-transparent lg:h-60 lg:from-[#eef3ea]/80 lg:via-[#eef3ea]/35"></div>
 
     <div x-cloak x-show="toastOpen" x-transition.opacity.duration.200ms class="fixed right-4 top-4 z-50 w-[min(24rem,calc(100vw-2rem))] rounded-2xl border border-rose-200 bg-white px-4 py-3 text-rose-700 shadow-2xl shadow-rose-950/20 sm:right-6 sm:top-6">
         <div class="flex items-start gap-3">
@@ -106,7 +106,7 @@
             <span class="pointer-events-none absolute -bottom-14 -right-10 h-44 w-44 rounded-full bg-amber-300/20 blur-3xl"></span>
 
             <div class="relative mx-auto w-full max-w-sm shrink-0">
-                <div class="mb-5 grid h-14 w-14 place-items-center rounded-2xl bg-gradient-to-br from-emerald-500 to-emerald-600 text-white shadow-lg shadow-emerald-600/30">
+                <div class="mb-4 grid h-14 w-14 place-items-center rounded-2xl bg-gradient-to-br from-emerald-500 to-emerald-600 text-white shadow-lg shadow-emerald-600/30">
                     <x-icon name="sprout" class="h-7 w-7" />
                 </div>
                 <h2 class="text-[1.85rem] font-bold leading-tight tracking-tight text-stone-900 sm:text-[2rem]">Masuk ke Smart Village</h2>
@@ -146,7 +146,10 @@
                 </label>
 
                 <label class="flex w-fit cursor-pointer items-center gap-2.5 text-sm text-stone-600">
-                    <input wire:model="remember" name="remember" type="checkbox" value="1" class="h-4 w-4 cursor-pointer rounded border-stone-300 text-emerald-600 focus:ring-emerald-500">
+                    <input wire:model="remember" name="remember" type="checkbox" value="1" class="peer sr-only">
+                    <span class="grid h-5 w-5 place-items-center rounded-md border border-stone-300 bg-white transition peer-checked:border-emerald-600 peer-checked:bg-emerald-600 peer-checked:[&_svg]:opacity-100 peer-focus-visible:ring-2 peer-focus-visible:ring-emerald-300 peer-focus-visible:ring-offset-1">
+                        <x-icon name="check" class="h-3.5 w-3.5 text-white opacity-0 transition" />
+                    </span>
                     Ingat saya
                 </label>
 
