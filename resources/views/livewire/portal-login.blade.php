@@ -124,7 +124,7 @@
         </div>
 
         {{-- ============ KANAN: card putih login ============ --}}
-        <aside class="animate-fade relative flex max-h-[calc(100dvh-2rem)] min-w-0 flex-col overflow-hidden rounded-[2.25rem] border border-white/80 bg-white/95 p-6 shadow-[0_40px_100px_-40px_rgba(6,78,59,0.45)] backdrop-blur-md sm:max-h-[calc(100dvh-3rem)] sm:p-7 lg:max-h-none lg:w-[520px] lg:shrink-0 lg:justify-center lg:rounded-l-[2.25rem] lg:rounded-r-none lg:border-0 lg:p-12 [animation-delay:0.1s]">
+        <aside class="animate-fade relative flex max-h-[calc(100dvh-2rem)] min-w-0 flex-col overflow-hidden rounded-[2.25rem] border border-white/70 bg-white/85 p-6 shadow-[0_40px_100px_-40px_rgba(6,78,59,0.55)] backdrop-blur-xl sm:max-h-[calc(100dvh-3rem)] sm:p-7 lg:mr-10 lg:w-[460px] lg:shrink-0 lg:self-center lg:p-10 xl:mr-14 [animation-delay:0.1s]">
             {{-- Ornamen pohon desa di sudut kanan atas (identik dengan sebelumnya) --}}
             <img
                 src="{{ asset('images/village-tree.png') }}"
