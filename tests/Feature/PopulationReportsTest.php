@@ -63,10 +63,10 @@ class PopulationReportsTest extends TestCase
         $this->actingAs($head);
         $parameters = ['type' => 'RESIDENTS', 'start' => '2026-01-01', 'end' => '2026-07-17', 'search' => ''];
 
-        $this->get(route('population-reports.print', $parameters))
-            ->assertOk()
-            ->assertSee('Laporan Jumlah Penduduk')
-            ->assertSee($resident->nik);
+        $this->assertPdfResponse(
+            $this->get(route('population-reports.print', $parameters)),
+            'laporan-kependudukan-RESIDENTS-2026-07-17.pdf',
+        );
 
         $this->get(route('population-reports.download', $parameters))
             ->assertOk()
@@ -79,7 +79,7 @@ class PopulationReportsTest extends TestCase
         $this->actingAs($operator);
         $parameters = ['type' => 'RESIDENTS', 'start' => '2026-01-01', 'end' => '2026-07-17'];
 
-        $this->get(route('population-reports.print', $parameters))->assertOk();
+        $this->assertPdfResponse($this->get(route('population-reports.print', $parameters)));
         $this->get(route('population-reports.download', $parameters))->assertOk();
     }
 }

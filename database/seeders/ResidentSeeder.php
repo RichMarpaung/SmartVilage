@@ -2,8 +2,8 @@
 
 namespace Database\Seeders;
 
-use App\Models\Hamlet;
 use App\Models\FamilyCard;
+use App\Models\Hamlet;
 use App\Models\NeighborhoodUnit;
 use App\Models\Resident;
 use App\Models\Village;
@@ -18,7 +18,7 @@ class ResidentSeeder extends Seeder
         $hamlet = Hamlet::where('village_id', $village->id)->where('name', 'Dusun Jampu')->firstOrFail();
         $neighborhoodUnit = NeighborhoodUnit::where('hamlet_id', $hamlet->id)->firstOrFail();
 
-        $resident = Resident::updateOrCreate(
+        $resident = Resident::withTrashed()->updateOrCreate(
             ['nik' => '7312020101900001'],
             [
                 'uid' => Resident::where('nik', '7312020101900001')->value('uid') ?? (string) Str::ulid(),
@@ -47,8 +47,13 @@ class ResidentSeeder extends Seeder
                 'verification_status' => 'VERIFIED',
                 'verified_at' => now(),
                 'source_type' => 'MANUAL',
+                'archived_by' => null,
             ],
         );
+
+        if ($resident->trashed()) {
+            $resident->restore();
+        }
 
         FamilyCard::ensureForResident($resident);
     }

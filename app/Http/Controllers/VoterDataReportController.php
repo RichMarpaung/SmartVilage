@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Resident;
 use App\Models\User;
 use App\Support\VoterDataQuery;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -18,7 +19,9 @@ class VoterDataReportController extends Controller
         [$user, $date] = $this->context($request);
         $residents = $this->query($user, $date, $request)->with(['village', 'hamlet', 'neighborhoodUnit'])->orderBy('full_name')->get();
 
-        return response()->view('voter-data.print', compact('residents', 'date'));
+        return Pdf::loadView('voter-data.print', compact('residents', 'date'))
+            ->setPaper('a4', 'landscape')
+            ->stream("data-pemilih-potensial-{$date->format('Y-m-d')}.pdf");
     }
 
     public function download(Request $request): StreamedResponse

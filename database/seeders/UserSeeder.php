@@ -4,6 +4,7 @@ namespace Database\Seeders;
 
 use App\Models\District;
 use App\Models\Regency;
+use App\Models\Resident;
 use App\Models\Role;
 use App\Models\User;
 use App\Models\Village;
@@ -15,9 +16,12 @@ class UserSeeder extends Seeder
 {
     public function run(): void
     {
+        $this->call(ResidentSeeder::class);
+
         $regency = Regency::where('code', '73.12')->firstOrFail();
         $district = District::where('code', '73.12.02')->firstOrFail();
         $village = Village::where('code', '73.12.02.2005')->firstOrFail();
+        $resident = Resident::where('nik', '7312020101900001')->firstOrFail();
 
         $users = [
             ['role' => 'super_admin', 'name' => 'Super Admin', 'email' => 'super_admin@smart-village.test', 'scope_type' => null, 'scope_id' => null, 'resident_id' => null],
@@ -30,6 +34,7 @@ class UserSeeder extends Seeder
             ['role' => 'kasi_pemerintahan', 'name' => 'Kasi Pemerintahan Desa Jampu', 'email' => 'kasi.pemerintahan@smart-village.test', 'scope_type' => 'village', 'scope_id' => $village->id, 'resident_id' => null],
             ['role' => 'petugas_loket', 'name' => 'Petugas Loket Desa Jampu', 'email' => 'petugas.loket@smart-village.test', 'scope_type' => 'village', 'scope_id' => $village->id, 'resident_id' => null],
             ['role' => 'operator_pelayanan', 'name' => 'Operator Pelayanan Desa Jampu', 'email' => 'operator.pelayanan@smart-village.test', 'scope_type' => 'village', 'scope_id' => $village->id, 'resident_id' => null],
+            ['role' => 'masyarakat', 'name' => 'Warga Desa Jampu', 'email' => 'masyarakat@smart-village.test', 'scope_type' => null, 'scope_id' => null, 'resident_id' => $resident->id],
         ];
 
         foreach ($users as $index => $data) {

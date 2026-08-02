@@ -55,7 +55,7 @@ class CitizenPortalTest extends TestCase
             ->assertSee('Kelengkapan Profil')
             ->assertSee('Bayi di Beranda')
             ->assertDontSee('Buat Pengajuan')
-            ->assertSee('Ajukan Surat')
+            ->assertSee('Pelayanan Publik')
             ->assertSee('Status Pengajuan')
             ->assertSee('Profil Saya')
             ->assertDontSee('Segera')
@@ -111,7 +111,7 @@ class CitizenPortalTest extends TestCase
         $this->assertSame($citizen->name, $registration->reporter_name);
 
         app(ManageBirthRegistration::class)->verify(User::query()->where('username', 'kasi_pemerintahan')->firstOrFail(), $registration, false);
-        $this->get(route('birth-registrations.print', $registration->uid))->assertOk()->assertSee('Bayi Portal Warga');
+        $this->assertPdfResponse($this->get(route('birth-registrations.print', $registration->uid)));
 
         Livewire::test(CitizenPortal::class, ['section' => 'status'])
             ->assertSee('Bayi Portal Warga')

@@ -156,11 +156,13 @@ class RolePermissionSeeder extends Seeder
             'kasi_pemerintahan' => [
                 'masyarakat.view', 'masyarakat.verify',
                 'population.view', 'population.verify',
-                'pelayanan_publik.view', 'laporan.view', 'laporan.export',
+                'pelayanan_publik.view', 'pelayanan_publik.verify',
+                'laporan.view', 'laporan.export',
             ],
             'operator_desa' => [
                 'masyarakat.view', 'masyarakat.create', 'masyarakat.update',
                 'population.view', 'population.create', 'population.update', 'population.delete',
+                'pelayanan_publik.view', 'pelayanan_publik.create', 'pelayanan_publik.update',
                 'administrasi_desa.view', 'administrasi_desa.create',
                 'administrasi_dashboard.view',
                 'surat_masuk.view', 'surat_masuk.create', 'surat_masuk.update', 'surat_masuk.register',

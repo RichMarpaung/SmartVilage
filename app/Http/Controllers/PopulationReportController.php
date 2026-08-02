@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\User;
 use App\Support\PopulationReportData;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -15,13 +16,13 @@ class PopulationReportController extends Controller
         [$user, $filters] = $this->validated($request);
         $rows = $this->rows($user, $filters);
 
-        return response()->view('population-reports.print', [
+        return Pdf::loadView('population-reports.print', [
             'title' => PopulationReportData::TYPES[$filters['type']],
             'headers' => PopulationReportData::headers($filters['type']),
             'rows' => $rows,
             'start' => $filters['start'],
             'end' => $filters['end'],
-        ]);
+        ])->setPaper('a4', 'landscape')->stream("laporan-kependudukan-{$filters['type']}-{$filters['end']}.pdf");
     }
 
     public function download(Request $request): StreamedResponse

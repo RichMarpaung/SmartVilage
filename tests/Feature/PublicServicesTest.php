@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Livewire\BirthRegistrations;
 use App\Livewire\Dashboard;
+use App\Livewire\MovementRegistrations;
 use App\Livewire\PublicServices;
 use App\Models\BirthRegistration;
 use App\Models\DeathRegistration;
@@ -35,8 +36,8 @@ class PublicServicesTest extends TestCase
         Livewire::test(Dashboard::class)
             ->assertSee('Pelayanan Publik')
             ->assertSee('Dashboard Pelayanan')
-            ->assertSee('Semua Permohonan')
-            ->assertSee('Verifikasi Berkas')
+            ->assertSee('Permohonan')
+            ->assertDontSee("showPage('public_service_verification')", false)
             ->assertDontSee("showPage('public_service_approval')", false)
             ->call('showPage', 'public_service_dashboard')
             ->assertSet('activePage', 'public_service_dashboard')
@@ -48,7 +49,8 @@ class PublicServicesTest extends TestCase
             ->assertSee('Warga Meninggal')
             ->assertSee('Warga Pindah');
 
-        Livewire::test(PublicServices::class, ['section' => 'public_service_verification'])
+        Livewire::test(PublicServices::class, ['section' => 'public_service_applications'])
+            ->set('statusFilter', 'PENDING')
             ->assertSee('Bayi Pelayanan')
             ->assertDontSee('Warga Meninggal')
             ->assertDontSee('Warga Pindah');
@@ -56,6 +58,16 @@ class PublicServicesTest extends TestCase
         Livewire::test(BirthRegistrations::class)
             ->assertSee('Buat Pengajuan')
             ->assertSee('Bayi Pelayanan');
+
+        $movement = MovementRegistration::query()->where('full_name', 'Warga Pindah')->firstOrFail();
+        $movement->update(['status' => 'PENDING']);
+
+        Livewire::test(MovementRegistrations::class)
+            ->call('openReview', $movement->uid)
+            ->call('verifyAndIssue')
+            ->assertHasNoErrors();
+
+        $this->assertSame('APPROVED', $movement->fresh()->status);
     }
 
     public function test_head_only_sees_approval_queue_and_can_open_existing_workflow(): void
@@ -66,10 +78,14 @@ class PublicServicesTest extends TestCase
 
         Livewire::test(Dashboard::class)
             ->assertSee('Pelayanan Publik')
-            ->assertSee('Menunggu Persetujuan')
+            ->assertSee('Permohonan')
+            ->assertDontSee("showPage('public_service_approval')", false)
             ->assertDontSee("showPage('public_service_verification')", false)
-            ->call('showPage', 'public_service_approval')
-            ->assertSet('activePage', 'public_service_approval')
+            ->call('showPage', 'public_service_applications')
+            ->assertSet('activePage', 'public_service_applications');
+
+        Livewire::test(PublicServices::class, ['section' => 'public_service_applications'])
+            ->set('statusFilter', 'VERIFIED')
             ->assertSee('Warga Meninggal')
             ->assertDontSee('Bayi Pelayanan')
             ->assertDontSee('Warga Pindah');

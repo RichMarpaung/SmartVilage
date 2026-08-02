@@ -57,7 +57,7 @@ class ManageDeathRegistration
 
     public function verify(User $reviewer, DeathRegistration $registration, bool $requiresHeadApproval, ?string $reason = null): void
     {
-        abort_unless($reviewer->hasPermission('population.verify'), 403);
+        abort_unless($this->can($reviewer, 'verify'), 403);
         DB::transaction(function () use ($reviewer, $registration, $requiresHeadApproval, $reason): void {
             $registration = DeathRegistration::query()->lockForUpdate()->findOrFail($registration->id);
             $this->ensurePending($registration);
@@ -79,7 +79,7 @@ class ManageDeathRegistration
 
     public function approve(User $approver, DeathRegistration $registration): void
     {
-        abort_unless($approver->hasPermission('population.approve'), 403);
+        abort_unless($this->can($approver, 'approve'), 403);
         DB::transaction(function () use ($approver, $registration): void {
             $registration = DeathRegistration::query()->lockForUpdate()->findOrFail($registration->id);
             $this->ensureVerified($registration);
@@ -89,7 +89,7 @@ class ManageDeathRegistration
 
     public function reject(User $reviewer, DeathRegistration $registration, string $note): void
     {
-        $allowed = ($registration->status === 'PENDING' && $reviewer->hasPermission('population.verify')) || ($registration->status === 'VERIFIED' && $reviewer->hasPermission('population.approve'));
+        $allowed = ($registration->status === 'PENDING' && $this->can($reviewer, 'verify')) || ($registration->status === 'VERIFIED' && $this->can($reviewer, 'approve'));
         abort_unless($allowed, 403);
         DB::transaction(function () use ($reviewer, $registration, $note): void {
             $registration = DeathRegistration::query()->lockForUpdate()->findOrFail($registration->id);
@@ -143,6 +143,12 @@ class ManageDeathRegistration
         if ($registration->status !== 'VERIFIED' || ! $registration->approval_required) {
             throw ValidationException::withMessages(['review' => 'Pengajuan belum menunggu persetujuan Kepala Desa.']);
         }
+    }
+
+    private function can(User $user, string $action): bool
+    {
+        return $user->hasPermission("population.{$action}")
+            || $user->hasPermission("pelayanan_publik.{$action}");
     }
 
     private function registrationNumber(): string

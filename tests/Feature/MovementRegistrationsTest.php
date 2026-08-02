@@ -105,10 +105,10 @@ class MovementRegistrationsTest extends TestCase
         $this->assertSame($head->id, $registration->approved_by);
         $this->assertSame($resident->village_id, $resident->fresh()->village_id);
         $this->assertSame($resident->current_address, $resident->fresh()->current_address);
-        $this->get(route('movement-registrations.print', $registration->uid))
-            ->assertOk()
-            ->assertSee('SURAT KETERANGAN PINDAH KELUAR')
-            ->assertSee($resident->full_name);
+        $this->assertPdfResponse(
+            $this->get(route('movement-registrations.print', $registration->uid)),
+            "surat-keterangan-pindah-{$registration->uid}.pdf",
+        );
     }
 
     public function test_arrival_can_be_submitted_manually_then_rejected_and_corrected(): void

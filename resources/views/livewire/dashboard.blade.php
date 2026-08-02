@@ -345,10 +345,12 @@
                                 <h2 class="mt-2.5 text-2xl font-bold tracking-tight text-stone-900 sm:text-[1.75rem]">{{ $activeMaster['label'] }}</h2>
                                 <p class="mt-1.5 max-w-2xl text-sm leading-6 text-stone-500">{{ $activeMaster['description'] }}</p>
                             </div>
-                            <x-button variant="primary" wire:click="openCreateMaster" class="shrink-0">
-                                <x-icon name="file-plus" class="h-4 w-4" />
-                                Tambah Data
-                            </x-button>
+                            @if ($canCreateMaster)
+                                <x-button variant="primary" wire:click="openCreateMaster" class="shrink-0">
+                                    <x-icon name="file-plus" class="h-4 w-4" />
+                                    Tambah Data
+                                </x-button>
+                            @endif
                         </div>
 
                         {{-- Toolbar: jumlah + pencarian --}}
@@ -366,7 +368,9 @@
                                         @foreach ($masterTable['columns'] as $column)
                                             <th class="px-5 py-3 text-xs font-bold uppercase tracking-[0.12em] text-stone-500">{{ $column }}</th>
                                         @endforeach
-                                        <th class="px-5 py-3 text-right text-xs font-bold uppercase tracking-[0.12em] text-stone-500">Aksi</th>
+                                        @if ($canUpdateMaster || $canDeleteMaster)
+                                            <th class="px-5 py-3 text-right text-xs font-bold uppercase tracking-[0.12em] text-stone-500">Aksi</th>
+                                        @endif
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -376,28 +380,34 @@
                                             @foreach ($row['values'] as $value)
                                                 <td class="max-w-72 truncate px-5 py-3.5 text-sm font-medium text-stone-700">{{ $value }}</td>
                                             @endforeach
-                                            <td class="px-5 py-3.5">
-                                                <div class="flex justify-end gap-2">
-                                                    <x-button variant="soft" size="sm" wire:click="openEditMaster('{{ $row['uid'] }}')">
-                                                        <x-icon name="pencil" class="h-3.5 w-3.5" />
-                                                        Edit
-                                                    </x-button>
-                                                    <x-confirm-dialog action="deleteMaster('{{ $row['uid'] }}')" title="Hapus data?" message="Data yang dihapus tidak dapat digunakan lagi. Pastikan data ini memang sudah tidak diperlukan." confirm-label="Ya, hapus" variant="danger">
-                                                        <x-slot:trigger><x-button variant="danger" size="sm"><x-icon name="trash" class="h-3.5 w-3.5" /> Hapus</x-button></x-slot:trigger>
-                                                    </x-confirm-dialog>
-                                                </div>
-                                            </td>
+                                            @if ($canUpdateMaster || $canDeleteMaster)
+                                                <td class="px-5 py-3.5">
+                                                    <div class="flex justify-end gap-2">
+                                                        @if ($canUpdateMaster)
+                                                            <x-button variant="soft" size="sm" wire:click="openEditMaster('{{ $row['uid'] }}')">
+                                                                <x-icon name="pencil" class="h-3.5 w-3.5" />
+                                                                Edit
+                                                            </x-button>
+                                                        @endif
+                                                        @if ($canDeleteMaster)
+                                                            <x-confirm-dialog action="deleteMaster('{{ $row['uid'] }}')" title="Hapus data?" message="Data yang dihapus tidak dapat digunakan lagi. Pastikan data ini memang sudah tidak diperlukan." confirm-label="Ya, hapus" variant="danger">
+                                                                <x-slot:trigger><x-button variant="danger" size="sm"><x-icon name="trash" class="h-3.5 w-3.5" /> Hapus</x-button></x-slot:trigger>
+                                                            </x-confirm-dialog>
+                                                        @endif
+                                                    </div>
+                                                </td>
+                                            @endif
                                         </tr>
                                     @empty
                                         <tr class="border-t border-stone-100">
-                                            <td colspan="{{ count($masterTable['columns']) + 2 }}" class="px-5 py-16">
+                                            <td colspan="{{ count($masterTable['columns']) + 1 + (($canUpdateMaster || $canDeleteMaster) ? 1 : 0) }}" class="px-5 py-16">
                                                 <div class="mx-auto flex max-w-sm flex-col items-center text-center">
                                                     <span class="grid h-16 w-16 place-items-center rounded-3xl bg-emerald-50 text-emerald-500 ring-1 ring-inset ring-emerald-100">
                                                         <x-icon name="{{ $masterSearch !== '' ? 'search' : 'folder' }}" class="h-7 w-7" />
                                                     </span>
                                                     <p class="mt-4 text-base font-bold text-stone-800">{{ $masterSearch !== '' ? 'Tidak ada hasil' : 'Belum ada data' }}</p>
                                                     <p class="mt-1 text-sm text-stone-500">{{ $masterSearch !== '' ? 'Coba kata kunci lain atau hapus filter pencarian.' : 'Mulai dengan menambahkan data pertama pada modul ini.' }}</p>
-                                                    @if ($masterSearch === '')
+                                                    @if ($masterSearch === '' && $canCreateMaster)
                                                         <x-button variant="primary" wire:click="openCreateMaster" class="mt-5">
                                                             <x-icon name="file-plus" class="h-4 w-4" />
                                                             Tambah Data

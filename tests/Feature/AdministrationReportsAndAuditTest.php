@@ -34,13 +34,13 @@ class AdministrationReportsAndAuditTest extends TestCase
             ->assertSee('Laporan Administrasi')->assertSee('Rapat Desa Sendiri')->assertSee('Total hasil');
 
         $query = ['type' => 'INCOMING', 'start' => now()->startOfMonth()->toDateString(), 'end' => now()->toDateString()];
-        $this->get(route('administration-reports.print', $query))->assertOk()->assertSee('Rapat Desa Sendiri');
+        $this->assertPdfResponse($this->get(route('administration-reports.print', $query)));
         $this->get(route('administration-reports.download', $query))->assertOk()->assertDownload();
 
         $outside = Village::query()->whereKeyNot($operator->scope_id)->firstOrFail();
         $operator->update(['scope_id' => $outside->id]);
         Livewire::test(AdministrationReports::class)->assertDontSee('Rapat Desa Sendiri');
-        $this->get(route('administration-reports.print', [...$query, 'village_id' => $outside->id]))->assertOk()->assertDontSee('Rapat Desa Sendiri');
+        $this->assertPdfResponse($this->get(route('administration-reports.print', [...$query, 'village_id' => $outside->id])));
     }
 
     public function test_audit_trail_is_read_only_filterable_and_village_scoped(): void

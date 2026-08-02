@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\User;
 use App\Support\AdministrationReportData;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -14,10 +15,10 @@ class AdministrationReportController extends Controller
     {
         [$user, $filters] = $this->validated($request);
 
-        return response()->view('administration-reports.print', [
+        return Pdf::loadView('administration-reports.print', [
             'title' => AdministrationReportData::TYPES[$filters['type']], 'headers' => AdministrationReportData::headers($filters['type']),
             'rows' => $this->rows($user, $filters), 'start' => $filters['start'], 'end' => $filters['end'],
-        ]);
+        ])->setPaper('a4', 'landscape')->stream("laporan-administrasi-{$filters['type']}-{$filters['end']}.pdf");
     }
 
     public function download(Request $request): StreamedResponse

@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\DeathRegistration;
 use App\Models\User;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Response;
 
@@ -13,12 +14,12 @@ class PrintDeathLetterController extends Controller
     {
         /** @var User $user */
         $user = auth()->user() ?? abort(403);
-        abort_unless($user->hasPermission('population.view') || ($user->isCitizen() && $user->hasPermission('pelayanan_publik.view')), 403);
+        abort_unless($user->hasPermission('population.view') || $user->hasPermission('pelayanan_publik.view'), 403);
         $query = DeathRegistration::query()->where('status', 'APPROVED');
 
         if ($user->isCitizen()) {
             $query->where('submitted_by', $user->id);
-        } elseif (! $user->roles()->where('code', 'super_admin')->exists()) {
+        } elseif (! $user->hasActiveRole('super_admin')) {
             $query->whereHas('resident', fn (Builder $query) => match ($user->scope_type) {
                 'village' => $query->where('village_id', $user->scope_id),
                 'district' => $query->whereHas('village', fn (Builder $query) => $query->where('district_id', $user->scope_id)),
@@ -30,6 +31,8 @@ class PrintDeathLetterController extends Controller
         $registration = $query->with(['resident.village.district.regency.province', 'resident.hamlet', 'resident.neighborhoodUnit', 'familyCard', 'reviewer'])
             ->where('uid', $uid)->firstOrFail();
 
-        return response()->view('death-registrations.print', compact('registration'));
+        return Pdf::loadView('death-registrations.print', compact('registration'))
+            ->setPaper('a4')
+            ->stream("surat-keterangan-kematian-{$registration->uid}.pdf");
     }
 }

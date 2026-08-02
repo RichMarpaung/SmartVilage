@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\MovementRegistration;
 use App\Models\User;
 use App\Models\Village;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Response;
 
@@ -14,13 +15,13 @@ class PrintMovementLetterController extends Controller
     {
         /** @var User $user */
         $user = auth()->user() ?? abort(403);
-        abort_unless($user->hasPermission('population.view') || ($user->isCitizen() && $user->hasPermission('pelayanan_publik.view')), 403);
+        abort_unless($user->hasPermission('population.view') || $user->hasPermission('pelayanan_publik.view'), 403);
         if ($user->isCitizen()) {
             $registration = MovementRegistration::query()->where('status', 'APPROVED')->where('submitted_by', $user->id)
                 ->with(['originVillage.district.regency.province', 'destinationVillage.district.regency.province', 'reviewer'])
                 ->where('uid', $uid)->firstOrFail();
 
-            return response()->view('movement-registrations.print', compact('registration'));
+            return $this->pdf($registration);
         }
 
         $scopedVillages = $this->scopedVillages($user)->select('villages.id');
@@ -31,13 +32,20 @@ class PrintMovementLetterController extends Controller
             ->with(['originVillage.district.regency.province', 'destinationVillage.district.regency.province', 'reviewer'])
             ->where('uid', $uid)->firstOrFail();
 
-        return response()->view('movement-registrations.print', compact('registration'));
+        return $this->pdf($registration);
+    }
+
+    private function pdf(MovementRegistration $registration): Response
+    {
+        return Pdf::loadView('movement-registrations.print', compact('registration'))
+            ->setPaper('a4')
+            ->stream("surat-keterangan-pindah-{$registration->uid}.pdf");
     }
 
     private function scopedVillages(User $user): Builder
     {
         $query = Village::query();
-        if ($user->roles()->where('code', 'super_admin')->exists()) {
+        if ($user->hasActiveRole('super_admin')) {
             return $query;
         }
 

@@ -220,7 +220,7 @@ class SmartVillageAppTest extends TestCase
             ->get('/dashboard')
             ->assertOk()
             ->assertSee('Portal Layanan Warga')
-            ->assertSee('Ajukan Surat');
+            ->assertSee('Pelayanan Publik');
     }
 
     public function test_village_operator_dashboard_profile_and_active_modules_are_wired(): void
@@ -347,7 +347,7 @@ class SmartVillageAppTest extends TestCase
             ->get('/dashboard?page=master_regencies')
             ->assertOk()
             ->assertSee('Data Kabupaten')
-            ->assertSee('Tambah Data')
+            ->assertDontSee('Tambah Data')
             ->assertDontSee('Kelola seluruh konfigurasi Smart Village');
     }
 

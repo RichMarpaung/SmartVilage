@@ -154,7 +154,10 @@ class OutgoingLettersTest extends TestCase
         $version = OutgoingLetterVersion::query()->firstOrFail();
         Storage::disk('local')->assertExists($version->path);
         $this->get(route('outgoing-letter-versions.show', $version->uid))->assertOk();
-        $this->get(route('outgoing-letters.print', $letter->uid))->assertOk()->assertSee($letter->subject);
+        $this->assertPdfResponse(
+            $this->get(route('outgoing-letters.print', $letter->uid)),
+            "surat-keluar-{$letter->uid}.pdf",
+        );
         Livewire::test(Dashboard::class)->assertSee('Draft Surat Keluar');
     }
 

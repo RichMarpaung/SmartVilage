@@ -23,7 +23,7 @@ class DeathRegistrationsTest extends TestCase
         $this->seed(DatabaseSeeder::class);
     }
 
-    public function test_death_application_is_a_population_submodule_with_lazy_resident_search(): void
+    public function test_death_application_uses_the_canonical_public_service_menu_with_lazy_resident_search(): void
     {
         $operator = User::query()->where('username', 'operator_desa')->firstOrFail();
         $resident = Resident::query()->firstOrFail();
@@ -33,9 +33,10 @@ class DeathRegistrationsTest extends TestCase
         $this->assertTrue(Schema::hasTable('death_registrations'));
 
         Livewire::test(Dashboard::class)
-            ->assertSee('Pengajuan Surat Kematian')
-            ->call('showPage', 'population_deaths')
-            ->assertSet('activePage', 'population_deaths')
+            ->assertSee('Pelayanan Publik')
+            ->assertDontSee('Pengajuan Surat Kematian')
+            ->call('showPage', 'public_service_deaths')
+            ->assertSet('activePage', 'public_service_deaths')
             ->assertSee('Buat Pengajuan');
 
         Livewire::test(DeathRegistrations::class)
@@ -123,11 +124,10 @@ class DeathRegistrationsTest extends TestCase
         $this->assertSame('ALIVE', $resident->fresh()->life_status);
         $this->assertFalse($resident->fresh()->trashed());
 
-        $this->get(route('death-registrations.print', $registration->uid))
-            ->assertOk()
-            ->assertSee('SURAT KETERANGAN KEMATIAN')
-            ->assertSee($resident->full_name)
-            ->assertSee('bukan Akta Kematian');
+        $this->assertPdfResponse(
+            $this->get(route('death-registrations.print', $registration->uid)),
+            "surat-keterangan-kematian-{$registration->uid}.pdf",
+        );
     }
 
     public function test_rejected_death_application_can_be_corrected_and_resubmitted(): void

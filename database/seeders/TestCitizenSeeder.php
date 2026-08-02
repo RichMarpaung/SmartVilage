@@ -10,7 +10,8 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 
 /**
- * Citizen fixture for automated tests only; it is intentionally not called by DatabaseSeeder.
+ * Backward-compatible citizen fixture for tests that seed it explicitly.
+ * DatabaseSeeder now creates the same account through UserSeeder.
  */
 class TestCitizenSeeder extends Seeder
 {

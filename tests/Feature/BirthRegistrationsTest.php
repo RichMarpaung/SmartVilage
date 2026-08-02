@@ -112,12 +112,10 @@ class BirthRegistrationsTest extends TestCase
         $this->assertNull($registration->child_resident_id);
         $this->assertDatabaseMissing('residents', ['full_name' => 'Bayi Katangka']);
 
-        $this->get(route('birth-registrations.print', $registration->uid))
-            ->assertOk()
-            ->assertSee('SURAT KETERANGAN KELAHIRAN')
-            ->assertSee('Bayi Katangka')
-            ->assertSee('Belum terbit')
-            ->assertSee('bukan Akta Kelahiran');
+        $this->assertPdfResponse(
+            $this->get(route('birth-registrations.print', $registration->uid)),
+            "surat-keterangan-kelahiran-{$registration->uid}.pdf",
+        );
     }
 
     public function test_operator_can_submit_with_manual_mother_when_family_card_has_no_female_member(): void

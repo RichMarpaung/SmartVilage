@@ -1,12 +1,12 @@
 @php
     $sectionMeta = [
         'public_service_dashboard' => ['Dashboard Pelayanan Publik', 'Ringkasan seluruh permohonan layanan masyarakat dalam cakupan wilayah Anda.'],
-        'public_service_applications' => ['Semua Permohonan', 'Telusuri pengajuan kelahiran, kematian, serta pindah datang atau keluar.'],
+        'public_service_applications' => ['Permohonan Layanan', 'Telusuri dan proses pengajuan kelahiran, kematian, serta pindah datang atau keluar dari satu antrean.'],
         'public_service_verification' => ['Verifikasi Berkas', 'Permohonan baru yang perlu diperiksa oleh operator pelayanan.'],
         'public_service_approval' => ['Menunggu Persetujuan', 'Permohonan terverifikasi yang menunggu keputusan Kepala Desa.'],
         'public_service_documents' => ['Dokumen Terbit', 'Permohonan selesai yang dokumennya sudah dapat dicetak.'],
     ][$section];
-    $statusLabels = ['PENDING'=>'Menunggu Verifikasi','VERIFIED'=>'Menunggu Persetujuan','APPROVED'=>'Dokumen Terbit','REJECTED'=>'Perlu Perbaikan'];
+    $statusLabels = ['PENDING'=>'Menunggu Verifikasi','VERIFIED'=>'Menunggu Persetujuan','APPROVED'=>'Selesai / Siap Cetak','REJECTED'=>'Perlu Perbaikan'];
     $statusStyles = ['PENDING'=>'bg-amber-50 text-amber-700','VERIFIED'=>'bg-sky-50 text-sky-700','APPROVED'=>'bg-emerald-50 text-emerald-700','REJECTED'=>'bg-rose-50 text-rose-700'];
 @endphp
 
@@ -19,9 +19,9 @@
                 <p class="mt-1.5 max-w-3xl text-sm leading-6 text-stone-500">{{ $sectionMeta[1] }}</p>
             </div>
             @if($canVerify && $stats['pending'] > 0)
-                <a href="{{ route('dashboard', ['page'=>'public_service_verification']) }}" class="inline-flex items-center gap-2 rounded-2xl bg-emerald-600 px-4 py-2.5 text-sm font-bold text-white shadow-lg shadow-emerald-600/20 transition hover:bg-emerald-700"><x-icon name="check" class="h-4 w-4" /> {{ $stats['pending'] }} perlu diverifikasi</a>
+                <a href="{{ route('dashboard', ['page'=>'public_service_applications', 'status'=>'PENDING']) }}" class="inline-flex items-center gap-2 rounded-2xl bg-emerald-600 px-4 py-2.5 text-sm font-bold text-white shadow-lg shadow-emerald-600/20 transition hover:bg-emerald-700"><x-icon name="check" class="h-4 w-4" /> {{ $stats['pending'] }} perlu diverifikasi</a>
             @elseif($canApprove && $stats['verified'] > 0)
-                <a href="{{ route('dashboard', ['page'=>'public_service_approval']) }}" class="inline-flex items-center gap-2 rounded-2xl bg-emerald-600 px-4 py-2.5 text-sm font-bold text-white shadow-lg shadow-emerald-600/20 transition hover:bg-emerald-700"><x-icon name="shield" class="h-4 w-4" /> {{ $stats['verified'] }} perlu disetujui</a>
+                <a href="{{ route('dashboard', ['page'=>'public_service_applications', 'status'=>'VERIFIED']) }}" class="inline-flex items-center gap-2 rounded-2xl bg-emerald-600 px-4 py-2.5 text-sm font-bold text-white shadow-lg shadow-emerald-600/20 transition hover:bg-emerald-700"><x-icon name="shield" class="h-4 w-4" /> {{ $stats['verified'] }} perlu disetujui</a>
             @endif
         </div>
     </section>
@@ -31,7 +31,7 @@
             ['Semua Permohonan',$stats['total'],'file','bg-stone-100 text-stone-600'],
             ['Menunggu Verifikasi',$stats['pending'],'clock','bg-amber-50 text-amber-600'],
             ['Menunggu Persetujuan',$stats['verified'],'shield','bg-sky-50 text-sky-600'],
-            ['Dokumen Terbit',$stats['approved'],'check','bg-emerald-50 text-emerald-600'],
+            ['Selesai / Siap Cetak',$stats['approved'],'check','bg-emerald-50 text-emerald-600'],
             ['Perlu Perbaikan',$stats['rejected'],'alert','bg-rose-50 text-rose-600'],
         ] as [$label,$value,$icon,$classes])
             <article class="rounded-3xl border border-white/80 bg-white/90 p-5 shadow-lg shadow-emerald-950/5">
@@ -62,9 +62,7 @@
                 <div class="grid w-full gap-3 md:grid-cols-[minmax(14rem,1fr)_12rem_13rem] lg:w-auto">
                     <x-filter.search wire:model.live.debounce.300ms="search" placeholder="Cari nomor, nama, atau desa..." label="Cari permohonan" loading-target="search" />
                     <x-filter.select wire:model.live="serviceFilter" label="Jenis layanan"><option value="">Semua layanan</option><option value="BIRTH">Surat Kelahiran</option><option value="DEATH">Surat Kematian</option><option value="MOVEMENT">Pindah Datang/Keluar</option></x-filter.select>
-                    @if($section === 'public_service_applications')
-                        <x-filter.select wire:model.live="statusFilter" label="Status"><option value="">Semua status</option>@foreach($statusLabels as $value=>$label)<option value="{{ $value }}">{{ $label }}</option>@endforeach</x-filter.select>
-                    @endif
+                    <x-filter.select wire:model.live="statusFilter" label="Tahap proses"><option value="">Semua tahap</option>@foreach($statusLabels as $value=>$label)<option value="{{ $value }}">{{ $label }}</option>@endforeach</x-filter.select>
                 </div>
             @endif
         </div>

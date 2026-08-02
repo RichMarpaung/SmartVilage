@@ -10,6 +10,7 @@ use App\Models\Village;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
+use Livewire\Attributes\Url;
 use Livewire\Component;
 
 class PublicServices extends Component
@@ -20,6 +21,7 @@ class PublicServices extends Component
 
     public string $serviceFilter = '';
 
+    #[Url(as: 'status', except: '')]
     public string $statusFilter = '';
 
     public int $page = 1;
@@ -39,6 +41,18 @@ class PublicServices extends Component
         abort_if($section === 'public_service_approval' && ! $this->user()->hasPermission('pelayanan_publik.approve'), 403);
 
         $this->section = $section;
+
+        $legacyStatus = [
+            'public_service_verification' => 'PENDING',
+            'public_service_approval' => 'VERIFIED',
+            'public_service_documents' => 'APPROVED',
+        ][$section] ?? null;
+
+        if ($legacyStatus !== null) {
+            $this->statusFilter = $legacyStatus;
+        }
+
+        abort_unless(in_array($this->statusFilter, ['', 'PENDING', 'VERIFIED', 'APPROVED', 'REJECTED'], true), 422);
     }
 
     public function updatedSearch(): void
@@ -48,11 +62,13 @@ class PublicServices extends Component
 
     public function updatedServiceFilter(): void
     {
+        abort_unless(in_array($this->serviceFilter, ['', 'BIRTH', 'DEATH', 'MOVEMENT'], true), 422);
         $this->page = 1;
     }
 
     public function updatedStatusFilter(): void
     {
+        abort_unless(in_array($this->statusFilter, ['', 'PENDING', 'VERIFIED', 'APPROVED', 'REJECTED'], true), 422);
         $this->page = 1;
     }
 
@@ -135,7 +151,7 @@ class PublicServices extends Component
             ->when($this->section === 'public_service_approval', fn (Collection $items) => $items->where('status', 'VERIFIED'))
             ->when($this->section === 'public_service_documents', fn (Collection $items) => $items->where('status', 'APPROVED'))
             ->when($this->serviceFilter, fn (Collection $items) => $items->where('service', $this->serviceFilter))
-            ->when($this->statusFilter && $this->section === 'public_service_applications', fn (Collection $items) => $items->where('status', $this->statusFilter))
+            ->when($this->statusFilter && $this->section !== 'public_service_dashboard', fn (Collection $items) => $items->where('status', $this->statusFilter))
             ->when(trim($this->search), function (Collection $items): Collection {
                 $term = mb_strtolower(trim($this->search));
 

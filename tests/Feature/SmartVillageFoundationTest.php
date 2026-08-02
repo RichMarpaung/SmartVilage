@@ -50,18 +50,21 @@ class SmartVillageFoundationTest extends TestCase
         $this->assertFalse($masyarakat->permissions->contains('code', 'master_data.manage'));
     }
 
-    public function test_user_seed_assigns_soppeng_scope_without_masyarakat_account(): void
+    public function test_user_seed_assigns_soppeng_scope_and_creates_masyarakat_account(): void
     {
         $this->seed(DatabaseSeeder::class);
 
         $adminKabupaten = User::with('roles')
             ->where('email', 'admin.kabupaten@smart-village.test')
             ->firstOrFail();
-        $this->assertSame(10, User::count());
+        $citizen = User::with(['roles', 'resident'])->where('username', 'masyarakat')->firstOrFail();
+
+        $this->assertSame(11, User::count());
         $this->assertSame('regency', $adminKabupaten->scope_type);
         $this->assertNotNull($adminKabupaten->scope_id);
         $this->assertSame('SOPPENG', DB::table('regencies')->where('id', $adminKabupaten->scope_id)->value('name'));
         $this->assertTrue($adminKabupaten->roles->contains('code', 'admin_kabupaten'));
-        $this->assertDatabaseMissing('users', ['username' => 'masyarakat']);
+        $this->assertTrue($citizen->roles->contains('code', 'masyarakat'));
+        $this->assertSame('7312020101900001', $citizen->resident?->nik);
     }
 }

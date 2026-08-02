@@ -69,10 +69,10 @@ class VoterDataTest extends TestCase
         $resident = Resident::query()->firstOrFail();
         $this->actingAs($operator);
 
-        $this->get(route('voter-data.print', ['election_date' => '2030-02-14']))
-            ->assertOk()
-            ->assertSee('DAFTAR PENDUDUK POTENSIAL PEMILIH')
-            ->assertSee($resident->nik);
+        $this->assertPdfResponse(
+            $this->get(route('voter-data.print', ['election_date' => '2030-02-14'])),
+            'data-pemilih-potensial-2030-02-14.pdf',
+        );
 
         $response = $this->get(route('voter-data.download', ['election_date' => '2030-02-14']));
         $response->assertOk()->assertDownload('data-pemilih-potensial-2030-02-14.csv');
