@@ -70,20 +70,7 @@ class PortalLogin extends Component
     {
         return view('livewire.portal-login', [
             'villageSummary' => $this->villageSummary(),
-            'greeting' => $this->greeting(),
         ]);
-    }
-
-    private function greeting(): string
-    {
-        $hour = (int) now()->format('G');
-
-        return match (true) {
-            $hour >= 4 && $hour < 11 => 'Selamat pagi',
-            $hour >= 11 && $hour < 15 => 'Selamat siang',
-            $hour >= 15 && $hour < 19 => 'Selamat sore',
-            default => 'Selamat malam',
-        };
     }
 
     private function villageSummary(): array

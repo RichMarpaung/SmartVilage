@@ -134,16 +134,10 @@
             <div class="relative shrink-0">
                 <p class="flex items-center gap-2 text-sm font-semibold text-emerald-600">
                     <x-icon name="sun" class="h-4 w-4" />
-                    {{ $greeting }} 👋
+                    Selamat datang
                 </p>
                 <h2 class="mt-1.5 text-[1.85rem] font-bold leading-tight tracking-tight text-stone-900 sm:text-[2rem]">Masuk ke Smart Village</h2>
                 <p class="mt-1.5 max-w-sm text-sm leading-6 text-stone-500">Satu akun untuk semua layanan — sistem otomatis mengenali peran Anda.</p>
-                <p class="mt-3 flex w-fit items-center gap-1.5 rounded-full border border-emerald-100 bg-emerald-50/70 px-3 py-1 text-xs font-medium text-emerald-700"
-                   x-data="{ now: '' , tick() { this.now = new Date().toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long' }) + ' · ' + new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }); } }"
-                   x-init="tick(); if (! $el._svClockTimer) $el._svClockTimer = setInterval(() => tick(), 1000)">
-                    <x-icon name="clock" class="h-3.5 w-3.5" />
-                    <span x-text="now"></span>
-                </p>
             </div>
 
             <form data-login-form method="POST" action="{{ route('login.submit') }}" wire:submit="login" x-data="{ login: @entangle('login').live, password: @entangle('password').live, showPassword: false }" class="relative mt-8 space-y-4">
@@ -211,14 +205,6 @@
                 <x-icon name="lock" class="h-3.5 w-3.5" />
                 Koneksi aman · Data warga dilindungi
             </p>
-            <div class="relative mt-4 flex flex-wrap items-center justify-center gap-2">
-                @foreach ([['icon' => 'bolt', 'label' => 'Surat online'], ['icon' => 'folder', 'label' => 'Arsip digital'], ['icon' => 'chart', 'label' => 'Data real-time']] as $capability)
-                    <span class="inline-flex items-center gap-1.5 rounded-full border border-emerald-100 bg-emerald-50/60 px-3 py-1 text-xs font-semibold text-emerald-700">
-                        <x-icon :name="$capability['icon']" class="h-3.5 w-3.5" />
-                        {{ $capability['label'] }}
-                    </span>
-                @endforeach
-            </div>
         </aside>
     </div>
 

@@ -43,13 +43,11 @@ Login disatukan menjadi satu form di halaman `/`. User tidak pernah memilih role
 Layout split dipertahankan (hero desa kiri, kartu putih kanan). Nuansa "smart" dicapai lewat data yang hidup dan interaksi responsif — bukan dekorasi futuristik.
 
 **Panel login (kanan):**
-- Sapaan dinamis sesuai waktu server/klien: "Selamat pagi 👋" / "Selamat siang" / "Selamat sore" / "Selamat malam".
+- Eyebrow statis "Selamat datang" (revisi user 2 Agu: sapaan dinamis per-waktu, jam real-time, dan chip kemampuan sistem DIHAPUS setelah implementasi awal).
 - Input identitas (email/username/HP) dengan ikon; input password dengan toggle lihat/sembunyi; checkbox "Ingat saya"; autofocus ke field identitas; seluruh form dapat dioperasikan keyboard.
 - Tombol Masuk hijau penuh dengan status loading saat submit (spinner + "Memeriksa…").
 - Pesan error validasi tampil manusiawi di dekat field, bukan banner generik.
-- Jam & tanggal berjalan (real-time, kecil) di panel login.
 - Di bawah tombol: sinyal kepercayaan — ikon gembok + "Koneksi aman · Data warga dilindungi".
-- Chip kemampuan sistem (informatif, bukan tombol): "Surat online" · "Arsip digital" · "Data real-time".
 
 **Hero (kiri):**
 - Kartu "Sekilas Desa" dipertahankan; angka statistik dianimasikan count-up saat halaman terbuka.
