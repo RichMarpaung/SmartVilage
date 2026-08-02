@@ -28,7 +28,10 @@ class SmartVillageAppTest extends TestCase
             ->assertSee('Masuk ke Smart Village')
             ->assertSee('Password')
             ->assertSee('Sekilas Desa')
-            ->assertSee('Tersinkron');
+            ->assertSee('Tersinkron')
+            ->assertSee('wire:submit="authenticate"', false)
+            ->assertDontSee('wire:model.live="login"', false)
+            ->assertDontSee('wire:model.live="password"', false);
     }
 
     public function test_authenticated_session_is_redirected_from_root_to_dashboard(): void
@@ -109,7 +112,7 @@ class SmartVillageAppTest extends TestCase
         Livewire::test(PortalLogin::class)
             ->set('login', 'admin.kabupaten@smart-village.test')
             ->set('password', 'password')
-            ->call('login')
+            ->call('authenticate')
             ->assertRedirect(route('dashboard'));
 
         $this->assertSame('regency', session('smart_village_role'));

@@ -22,7 +22,7 @@ class PortalLogin extends Component
 
     public bool $remember = false;
 
-    public function login()
+    public function authenticate()
     {
         $validator = Validator::make(
             ['login' => $this->login, 'password' => $this->password],
@@ -64,6 +64,14 @@ class PortalLogin extends Component
         ]);
 
         return redirect()->route('dashboard');
+    }
+
+    /**
+     * Backward-compatible alias for existing callers and tests.
+     */
+    public function login()
+    {
+        return $this->authenticate();
     }
 
     public function render(): View

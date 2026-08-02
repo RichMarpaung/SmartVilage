@@ -113,7 +113,7 @@
                 <p class="mt-1.5 text-sm leading-6 text-stone-500">Satu akun untuk semua layanan — sistem otomatis mengenali peran Anda.</p>
             </div>
 
-            <form data-login-form method="POST" action="{{ route('login.submit') }}" wire:submit="login" x-data="{ login: @entangle('login').live, password: @entangle('password').live, showPassword: false }" class="relative mx-auto mt-8 w-full max-w-sm space-y-4">
+            <form method="POST" action="{{ route('login.submit') }}" wire:submit="authenticate" x-data="{ login: @js($login), password: @js($password), showPassword: false }" class="relative mx-auto mt-8 w-full max-w-sm space-y-4">
                 @csrf
 
                 <label class="block">
@@ -122,7 +122,7 @@
                         <span class="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-stone-400">
                             <x-icon name="user" class="h-5 w-5" />
                         </span>
-                        <input data-login-input wire:model.live="login" name="login" type="text" autocomplete="username" autofocus required minlength="3"
+                        <input wire:model="login" x-model="login" name="login" type="text" autocomplete="username" autofocus required minlength="3"
                                class="w-full rounded-2xl border border-stone-200 bg-stone-50/80 py-3 pl-11 pr-4 text-stone-900 outline-none transition hover:border-stone-300 focus:border-emerald-400 focus:bg-white focus:ring-4 focus:ring-emerald-100">
                     </div>
                     @error('login') <span class="mt-1 block text-sm text-rose-600">{{ $message }}</span> @enderror
@@ -134,7 +134,7 @@
                         <span class="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-stone-400">
                             <x-icon name="lock" class="h-5 w-5" />
                         </span>
-                        <input data-login-input wire:model.live="password" name="password" x-bind:type="showPassword ? 'text' : 'password'" autocomplete="current-password" required
+                        <input wire:model="password" x-model="password" name="password" x-bind:type="showPassword ? 'text' : 'password'" autocomplete="current-password" required
                                class="w-full rounded-2xl border border-stone-200 bg-stone-50/80 py-3 pl-11 pr-12 text-stone-900 outline-none transition placeholder:text-stone-400 hover:border-stone-300 focus:border-emerald-400 focus:bg-white focus:ring-4 focus:ring-emerald-100">
                         <button type="button" x-on:click="showPassword = !showPassword" x-bind:aria-label="showPassword ? 'Sembunyikan password' : 'Lihat password'"
                                 class="absolute inset-y-0 right-3 my-auto grid h-8 w-8 cursor-pointer place-items-center rounded-full text-stone-400 transition hover:bg-stone-100 hover:text-stone-600">
@@ -157,23 +157,23 @@
                     $loginIncomplete = trim($login) === '' || mb_strlen(trim($login)) < 3 || trim($password) === '';
                 @endphp
 
-                <button data-login-submit type="submit"
+                <button type="submit"
                         x-bind:disabled="login.trim().length < 3 || password.trim().length === 0"
                         x-bind:class="login.trim().length < 3 || password.trim().length === 0 ? 'cursor-not-allowed bg-white/55 text-stone-400 ring-1 ring-inset ring-stone-200 shadow-none' : 'cursor-pointer bg-gradient-to-br from-emerald-500 to-emerald-600 text-white shadow-lg shadow-emerald-600/30 hover:-translate-y-0.5 hover:shadow-emerald-600/50 hover:brightness-105'"
                         wire:loading.attr="disabled"
-                        wire:target="login"
+                        wire:target="authenticate"
                         @disabled($loginIncomplete)
                         @class([
                             'group mt-2 flex w-full items-center justify-center gap-2 rounded-2xl px-5 py-3.5 font-semibold transition duration-300 focus:outline-none focus:ring-4 focus:ring-emerald-200',
                             'cursor-not-allowed bg-white/55 text-stone-400 ring-1 ring-inset ring-stone-200 shadow-none' => $loginIncomplete,
                             'cursor-pointer bg-gradient-to-br from-emerald-500 to-emerald-600 text-white shadow-lg shadow-emerald-600/30 hover:-translate-y-0.5 hover:shadow-emerald-600/50 hover:brightness-105' => ! $loginIncomplete,
                         ])>
-                    <span wire:loading.remove wire:target="login">Masuk</span>
-                    <span wire:loading.flex wire:target="login" class="items-center gap-2">
+                    <span wire:loading.remove wire:target="authenticate">Masuk</span>
+                    <span wire:loading.flex wire:target="authenticate" class="items-center gap-2">
                         <svg class="h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3"></circle><path class="opacity-90" fill="currentColor" d="M4 12a8 8 0 0 1 8-8v3a5 5 0 0 0-5 5H4z"></path></svg>
                         Memeriksa…
                     </span>
-                    <x-icon name="arrow-right" class="h-5 w-5 transition duration-300 group-hover:translate-x-0.5" wire:loading.remove wire:target="login" />
+                    <x-icon name="arrow-right" class="h-5 w-5 transition duration-300 group-hover:translate-x-0.5" wire:loading.remove wire:target="authenticate" />
                 </button>
             </form>
 
@@ -193,27 +193,4 @@
         </div>
     </div>
 
-    @once
-        <script>
-            document.addEventListener('DOMContentLoaded', () => {
-                document.querySelectorAll('[data-login-form]').forEach((form) => {
-                    const inputs = [...form.querySelectorAll('[data-login-input]')];
-                    const submit = form.querySelector('[data-login-submit]');
-                    const active = ['cursor-pointer', 'bg-gradient-to-br', 'from-emerald-500', 'to-emerald-600', 'text-white', 'shadow-lg', 'shadow-emerald-600/30', 'hover:-translate-y-0.5', 'hover:shadow-emerald-600/50', 'hover:brightness-105'];
-                    const inactive = ['cursor-not-allowed', 'bg-white/55', 'text-stone-400', 'ring-1', 'ring-inset', 'ring-stone-200', 'shadow-none'];
-
-                    const sync = () => {
-                        const [login, password] = inputs;
-                        const incomplete = login.value.trim().length < 3 || password.value.trim().length === 0;
-                        submit.disabled = incomplete;
-                        submit.classList.remove(...active, ...inactive);
-                        submit.classList.add(...(incomplete ? inactive : active));
-                    };
-
-                    inputs.forEach((input) => input.addEventListener('input', sync));
-                    sync();
-                });
-            });
-        </script>
-    @endonce
 </main>
