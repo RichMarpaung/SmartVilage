@@ -40,6 +40,32 @@ class SmartVillageAppTest extends TestCase
             ->assertRedirect(route('dashboard'));
     }
 
+    public function test_remembered_user_without_session_is_rehydrated_and_redirected_to_dashboard(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+        $operator = User::query()->where('username', 'operator_desa')->firstOrFail();
+
+        $this->actingAs($operator)
+            ->get('/')
+            ->assertRedirect(route('dashboard'));
+
+        $this->assertSame('village', session('smart_village_role'));
+        $this->assertSame('operator_desa', session('smart_village_role_code'));
+        $this->assertSame($operator->id, session('smart_village_user_id'));
+    }
+
+    public function test_authenticated_user_without_portal_role_still_sees_login_page(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+        $user = User::query()->where('username', 'masyarakat')->firstOrFail();
+        $user->roles()->detach();
+
+        $this->actingAs($user)
+            ->get('/')
+            ->assertOk()
+            ->assertSee('Masuk ke Smart Village');
+    }
+
     public function test_dashboard_header_shows_logged_in_region_scope(): void
     {
         $this->seed([DatabaseSeeder::class, TestCitizenSeeder::class]);

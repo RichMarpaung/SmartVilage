@@ -16,8 +16,24 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
 
-Route::get('/', function () {
+Route::get('/', function (AuthenticatePortalUser $authenticate) {
     if (session()->has('smart_village_role')) {
+        return redirect()->route('dashboard');
+    }
+
+    $user = Auth::user();
+
+    if ($user && $user->is_active && ($resolved = $authenticate->resolvePortal($user->loadMissing('roles'))) !== null) {
+        [$roleCode, $portal] = $resolved;
+
+        session([
+            'smart_village_role' => $portal,
+            'smart_village_role_code' => $roleCode,
+            'smart_village_user_id' => $user->id,
+            'smart_village_user_name' => $user->name,
+            'smart_village_user_email' => $user->email,
+        ]);
+
         return redirect()->route('dashboard');
     }
 

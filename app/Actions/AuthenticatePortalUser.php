@@ -68,22 +68,36 @@ class AuthenticatePortalUser
             ]);
         }
 
-        $roleCodes = $user->roles->pluck('code')->all();
+        if (($resolved = $this->resolvePortal($user)) !== null) {
+            [$roleCode, $portal] = $resolved;
 
-        foreach (self::PORTAL_PRIORITY as $portal) {
-            $matched = array_values(array_intersect(self::PORTALS[$portal]['allowed_roles'], $roleCodes));
+            $this->recordAttempt($portal, $login, $user, 'SUCCESS');
 
-            if ($matched !== []) {
-                $this->recordAttempt($portal, $login, $user, 'SUCCESS');
-
-                return [$user, $matched[0], $portal];
-            }
+            return [$user, $roleCode, $portal];
         }
 
         $this->recordAttempt('unified', $login, $user, 'FAILED', 'NO_PORTAL_ROLE');
         throw ValidationException::withMessages([
             'login' => 'Akun ini belum memiliki akses portal. Hubungi operator desa.',
         ]);
+    }
+
+    /**
+     * @return array{0: string, 1: string}|null  [roleCode, portal]
+     */
+    public function resolvePortal(User $user): ?array
+    {
+        $roleCodes = $user->roles->pluck('code')->all();
+
+        foreach (self::PORTAL_PRIORITY as $portal) {
+            $matched = array_values(array_intersect(self::PORTALS[$portal]['allowed_roles'], $roleCodes));
+
+            if ($matched !== []) {
+                return [$matched[0], $portal];
+            }
+        }
+
+        return null;
     }
 
     private function recordAttempt(string $portal, string $identifier, ?User $user, string $status, ?string $reason = null): void
