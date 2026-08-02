@@ -64,7 +64,7 @@ class Dashboard extends Component
     public function mount(): void
     {
         if (! session()->has('smart_village_role')) {
-            $this->redirectRoute('role-picker');
+            $this->redirectRoute('home');
 
             return;
         }

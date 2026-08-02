@@ -4,8 +4,7 @@ namespace Tests\Feature;
 
 use App\Livewire\BirthRegistrations;
 use App\Livewire\Dashboard;
-use App\Livewire\LoginForm;
-use App\Livewire\RolePicker;
+use App\Livewire\PortalLogin;
 use App\Models\FamilyCard;
 use App\Models\NeighborhoodUnit;
 use App\Models\Position;
@@ -22,27 +21,19 @@ class SmartVillageAppTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_role_picker_page_renders_available_roles(): void
+    public function test_home_page_renders_unified_login(): void
     {
         $this->get('/')
             ->assertOk()
-            ->assertSee('Super Admin')
-            ->assertSee('Masyarakat')
-            ->assertSee('Desa')
-            ->assertSee('Kabupaten');
+            ->assertSee('Masuk ke Smart Village')
+            ->assertSee('Password')
+            ->assertSee('Sekilas Desa');
     }
 
     public function test_authenticated_session_is_redirected_from_root_to_dashboard(): void
     {
         $this->withSession(['smart_village_role' => 'village'])
             ->get('/')
-            ->assertRedirect(route('dashboard'));
-    }
-
-    public function test_authenticated_session_is_redirected_from_login_page_to_dashboard(): void
-    {
-        $this->withSession(['smart_village_role' => 'village'])
-            ->get('/login/village')
             ->assertRedirect(route('dashboard'));
     }
 
@@ -63,13 +54,6 @@ class SmartVillageAppTest extends TestCase
             ->assertSet('scopeLabel', fn ($value) => is_string($value) && str_starts_with($value, 'Kabupaten '));
     }
 
-    public function test_role_picker_redirects_to_selected_role_login(): void
-    {
-        Livewire::test(RolePicker::class)
-            ->call('selectRole', 'village')
-            ->assertRedirect(route('login', ['role' => 'village']));
-    }
-
     public function test_public_village_summary_aggregates_all_registered_villages(): void
     {
         $this->seed(DatabaseSeeder::class);
@@ -80,7 +64,7 @@ class SmartVillageAppTest extends TestCase
             ->distinct();
         $expectedRws = DB::query()->fromSub($registeredRws, 'registered_rws')->count();
 
-        Livewire::test(RolePicker::class)
+        Livewire::test(PortalLogin::class)
             ->assertViewHas('villageSummary', function (array $summary) use ($expectedRws): bool {
                 $values = collect($summary['items'])->pluck('value', 'label');
 
@@ -95,7 +79,7 @@ class SmartVillageAppTest extends TestCase
     {
         $this->seed([DatabaseSeeder::class, TestCitizenSeeder::class]);
 
-        Livewire::test(LoginForm::class, ['role' => 'regency'])
+        Livewire::test(PortalLogin::class)
             ->set('login', 'admin.kabupaten@smart-village.test')
             ->set('password', 'password')
             ->call('login')
@@ -111,7 +95,7 @@ class SmartVillageAppTest extends TestCase
     {
         $this->seed([DatabaseSeeder::class, TestCitizenSeeder::class]);
 
-        $this->post(route('login.submit', ['role' => 'citizen']), [
+        $this->post(route('login.submit'), [
             'login' => 'masyarakat@smart-village.test',
             'password' => 'password',
         ])->assertRedirect(route('dashboard'));
@@ -121,11 +105,11 @@ class SmartVillageAppTest extends TestCase
         $this->assertAuthenticated();
     }
 
-    public function test_standard_post_login_authenticates_super_admin_on_super_admin_portal(): void
+    public function test_standard_post_login_detects_super_admin_portal_automatically(): void
     {
         $this->seed([DatabaseSeeder::class, TestCitizenSeeder::class]);
 
-        $this->post(route('login.submit', ['role' => 'super-admin']), [
+        $this->post(route('login.submit'), [
             'login' => 'super_admin@smart-village.test',
             'password' => 'password',
         ])->assertRedirect(route('dashboard'));
@@ -135,26 +119,11 @@ class SmartVillageAppTest extends TestCase
         $this->assertAuthenticated();
     }
 
-    public function test_super_admin_cannot_login_from_kabupaten_portal(): void
-    {
-        $this->seed([DatabaseSeeder::class, TestCitizenSeeder::class]);
-
-        $this->from(route('login', ['role' => 'regency']))
-            ->post(route('login.submit', ['role' => 'regency']), [
-                'login' => 'super_admin@smart-village.test',
-                'password' => 'password',
-            ])
-            ->assertRedirect(route('login', ['role' => 'regency']))
-            ->assertSessionHasErrors('login');
-
-        $this->assertGuest();
-    }
-
     public function test_standard_post_login_accepts_masyarakat_username(): void
     {
         $this->seed([DatabaseSeeder::class, TestCitizenSeeder::class]);
 
-        $this->post(route('login.submit', ['role' => 'citizen']), [
+        $this->post(route('login.submit'), [
             'login' => 'masyarakat',
             'password' => 'password',
         ])->assertRedirect(route('dashboard'));
@@ -167,12 +136,12 @@ class SmartVillageAppTest extends TestCase
     {
         $this->seed([DatabaseSeeder::class, TestCitizenSeeder::class]);
 
-        $this->from(route('login', ['role' => 'citizen']))
-            ->post(route('login.submit', ['role' => 'citizen']), [
+        $this->from(route('home'))
+            ->post(route('login.submit'), [
                 'login' => 'salah@smart-village.test',
                 'password' => 'password',
             ])
-            ->assertRedirect(route('login', ['role' => 'citizen']))
+            ->assertRedirect(route('home'))
             ->assertSessionHasErrors('login');
 
         $this->assertGuest();
@@ -182,7 +151,7 @@ class SmartVillageAppTest extends TestCase
     {
         $this->seed([DatabaseSeeder::class, TestCitizenSeeder::class]);
 
-        Livewire::test(LoginForm::class, ['role' => 'regency'])
+        Livewire::test(PortalLogin::class)
             ->set('login', 'admin.kabupaten@smart-village.test')
             ->set('password', 'salah')
             ->call('login')
@@ -194,7 +163,7 @@ class SmartVillageAppTest extends TestCase
 
     public function test_login_requires_identity_and_password(): void
     {
-        Livewire::test(LoginForm::class, ['role' => 'citizen'])
+        Livewire::test(PortalLogin::class)
             ->assertSee('disabled', false)
             ->set('login', '')
             ->set('password', '')
@@ -205,23 +174,10 @@ class SmartVillageAppTest extends TestCase
         $this->assertGuest();
     }
 
-    public function test_login_rejects_user_without_selected_portal_role(): void
-    {
-        $this->seed(DatabaseSeeder::class);
-
-        Livewire::test(LoginForm::class, ['role' => 'regency'])
-            ->set('login', 'masyarakat@smart-village.test')
-            ->set('password', 'password')
-            ->call('login')
-            ->assertHasErrors(['login']);
-
-        $this->assertGuest();
-    }
-
     public function test_dashboard_requires_selected_role_session(): void
     {
         $this->get('/dashboard')
-            ->assertRedirect(route('role-picker'));
+            ->assertRedirect(route('home'));
     }
 
     public function test_dashboard_renders_role_specific_content(): void
@@ -408,7 +364,7 @@ class SmartVillageAppTest extends TestCase
     {
         $this->seed(DatabaseSeeder::class);
 
-        Livewire::test(LoginForm::class, ['role' => 'village'])
+        Livewire::test(PortalLogin::class)
             ->set('login', 'operator.desa@smart-village.test')
             ->set('password', 'password')
             ->call('login')
@@ -420,7 +376,7 @@ class SmartVillageAppTest extends TestCase
             'smart_village_user_email' => 'desa@smart-village.test',
         ])
             ->get('/logout')
-            ->assertRedirect(route('role-picker'));
+            ->assertRedirect(route('home'));
 
         $this->assertFalse(session()->has('smart_village_role'));
         $this->assertGuest();

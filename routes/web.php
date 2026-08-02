@@ -16,67 +16,28 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
 
-$portalRoles = [
-    'super-admin' => [
-        'label' => 'Super Admin',
-        'headline' => 'Masuk ke pusat kendali sistem',
-        'icon' => 'shield',
-    ],
-    'citizen' => [
-        'label' => 'Masyarakat',
-        'headline' => 'Masuk ke layanan warga',
-        'icon' => 'user',
-    ],
-    'village' => [
-        'label' => 'Desa',
-        'headline' => 'Masuk ke dashboard desa',
-        'icon' => 'building',
-    ],
-    'district' => [
-        'label' => 'Kecamatan',
-        'headline' => 'Masuk ke dashboard kecamatan',
-        'icon' => 'landmark',
-    ],
-    'regency' => [
-        'label' => 'Kabupaten',
-        'headline' => 'Masuk ke monitoring kabupaten',
-        'icon' => 'map',
-    ],
-];
-
 Route::get('/', function () {
     if (session()->has('smart_village_role')) {
         return redirect()->route('dashboard');
     }
 
-    return view('pages.role-picker');
-})->name('role-picker');
-Route::get('/login/{role}', function (string $role) use ($portalRoles) {
-    if (session()->has('smart_village_role')) {
-        return redirect()->route('dashboard');
-    }
+    return view('pages.home');
+})->name('home');
 
-    abort_unless(array_key_exists($role, $portalRoles), 404);
-
-    return view('pages.login', [
-        'role' => $role,
-        'roleData' => $portalRoles[$role],
-    ]);
-})->name('login');
-Route::post('/login/{role}', function (Request $request, string $role, AuthenticatePortalUser $authenticate) {
+Route::post('/login', function (Request $request, AuthenticatePortalUser $authenticate) {
     $credentials = $request->validate([
         'login' => ['required', 'string', 'min:3'],
         'password' => ['required', 'string'],
     ]);
 
-    [$user, $roleCode] = $authenticate->handle($role, $credentials['login'], $credentials['password']);
+    [$user, $roleCode, $portal] = $authenticate->handle($credentials['login'], $credentials['password']);
 
-    Auth::login($user);
+    Auth::login($user, $request->boolean('remember'));
     $request->session()->regenerate();
     $user->forceFill(['last_login_at' => now()])->save();
 
     session([
-        'smart_village_role' => $role,
+        'smart_village_role' => $portal,
         'smart_village_role_code' => $roleCode,
         'smart_village_user_id' => $user->id,
         'smart_village_user_name' => $user->name,
@@ -106,5 +67,5 @@ Route::get('/logout', function () {
     session()->invalidate();
     session()->regenerateToken();
 
-    return redirect()->route('role-picker');
+    return redirect()->route('home');
 })->name('logout');

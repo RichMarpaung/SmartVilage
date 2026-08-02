@@ -40,13 +40,13 @@ class AuthenticatePortalUser
         ],
     ];
 
-    /**
-     * @return array{0: User, 1: string}
-     */
-    public function handle(string $portal, string $login, string $password): array
-    {
-        abort_unless(array_key_exists($portal, self::PORTALS), 404);
+    public const PORTAL_PRIORITY = ['super-admin', 'regency', 'district', 'village', 'citizen'];
 
+    /**
+     * @return array{0: User, 1: string, 2: string}
+     */
+    public function handle(string $login, string $password): array
+    {
         $user = User::query()
             ->where('email', $login)
             ->orWhere('username', $login)
@@ -55,32 +55,35 @@ class AuthenticatePortalUser
             ->first();
 
         if (! $user || ! Hash::check($password, $user->password)) {
-            $this->recordAttempt($portal, $login, $user, 'FAILED', 'INVALID_CREDENTIALS');
+            $this->recordAttempt('unified', $login, $user, 'FAILED', 'INVALID_CREDENTIALS');
             throw ValidationException::withMessages([
                 'login' => 'Identitas atau password tidak sesuai.',
             ]);
         }
 
         if (! $user->is_active) {
-            $this->recordAttempt($portal, $login, $user, 'FAILED', 'INACTIVE_ACCOUNT');
+            $this->recordAttempt('unified', $login, $user, 'FAILED', 'INACTIVE_ACCOUNT');
             throw ValidationException::withMessages([
                 'login' => 'Akun tidak aktif.',
             ]);
         }
 
-        $roleCode = $user->roles->pluck('code')
-            ->first(fn (string $code) => in_array($code, self::PORTALS[$portal]['allowed_roles'], true));
+        $roleCodes = $user->roles->pluck('code')->all();
 
-        if (! $roleCode) {
-            $this->recordAttempt($portal, $login, $user, 'FAILED', 'PORTAL_ROLE_MISMATCH');
-            throw ValidationException::withMessages([
-                'login' => 'Akun ini tidak memiliki akses ke portal '.self::PORTALS[$portal]['label'].'.',
-            ]);
+        foreach (self::PORTAL_PRIORITY as $portal) {
+            $matched = array_values(array_intersect(self::PORTALS[$portal]['allowed_roles'], $roleCodes));
+
+            if ($matched !== []) {
+                $this->recordAttempt($portal, $login, $user, 'SUCCESS');
+
+                return [$user, $matched[0], $portal];
+            }
         }
 
-        $this->recordAttempt($portal, $login, $user, 'SUCCESS');
-
-        return [$user, $roleCode];
+        $this->recordAttempt('unified', $login, $user, 'FAILED', 'NO_PORTAL_ROLE');
+        throw ValidationException::withMessages([
+            'login' => 'Akun ini belum memiliki akses portal. Hubungi operator desa.',
+        ]);
     }
 
     private function recordAttempt(string $portal, string $identifier, ?User $user, string $status, ?string $reason = null): void

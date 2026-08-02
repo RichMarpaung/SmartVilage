@@ -155,14 +155,41 @@ class UserManagementTest extends TestCase
     public function test_successful_and_failed_login_attempts_are_audited_without_passwords(): void
     {
         try {
-            app(AuthenticatePortalUser::class)->handle('village', 'operator_desa', 'password-salah');
+            app(AuthenticatePortalUser::class)->handle('operator_desa', 'password-salah');
         } catch (ValidationException) {
         }
-        app(AuthenticatePortalUser::class)->handle('village', 'operator_desa', 'password');
+        app(AuthenticatePortalUser::class)->handle('operator_desa', 'password');
 
-        $this->assertDatabaseHas('login_audits', ['identifier' => 'operator_desa', 'status' => 'FAILED', 'failure_reason' => 'INVALID_CREDENTIALS']);
-        $this->assertDatabaseHas('login_audits', ['identifier' => 'operator_desa', 'status' => 'SUCCESS', 'failure_reason' => null]);
+        $this->assertDatabaseHas('login_audits', ['identifier' => 'operator_desa', 'status' => 'FAILED', 'failure_reason' => 'INVALID_CREDENTIALS', 'portal' => 'unified']);
+        $this->assertDatabaseHas('login_audits', ['identifier' => 'operator_desa', 'status' => 'SUCCESS', 'failure_reason' => null, 'portal' => 'village']);
         $this->assertDatabaseMissing('login_audits', ['identifier' => 'password-salah']);
+    }
+
+    public function test_unified_login_picks_highest_priority_portal_for_multi_role_account(): void
+    {
+        $user = User::query()->where('username', 'masyarakat')->firstOrFail();
+        $operatorRole = Role::query()->where('code', 'operator_desa')->firstOrFail();
+        $user->roles()->syncWithoutDetaching([$operatorRole->id]);
+
+        [$authUser, $roleCode, $portal] = app(AuthenticatePortalUser::class)->handle('masyarakat', 'password');
+
+        $this->assertSame('village', $portal);
+        $this->assertSame('operator_desa', $roleCode);
+        $this->assertTrue($authUser->is($user));
+    }
+
+    public function test_unified_login_rejects_account_without_any_portal_role(): void
+    {
+        $user = User::query()->where('username', 'masyarakat')->firstOrFail();
+        $user->roles()->detach();
+
+        try {
+            app(AuthenticatePortalUser::class)->handle('masyarakat', 'password');
+            $this->fail('ValidationException was expected.');
+        } catch (ValidationException) {
+        }
+
+        $this->assertDatabaseHas('login_audits', ['identifier' => 'masyarakat', 'status' => 'FAILED', 'failure_reason' => 'NO_PORTAL_ROLE', 'portal' => 'unified']);
     }
 
     private function createResident(string $nik, string $name): Resident
