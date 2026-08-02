@@ -140,7 +140,7 @@
                 <p class="mt-1.5 max-w-sm text-sm leading-6 text-stone-500">Satu akun untuk semua layanan — sistem otomatis mengenali peran Anda.</p>
                 <p class="mt-3 flex w-fit items-center gap-1.5 rounded-full border border-emerald-100 bg-emerald-50/70 px-3 py-1 text-xs font-medium text-emerald-700"
                    x-data="{ now: '' , tick() { this.now = new Date().toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long' }) + ' · ' + new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }); } }"
-                   x-init="tick(); setInterval(() => tick(), 1000)">
+                   x-init="tick(); if (! $el._svClockTimer) $el._svClockTimer = setInterval(() => tick(), 1000)">
                     <x-icon name="clock" class="h-3.5 w-3.5" />
                     <span x-text="now"></span>
                 </p>
