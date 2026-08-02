@@ -59,7 +59,7 @@
         {{-- ============ KIRI: konten di atas gambar ============ --}}
         <div class="flex min-w-0 flex-1 flex-col justify-between gap-6 lg:gap-4 lg:py-4 lg:pl-10 lg:pr-8 xl:pl-14">
             {{-- Brand --}}
-            <div class="animate-fade flex w-fit items-center gap-3 rounded-full border border-white/70 bg-white/80 py-2 pl-2 pr-5 shadow-lg shadow-emerald-950/5 backdrop-blur">
+            <div class="animate-rise flex w-fit items-center gap-3 rounded-full border border-white/70 bg-white/80 py-2 pl-2 pr-5 shadow-lg shadow-emerald-950/5 backdrop-blur">
                 <div class="grid h-10 w-10 place-items-center rounded-full bg-emerald-600 text-white shadow-sm">
                     <x-icon name="sprout" class="h-5 w-5" />
                 </div>
@@ -70,7 +70,7 @@
             </div>
 
             {{-- Headline --}}
-            <div class="animate-fade [animation-delay:0.08s]">
+            <div class="animate-rise [animation-delay:0.08s]">
                 <p class="mb-3 flex items-center gap-2 text-sm font-bold uppercase tracking-[0.2em] text-emerald-700">
                     <x-icon name="leaf" class="h-4 w-4" />
                     Portal Digital Desa
@@ -85,19 +85,24 @@
             </div>
 
             {{-- Statistik desa (desktop): menyatu di atas foto, tanpa kartu --}}
-            <div class="animate-fade hidden lg:block [animation-delay:0.16s]">
+            <div class="animate-rise hidden lg:block [animation-delay:0.16s]">
                 @include('livewire.partials.village-stats')
             </div>
         </div>
 
         {{-- ============ KANAN: card putih login ============ --}}
-        <aside class="animate-fade relative flex min-w-0 flex-col overflow-hidden rounded-[2.25rem] border border-white/70 bg-white/85 p-6 shadow-[0_40px_100px_-40px_rgba(6,78,59,0.55)] backdrop-blur-xl sm:p-7 lg:mr-10 lg:w-[460px] lg:shrink-0 lg:self-center lg:p-10 xl:mr-14 [animation-delay:0.1s]">
+        <aside
+            x-on:login-failed.window="window.matchMedia('(prefers-reduced-motion: reduce)').matches || $el.animate(
+                [{ transform: 'translateX(0)' }, { transform: 'translateX(-9px)' }, { transform: 'translateX(7px)' }, { transform: 'translateX(-5px)' }, { transform: 'translateX(3px)' }, { transform: 'translateX(0)' }],
+                { duration: 450, easing: 'ease-in-out' }
+            )"
+            class="animate-card-in relative flex min-w-0 flex-col overflow-hidden rounded-[2.25rem] border border-white/70 bg-white/85 p-6 shadow-[0_40px_100px_-40px_rgba(6,78,59,0.55)] backdrop-blur-xl sm:p-7 lg:mr-10 lg:w-[460px] lg:shrink-0 lg:self-center lg:p-10 xl:mr-14 [animation-delay:0.15s]">
             {{-- Ornamen pohon desa di sudut kanan atas (identik dengan sebelumnya) --}}
             <img
                 src="{{ asset('images/village-tree.png') }}"
                 alt=""
                 aria-hidden="true"
-                class="pointer-events-none absolute right-0 top-0 h-56 w-56 max-w-none translate-x-[12%] select-none object-contain sm:h-64 sm:w-64"
+                class="animate-leaf-sway pointer-events-none absolute right-0 top-0 h-56 w-56 max-w-none origin-top-right translate-x-[12%] select-none object-contain sm:h-64 sm:w-64"
             >
 
             {{-- Lapisan hangat: gradient tipis + glow lembut (pola kartu login lama) --}}
@@ -118,8 +123,8 @@
 
                 <label class="block">
                     <span class="mb-2 block text-sm font-semibold text-stone-700">Email / Username / No. HP</span>
-                    <div class="relative">
-                        <span class="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-stone-400">
+                    <div class="group relative">
+                        <span class="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-stone-400 transition-colors duration-300 group-focus-within:text-emerald-600">
                             <x-icon name="user" class="h-5 w-5" />
                         </span>
                         <input wire:model="login" x-model="login" name="login" type="text" autocomplete="username" autofocus required minlength="3"
@@ -130,8 +135,8 @@
 
                 <label class="block">
                     <span class="mb-2 block text-sm font-semibold text-stone-700">Password</span>
-                    <div class="relative">
-                        <span class="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-stone-400">
+                    <div class="group relative">
+                        <span class="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-stone-400 transition-colors duration-300 group-focus-within:text-emerald-600">
                             <x-icon name="lock" class="h-5 w-5" />
                         </span>
                         <input wire:model="password" x-model="password" name="password" x-bind:type="showPassword ? 'text' : 'password'" autocomplete="current-password" required
@@ -188,7 +193,7 @@
         </aside>
 
         {{-- Statistik desa (mobile/tablet): di bawah kartu login, di atas scrim terang --}}
-        <div class="animate-fade px-2 pb-4 lg:hidden [animation-delay:0.16s]">
+        <div class="animate-rise px-2 pb-4 lg:hidden [animation-delay:0.16s]">
             @include('livewire.partials.village-stats')
         </div>
     </div>

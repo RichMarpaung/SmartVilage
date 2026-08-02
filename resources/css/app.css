@@ -17,6 +17,8 @@
     --animate-rise: rise 0.6s cubic-bezier(0.22, 1, 0.36, 1) both;
     --animate-fade: fade 0.8s ease both;
     --animate-kenburns: kenburns 44s ease-in-out infinite alternate;
+    --animate-card-in: card-in 0.8s cubic-bezier(0.22, 1, 0.36, 1) both;
+    --animate-leaf-sway: leaf-sway 7s ease-in-out infinite alternate;
 
     @keyframes rise {
         from {
@@ -43,6 +45,26 @@
         }
         to {
             transform: scale(1.06);
+        }
+    }
+    /* Kartu login menggeser masuk dari kanan saat halaman dibuka */
+    @keyframes card-in {
+        from {
+            opacity: 0;
+            transform: translateX(28px);
+        }
+        to {
+            opacity: 1;
+            transform: translateX(0);
+        }
+    }
+    /* Ornamen daun bergoyang pelan seperti tertiup angin */
+    @keyframes leaf-sway {
+        from {
+            transform: rotate(-1.5deg);
+        }
+        to {
+            transform: rotate(2deg);
         }
     }
 }
