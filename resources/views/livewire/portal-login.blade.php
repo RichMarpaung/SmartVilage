@@ -36,6 +36,8 @@
     <div class="absolute inset-0 -z-20 bg-gradient-to-b from-white/55 via-white/15 to-white/35 lg:hidden"></div>
     {{-- Wash halus umum --}}
     <div class="absolute inset-0 -z-20 bg-gradient-to-b from-white/20 via-transparent to-emerald-950/10 lg:from-white/40"></div>
+    {{-- Scrim bawah: gelapkan tepi bawah foto agar statistik putih tetap terbaca --}}
+    <div class="pointer-events-none absolute inset-x-0 bottom-0 -z-20 h-72 bg-gradient-to-t from-emerald-950/55 via-emerald-950/25 to-transparent"></div>
 
     <div x-cloak x-show="toastOpen" x-transition.opacity.duration.200ms class="fixed right-4 top-4 z-50 w-[min(24rem,calc(100vw-2rem))] rounded-2xl border border-rose-200 bg-white px-4 py-3 text-rose-700 shadow-2xl shadow-rose-950/20 sm:right-6 sm:top-6">
         <div class="flex items-start gap-3">
@@ -82,31 +84,25 @@
                 </p>
             </div>
 
-            {{-- Kartu fitur + statistik --}}
+            {{-- Statistik desa: menyatu di atas foto, tanpa kartu --}}
             <div class="animate-fade [animation-delay:0.16s]">
-                {{-- Bar statistik desa --}}
-                <div class="relative flex w-full flex-col gap-5 rounded-[1.75rem] border border-white/70 bg-white/75 p-5 text-stone-800 shadow-[0_28px_70px_-32px_rgba(6,78,59,0.5)] backdrop-blur-xl sm:w-fit sm:flex-row sm:items-center sm:gap-4 sm:pr-9">
-                    <div class="flex items-start gap-3 sm:w-56 sm:shrink-0">
-                        <span class="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-emerald-500 to-emerald-600 text-white shadow-md shadow-emerald-600/25">
-                            <x-icon name="building" class="h-5 w-5" />
-                        </span>
-                        <div>
-                            <p class="font-semibold text-stone-900">Sekilas Desa</p>
-                            <p class="text-xs leading-snug text-stone-500">Akumulasi seluruh desa terdaftar.</p>
-                            {{-- Status sinkron: pill ringkas satu baris --}}
-                            <p class="mt-2 inline-flex w-fit items-center gap-1.5 whitespace-nowrap rounded-full bg-emerald-50/90 px-2.5 py-1 text-[0.65rem] font-medium text-emerald-700 ring-1 ring-inset ring-emerald-200/70">
-                                <span class="relative flex h-1.5 w-1.5 shrink-0">
-                                    <span class="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-500 opacity-60"></span>
-                                    <span class="relative inline-flex h-1.5 w-1.5 rounded-full bg-emerald-500"></span>
-                                </span>
-                                Tersinkron · {{ $villageSummary['updated_at'] }}
-                            </p>
-                        </div>
+                <div class="flex w-full flex-col gap-5 text-white drop-shadow-[0_2px_10px_rgba(4,47,34,0.55)] sm:w-fit sm:flex-row sm:items-center sm:gap-4">
+                    <div class="sm:w-52 sm:shrink-0">
+                        <p class="font-semibold">Sekilas Desa</p>
+                        <p class="text-xs leading-snug text-white/75">Akumulasi seluruh desa terdaftar.</p>
+                        {{-- Status sinkron: pill ringkas satu baris --}}
+                        <p class="mt-2 inline-flex w-fit items-center gap-1.5 whitespace-nowrap rounded-full bg-white/15 px-2.5 py-1 text-[0.65rem] font-medium text-white/90 ring-1 ring-inset ring-white/25 backdrop-blur-sm">
+                            <span class="relative flex h-1.5 w-1.5 shrink-0">
+                                <span class="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-300 opacity-75"></span>
+                                <span class="relative inline-flex h-1.5 w-1.5 rounded-full bg-emerald-300"></span>
+                            </span>
+                            Tersinkron · {{ $villageSummary['updated_at'] }}
+                        </p>
                     </div>
                     <div class="grid flex-1 grid-cols-2 gap-x-4 gap-y-4 sm:grid-cols-4 sm:gap-x-0">
                         @foreach ($villageSummary['items'] as $summaryItem)
-                            <div class="sm:border-l sm:border-stone-300/60 sm:px-5">
-                                <p class="text-2xl font-bold tracking-tight text-emerald-950 tabular-nums"
+                            <div class="sm:border-l sm:border-white/30 sm:px-5">
+                                <p class="text-[1.7rem] font-bold tracking-tight tabular-nums"
                                    x-data="{ shown: 0, target: {{ $summaryItem['value'] }} }"
                                    x-init="const start = performance.now();
                                            const step = (t) => {
@@ -116,7 +112,7 @@
                                            };
                                            requestAnimationFrame(step)"
                                    x-text="shown.toLocaleString('id-ID')">{{ number_format($summaryItem['value'], 0, ',', '.') }}</p>
-                                <p class="text-xs text-stone-500">{{ $summaryItem['label'] }}</p>
+                                <p class="text-xs text-white/75">{{ $summaryItem['label'] }}</p>
                             </div>
                         @endforeach
                     </div>
