@@ -27,7 +27,10 @@ class SmartVillageAppTest extends TestCase
             ->assertOk()
             ->assertSee('Masuk ke Smart Village')
             ->assertSee('Password')
-            ->assertSee('Sekilas Desa');
+            ->assertSee('Sekilas Desa')
+            ->assertSee('Data tersinkron')
+            ->assertSee('Surat online')
+            ->assertSee('Arsip digital');
     }
 
     public function test_authenticated_session_is_redirected_from_root_to_dashboard(): void

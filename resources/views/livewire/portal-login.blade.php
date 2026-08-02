@@ -18,6 +18,16 @@
         alt="Balai desa dengan pengibaran bendera, persawahan terasering, dan pegunungan"
         class="absolute inset-0 -z-30 h-full w-full object-cover object-[72%_center] saturate-[1.08]"
     >
+    {{-- Overlay "desa terhubung": node & garis sangat halus, hanya desktop --}}
+    <svg aria-hidden="true" class="pointer-events-none absolute inset-0 -z-20 hidden h-full w-full opacity-[0.13] lg:block" viewBox="0 0 1000 600" preserveAspectRatio="xMidYMid slice" fill="none" stroke="#a7f3d0" stroke-width="1">
+        <path d="M180 420 L340 300 L560 360 L700 250 L850 330" stroke-dasharray="4 6" />
+        <path d="M340 300 L470 180 L700 250" stroke-dasharray="4 6" />
+        @foreach ([[180, 420], [340, 300], [470, 180], [560, 360], [700, 250], [850, 330]] as [$cx, $cy])
+            <circle cx="{{ $cx }}" cy="{{ $cy }}" r="4" fill="#a7f3d0" stroke="none">
+                <animate attributeName="opacity" values="0.4;1;0.4" dur="3s" repeatCount="indefinite" begin="{{ $loop->index * 0.5 }}s" />
+            </circle>
+        @endforeach
+    </svg>
     {{-- Wash desktop: cerahkan area teks kiri (horizontal), hanya di layar besar --}}
     <div class="absolute inset-0 -z-20 hidden bg-gradient-to-r from-[#eef3ea]/95 from-5% via-[#eef3ea]/55 via-42% to-transparent to-80% lg:block"></div>
     {{-- Wash mobile: tipis, supaya gambar desa tetap terlihat namun teks terbaca --}}
@@ -82,15 +92,27 @@
                             <p class="font-semibold">Sekilas Desa</p>
                             <p class="text-xs leading-snug text-emerald-100/75">Akumulasi seluruh desa terdaftar.</p>
                             <p class="mt-2 flex items-center gap-1.5 text-[0.7rem] text-emerald-100/70">
-                                <x-icon name="calendar" class="h-3.5 w-3.5" />
-                                Diperbarui {{ $villageSummary['updated_at'] }}
+                                <span class="relative flex h-2 w-2">
+                                    <span class="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-300 opacity-75"></span>
+                                    <span class="relative inline-flex h-2 w-2 rounded-full bg-emerald-300"></span>
+                                </span>
+                                Data tersinkron · {{ $villageSummary['updated_at'] }}
                             </p>
                         </div>
                     </div>
                     <div class="grid flex-1 grid-cols-2 gap-x-4 gap-y-4 sm:grid-cols-4 sm:border-l sm:border-white/15 sm:pl-6">
                         @foreach ($villageSummary['items'] as $summaryItem)
                             <div>
-                                <p class="text-2xl font-bold tracking-tight tabular-nums">{{ number_format($summaryItem['value'], 0, ',', '.') }}</p>
+                                <p class="text-2xl font-bold tracking-tight tabular-nums"
+                                   x-data="{ shown: 0, target: {{ $summaryItem['value'] }} }"
+                                   x-init="const start = performance.now();
+                                           const step = (t) => {
+                                               const p = Math.min((t - start) / 900, 1);
+                                               shown = Math.round(target * (1 - Math.pow(1 - p, 3)));
+                                               if (p < 1) requestAnimationFrame(step);
+                                           };
+                                           requestAnimationFrame(step)"
+                                   x-text="shown.toLocaleString('id-ID')">{{ number_format($summaryItem['value'], 0, ',', '.') }}</p>
                                 <p class="text-xs text-emerald-100/75">{{ $summaryItem['label'] }}</p>
                             </div>
                         @endforeach
@@ -116,6 +138,12 @@
                 </p>
                 <h2 class="mt-1.5 text-[1.85rem] font-bold leading-tight tracking-tight text-stone-900 sm:text-[2rem]">Masuk ke Smart Village</h2>
                 <p class="mt-1.5 max-w-sm text-sm leading-6 text-stone-500">Satu akun untuk semua layanan — sistem otomatis mengenali peran Anda.</p>
+                <p class="mt-3 flex w-fit items-center gap-1.5 rounded-full border border-emerald-100 bg-emerald-50/70 px-3 py-1 text-xs font-medium text-emerald-700"
+                   x-data="{ now: '' , tick() { this.now = new Date().toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long' }) + ' · ' + new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }); } }"
+                   x-init="tick(); setInterval(() => tick(), 1000)">
+                    <x-icon name="clock" class="h-3.5 w-3.5" />
+                    <span x-text="now"></span>
+                </p>
             </div>
 
             <form data-login-form method="POST" action="{{ route('login.submit') }}" wire:submit="login" x-data="{ login: @entangle('login').live, password: @entangle('password').live, showPassword: false }" class="relative mt-8 space-y-4">
@@ -183,6 +211,14 @@
                 <x-icon name="lock" class="h-3.5 w-3.5" />
                 Koneksi aman · Data warga dilindungi
             </p>
+            <div class="relative mt-4 flex flex-wrap items-center justify-center gap-2">
+                @foreach ([['icon' => 'bolt', 'label' => 'Surat online'], ['icon' => 'folder', 'label' => 'Arsip digital'], ['icon' => 'chart', 'label' => 'Data real-time']] as $capability)
+                    <span class="inline-flex items-center gap-1.5 rounded-full border border-emerald-100 bg-emerald-50/60 px-3 py-1 text-xs font-semibold text-emerald-700">
+                        <x-icon :name="$capability['icon']" class="h-3.5 w-3.5" />
+                        {{ $capability['label'] }}
+                    </span>
+                @endforeach
+            </div>
         </aside>
     </div>
 
