@@ -14,7 +14,9 @@ use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\TestCase;
 
 class DigitalArchivesTest extends TestCase
@@ -73,11 +75,29 @@ class DigitalArchivesTest extends TestCase
         $this->assertSame('005/2026', $job->metadata_suggestions['document_number']);
         $this->assertStringNotContainsString('Musyawarah Desa', $archive->fresh()->search_text ?? '');
 
-        app(ManageDigitalArchive::class)->confirmOcr($operator, $job, "Nomor: 005/2026\nPerihal: Musyawarah Desa Tahunan");
+        try {
+            app(ManageDigitalArchive::class)->queueOcr($operator, $archive->versions->first());
+            $this->fail('OCR duplikat seharusnya ditolak.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('ocr', $exception->errors());
+        }
+        $this->assertSame(1, OcrJob::query()->where('digital_archive_version_id', $archive->versions->first()->id)->count());
+
+        try {
+            app(ManageDigitalArchive::class)->confirmOcr($operator, $job, 'Tidak boleh dikonfirmasi operator.');
+            $this->fail('Operator Desa seharusnya tidak dapat mengonfirmasi OCR.');
+        } catch (HttpException $exception) {
+            $this->assertSame(403, $exception->getStatusCode());
+        }
+
+        $administrationHead = $this->user('kaur_tata_usaha');
+        $this->activate($administrationHead, 'kaur_tata_usaha');
+        app(ManageDigitalArchive::class)->confirmOcr($administrationHead, $job, "Nomor: 005/2026\nPerihal: Musyawarah Desa Tahunan");
 
         $this->assertSame('CONFIRMED', $archive->fresh()->ocr_status);
         $this->assertStringContainsString('Musyawarah Desa Tahunan', $archive->fresh()->search_text);
         $this->assertSame('CONFIRMED', OcrJob::query()->findOrFail($job->id)->status);
+        $this->assertSame($administrationHead->id, OcrJob::query()->findOrFail($job->id)->reviewed_by);
     }
 
     public function test_retention_review_never_deletes_file_directly(): void
@@ -95,6 +115,39 @@ class DigitalArchivesTest extends TestCase
         $this->assertSame('DESTRUCTION_PROPOSED', $archive->fresh()->status);
         Storage::disk('local')->assertExists($archive->versions->first()->path);
         $this->assertDatabaseHas('archive_retention_decisions', ['digital_archive_id' => $archive->id, 'decision' => 'PROPOSE_DESTRUCTION']);
+    }
+
+    public function test_retention_form_shows_validation_and_persists_visible_history(): void
+    {
+        $operator = $this->user('operator_desa');
+        $this->activate($operator, 'operator_desa');
+        $archive = app(ManageDigitalArchive::class)->createStandalone($operator, [
+            'title' => 'Dokumen Retensi', 'category' => 'OTHER', 'document_date' => '2026-07-19',
+        ], $this->storedFile('retensi.pdf', 'application/pdf', 'dokumen retensi'));
+
+        $administrationHead = $this->user('kaur_tata_usaha');
+        $this->activate($administrationHead, 'kaur_tata_usaha');
+
+        Livewire::test(DigitalArchives::class)
+            ->set('detailUid', $archive->uid)
+            ->set('retentionForm.decision', 'KEEP')
+            ->set('retentionForm.new_date', now()->toDateString())
+            ->call('decideRetention')
+            ->assertHasErrors(['retentionForm.reason' => 'required'])
+            ->assertSee('Alasan keputusan wajib diisi.')
+            ->set('retentionForm.reason', 'Dokumen masih digunakan untuk pelayanan.')
+            ->call('decideRetention')
+            ->assertHasNoErrors()
+            ->assertSee('Keputusan berhasil disimpan dan tercatat dalam riwayat retensi.')
+            ->assertSee('Dipertahankan')
+            ->assertSee('Dokumen masih digunakan untuk pelayanan.');
+
+        $this->assertDatabaseHas('archive_retention_decisions', [
+            'digital_archive_id' => $archive->id,
+            'decision' => 'KEEP',
+            'reason' => 'Dokumen masih digunakan untuk pelayanan.',
+            'new_retention_until' => null,
+        ]);
     }
 
     public function test_operator_can_use_archive_workspace_and_private_download_is_village_scoped(): void
@@ -128,6 +181,31 @@ class DigitalArchivesTest extends TestCase
         $outsideVillage = Village::query()->whereKeyNot($operator->scope_id)->firstOrFail();
         $operator->update(['scope_id' => $outsideVillage->id]);
         $this->get(route('digital-archive-versions.show', $version->uid))->assertForbidden();
+    }
+
+    public function test_missing_temporary_upload_shows_validation_message_instead_of_server_error(): void
+    {
+        $operator = $this->user('operator_desa');
+        $this->activate($operator, 'operator_desa');
+
+        $component = Livewire::test(DigitalArchives::class)
+            ->call('openCreate')
+            ->set('form.title', 'Arsip dengan unggahan kedaluwarsa')
+            ->set('documentFile', UploadedFile::fake()->image('dokumen.jpeg'));
+
+        $instance = $component->instance();
+        $instance->documentFile->delete();
+        $this->assertFalse($instance->documentFile->exists());
+
+        $instance->save(app(ManageDigitalArchive::class));
+
+        $this->assertNull($instance->documentFile);
+        $this->assertSame(
+            'File unggahan sementara sudah tidak tersedia. Silakan pilih ulang file, lalu simpan kembali.',
+            $instance->getErrorBag()->first('documentFile'),
+        );
+
+        $this->assertDatabaseMissing('digital_archives', ['title' => 'Arsip dengan unggahan kedaluwarsa']);
     }
 
     private function storedFile(string $name, string $mime, string $contents): array

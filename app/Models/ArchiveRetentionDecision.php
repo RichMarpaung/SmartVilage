@@ -21,4 +21,9 @@ class ArchiveRetentionDecision extends Model
     {
         return $this->belongsTo(DigitalArchive::class, 'digital_archive_id');
     }
+
+    public function decider(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'decided_by');
+    }
 }

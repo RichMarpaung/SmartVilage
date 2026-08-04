@@ -36,7 +36,7 @@
                             <td class="whitespace-nowrap px-4 py-3 font-semibold text-stone-800">{{ $letter->agenda_number ?: 'Belum terbit' }}<div class="mt-1 text-xs font-normal text-stone-400">{{ $letter->received_date->translatedFormat('d M Y') }}</div></td>
                             <td class="px-4 py-3"><div class="font-semibold text-stone-800">{{ $letter->letter_number }}</div><div class="mt-1 text-xs text-stone-500">{{ $letter->sender_name }}</div></td>
                             <td class="max-w-xs px-4 py-3 text-stone-600">{{ $letter->subject }}</td>
-                            <td class="px-4 py-3"><span class="rounded-full bg-stone-100 px-2.5 py-1 text-xs font-bold text-stone-600">{{ str($letter->status)->replace('_', ' ')->headline() }}</span></td>
+                            <td class="px-4 py-3"><x-workflow-status :status="$letter->status" context="incoming_letter" /></td>
                             <td class="px-4 py-3 text-right"><x-button variant="ghost" size="sm" wire:click="showDetail('{{ $letter->uid }}')">Detail</x-button></td>
                         </tr>
                     @empty
@@ -51,7 +51,7 @@
     @if ($detail)
         <section class="rounded-[1.7rem] border border-white/80 bg-white/90 p-5 shadow-lg shadow-emerald-950/5 sm:p-6">
             <div class="flex flex-wrap items-start justify-between gap-3">
-                <div><p class="text-xs font-bold uppercase tracking-wide text-stone-400">Detail surat</p><h3 class="mt-1 text-xl font-bold text-stone-900">{{ $detail->subject }}</h3><p class="mt-1 text-sm text-stone-500">{{ $detail->letter_number }} · {{ $detail->sender_name }}</p></div>
+                <div><div class="flex flex-wrap items-center gap-2"><p class="text-xs font-bold uppercase tracking-wide text-stone-400">Detail surat</p><x-workflow-status :status="$detail->status" context="incoming_letter" /></div><h3 class="mt-1 text-xl font-bold text-stone-900">{{ $detail->subject }}</h3><p class="mt-1 text-sm text-stone-500">{{ $detail->letter_number }} · {{ $detail->sender_name }}</p></div>
                 <div class="flex flex-wrap gap-2">
                     @if ($canRegister && $detail->status === 'RECEIVED')<x-button size="sm" wire:click="register">Terbitkan Nomor Agenda</x-button>@endif
                     @if ($canArchive && $detail->status === 'COMPLETED')<x-button variant="secondary" size="sm" wire:click="archive">Arsipkan</x-button>@endif
@@ -82,7 +82,7 @@
                 <h4 class="font-bold text-stone-900">Riwayat Disposisi</h4>
                 @forelse ($detail->dispositions->sortBy('created_at') as $disposition)
                     <article class="rounded-2xl border border-stone-100 p-4">
-                        <div class="flex flex-wrap items-start justify-between gap-2"><div><p class="font-semibold text-stone-800">{{ $disposition->sender->name }} → {{ $disposition->recipient->name }}</p><p class="mt-1 text-sm text-stone-600">{{ $disposition->instruction }}</p></div><span class="rounded-full bg-stone-100 px-2.5 py-1 text-xs font-bold text-stone-600">{{ str($disposition->status)->replace('_', ' ')->headline() }}</span></div>
+                        <div class="flex flex-wrap items-start justify-between gap-2"><div><p class="font-semibold text-stone-800">{{ $disposition->sender->name }} → {{ $disposition->recipient->name }}</p><p class="mt-1 text-sm text-stone-600">{{ $disposition->instruction }}</p></div><x-workflow-status :status="$disposition->status" context="disposition" :assignee="$disposition->recipient->name" /></div>
                         @if ($disposition->to_user_id === auth()->id() && in_array($disposition->status, ['PENDING', 'READ'], true) && auth()->user()->hasPermission('disposisi.complete'))
                             <x-button size="sm" wire:click="startDisposition('{{ $disposition->uid }}')" class="mt-3">Mulai Proses</x-button>
                         @elseif ($disposition->to_user_id === auth()->id() && $disposition->status === 'IN_PROGRESS' && auth()->user()->hasPermission('disposisi.complete'))

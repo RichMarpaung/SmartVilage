@@ -8,7 +8,9 @@ use App\Models\User;
 use App\Support\AdministrationScope;
 use App\Support\UploadedFileMetadata;
 use Illuminate\Contracts\View\View;
+use League\Flysystem\FilesystemException;
 use Livewire\Component;
+use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 use Livewire\WithFileUploads;
 use Livewire\WithPagination;
 
@@ -66,19 +68,32 @@ class DigitalArchives extends Component
 
     public function save(ManageDigitalArchive $archives): void
     {
-        $validated = $this->validate([
-            'form.title' => ['required', 'string', 'max:255'],
-            'form.category' => ['required', 'in:DECREE,VILLAGE_REGULATION,REPORT,MINUTES,AGREEMENT,OTHER'],
-            'form.document_number' => ['nullable', 'string', 'max:255'],
-            'form.document_date' => ['nullable', 'date'],
-            'form.classification_code' => ['nullable', 'string', 'max:64'],
-            'form.description' => ['nullable', 'string', 'max:5000'],
-            'form.access_level' => ['required', 'in:PUBLIC,INTERNAL,RESTRICTED,CONFIDENTIAL'],
-            'form.retention_until' => ['nullable', 'date'],
-            'documentFile' => ['required', 'file', 'mimes:pdf,jpg,jpeg,png,doc,docx', 'max:20480'],
-        ]);
-        $metadata = UploadedFileMetadata::capture($this->documentFile);
-        $path = $this->documentFile->store("administration/{$this->user()->scope_id}/archives/uploads", 'local');
+        if (! $this->uploadIsAvailable($this->documentFile)) {
+            $this->rejectUnavailableUpload('documentFile');
+
+            return;
+        }
+
+        try {
+            $validated = $this->validate([
+                'form.title' => ['required', 'string', 'max:255'],
+                'form.category' => ['required', 'in:DECREE,VILLAGE_REGULATION,REPORT,MINUTES,AGREEMENT,OTHER'],
+                'form.document_number' => ['nullable', 'string', 'max:255'],
+                'form.document_date' => ['nullable', 'date'],
+                'form.classification_code' => ['nullable', 'string', 'max:64'],
+                'form.description' => ['nullable', 'string', 'max:5000'],
+                'form.access_level' => ['required', 'in:PUBLIC,INTERNAL,RESTRICTED,CONFIDENTIAL'],
+                'form.retention_until' => ['nullable', 'date'],
+                'documentFile' => ['required', 'file', 'mimes:pdf,jpg,jpeg,png,doc,docx', 'max:20480'],
+            ]);
+            $metadata = UploadedFileMetadata::capture($this->documentFile);
+            $path = $this->documentFile->store("administration/{$this->user()->scope_id}/archives/uploads", 'local');
+        } catch (FilesystemException) {
+            $this->rejectUnavailableUpload('documentFile');
+
+            return;
+        }
+
         $archive = $archives->createStandalone($this->user(), $validated['form'], ['disk' => 'local', 'path' => $path, ...$metadata]);
         $this->formOpen = false;
         $this->detailUid = $archive->uid;
@@ -96,10 +111,24 @@ class DigitalArchives extends Component
 
     public function addVersion(ManageDigitalArchive $archives): void
     {
-        $this->validate(['versionFile' => ['required', 'file', 'mimes:pdf,jpg,jpeg,png,doc,docx', 'max:20480']]);
+        if (! $this->uploadIsAvailable($this->versionFile)) {
+            $this->rejectUnavailableUpload('versionFile');
+
+            return;
+        }
+
         $archive = $this->detailArchive();
-        $metadata = UploadedFileMetadata::capture($this->versionFile);
-        $path = $this->versionFile->store("administration/{$archive->village_id}/archives/{$archive->uid}", 'local');
+
+        try {
+            $this->validate(['versionFile' => ['required', 'file', 'mimes:pdf,jpg,jpeg,png,doc,docx', 'max:20480']]);
+            $metadata = UploadedFileMetadata::capture($this->versionFile);
+            $path = $this->versionFile->store("administration/{$archive->village_id}/archives/{$archive->uid}", 'local');
+        } catch (FilesystemException) {
+            $this->rejectUnavailableUpload('versionFile');
+
+            return;
+        }
+
         $archives->addVersion($this->user(), $archive, ['disk' => 'local', 'path' => $path, ...$metadata]);
         $this->versionFile = null;
         $this->notice = 'Versi arsip baru berhasil ditambahkan.';
@@ -114,6 +143,7 @@ class DigitalArchives extends Component
 
     public function openOcrReview(string $jobUid): void
     {
+        abort_unless($this->user()->hasPermission('arsip_digital.manage'), 403);
         $job = $this->detailArchive()->ocrJobs()->where('ocr_jobs.uid', $jobUid)->firstOrFail();
         $this->correctedText = $job->corrected_text ?: $job->raw_text ?: '';
         $this->reviewingOcrUid = $job->uid;
@@ -121,6 +151,7 @@ class DigitalArchives extends Component
 
     public function confirmOcr(string $jobUid, ManageDigitalArchive $archives): void
     {
+        abort_unless($this->user()->hasPermission('arsip_digital.manage'), 403);
         $this->validate(['correctedText' => ['required', 'string', 'max:200000']]);
         $job = $this->detailArchive()->ocrJobs()->where('ocr_jobs.uid', $jobUid)->firstOrFail();
         $archives->confirmOcr($this->user(), $job, $this->correctedText);
@@ -131,12 +162,20 @@ class DigitalArchives extends Component
 
     public function decideRetention(ManageDigitalArchive $archives): void
     {
+        $decision = $this->retentionForm['decision'] ?? 'KEEP';
         $validated = $this->validate([
             'retentionForm.decision' => ['required', 'in:KEEP,EXTEND,ARCHIVE,PROPOSE_DESTRUCTION'],
             'retentionForm.reason' => ['required', 'string', 'max:3000'],
-            'retentionForm.new_date' => ['nullable', 'date', 'after:today'],
+            'retentionForm.new_date' => $decision === 'EXTEND'
+                ? ['required', 'date', 'after:today']
+                : ['nullable'],
+        ], [
+            'retentionForm.reason.required' => 'Alasan keputusan wajib diisi.',
+            'retentionForm.new_date.required' => 'Tanggal retensi baru wajib diisi untuk keputusan perpanjangan.',
+            'retentionForm.new_date.after' => 'Tanggal retensi baru harus setelah hari ini.',
         ]);
-        $archives->decideRetention($this->user(), $this->detailArchive(), $validated['retentionForm']['decision'], $validated['retentionForm']['reason'], $validated['retentionForm']['new_date'] ?: null);
+        $newDate = $decision === 'EXTEND' ? data_get($validated, 'retentionForm.new_date') : null;
+        $archives->decideRetention($this->user(), $this->detailArchive(), $decision, $validated['retentionForm']['reason'], $newDate);
         $this->retentionForm = ['decision' => 'KEEP', 'reason' => '', 'new_date' => ''];
         $this->notice = 'Keputusan retensi berhasil dicatat.';
     }
@@ -145,7 +184,7 @@ class DigitalArchives extends Component
     {
         $user = $this->user();
         $query = $scope->apply($user, DigitalArchive::query(), 'digital_archives.village_id')
-            ->with(['versions.ocrJobs', 'retentionDecisions', 'source'])
+            ->with(['versions.ocrJobs.reviewer', 'retentionDecisions.decider', 'source'])
             ->when($this->search, fn ($builder) => $builder->where(function ($nested) {
                 $term = '%'.$this->search.'%';
                 $nested->where('archive_number', 'like', $term)->orWhere('title', 'like', $term)
@@ -174,6 +213,25 @@ class DigitalArchives extends Component
         abort_unless($this->detailUid, 404);
 
         return $this->scopedArchives()->where('uid', $this->detailUid)->firstOrFail();
+    }
+
+    private function uploadIsAvailable(mixed $upload): bool
+    {
+        if (! $upload instanceof TemporaryUploadedFile) {
+            return true;
+        }
+
+        try {
+            return $upload->exists();
+        } catch (FilesystemException) {
+            return false;
+        }
+    }
+
+    private function rejectUnavailableUpload(string $property): void
+    {
+        $this->{$property} = null;
+        $this->addError($property, 'File unggahan sementara sudah tidak tersedia. Silakan pilih ulang file, lalu simpan kembali.');
     }
 
     private function user(): User

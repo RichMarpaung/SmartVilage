@@ -126,7 +126,7 @@
                                 <p class="mt-0.5 text-xs text-stone-400">{{ $resident->neighborhoodUnit ? 'RT '.$resident->neighborhoodUnit->rt.' / RW '.$resident->neighborhoodUnit->rw : 'RT/RW belum diisi' }}</p>
                             </td>
                             <td class="px-5 py-3.5">
-                                <span class="inline-flex rounded-full px-2.5 py-1 text-[0.68rem] font-bold ring-1 ring-inset {{ $statusClasses }}">{{ $statusLabel }}</span>
+                                <x-workflow-status :status="$pendingRequest ? $pendingRequest->status : $resident->verification_status" :context="$pendingRequest ? 'population_change' : 'resident_verification'" :label="$statusLabel" />
                             </td>
                             <td class="px-5 py-3.5">
                                 <div class="flex justify-end gap-2">
@@ -329,7 +329,7 @@
                             @forelse ($detailResident->changeRequests->sortByDesc('created_at') as $request)
                                 <div class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-stone-100 bg-stone-50/60 p-3">
                                     <div><p class="text-sm font-bold text-stone-800">{{ match($request->type) {'CREATE' => 'Penambahan data', 'UPDATE' => 'Perubahan data', default => 'Pengarsipan'} }}</p><p class="mt-1 text-xs text-stone-500">{{ $request->submitter?->name }} · {{ $request->created_at->format('d/m/Y H:i') }} WITA</p></div>
-                                    <span class="rounded-full px-2.5 py-1 text-xs font-bold {{ match($request->status) {'APPROVED' => 'bg-emerald-50 text-emerald-700', 'REJECTED' => 'bg-rose-50 text-rose-700', default => 'bg-amber-50 text-amber-700'} }}">{{ match($request->status) {'APPROVED' => 'Disetujui', 'REJECTED' => 'Ditolak', default => 'Menunggu'} }}</span>
+                                    <x-workflow-status :status="$request->status" context="population_change" :label="match($request->status) {'APPROVED'=>'Disetujui','REJECTED'=>'Ditolak',default=>'Menunggu'}" />
                                 </div>
                             @empty
                                 <p class="rounded-2xl bg-stone-50 p-4 text-sm text-stone-500">Belum ada riwayat perubahan.</p>

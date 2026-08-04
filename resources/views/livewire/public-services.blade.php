@@ -7,7 +7,6 @@
         'public_service_documents' => ['Dokumen Terbit', 'Permohonan selesai yang dokumennya sudah dapat dicetak.'],
     ][$section];
     $statusLabels = ['PENDING'=>'Menunggu Verifikasi','VERIFIED'=>'Menunggu Persetujuan','APPROVED'=>'Selesai / Siap Cetak','REJECTED'=>'Perlu Perbaikan'];
-    $statusStyles = ['PENDING'=>'bg-amber-50 text-amber-700','VERIFIED'=>'bg-sky-50 text-sky-700','APPROVED'=>'bg-emerald-50 text-emerald-700','REJECTED'=>'bg-rose-50 text-rose-700'];
 @endphp
 
 <div class="space-y-6">
@@ -76,7 +75,7 @@
                             <td class="px-5 py-4"><div class="flex items-center gap-3"><span class="grid h-10 w-10 place-items-center rounded-xl bg-emerald-50 text-emerald-600"><x-icon :name="$item['icon']" class="h-5 w-5" /></span><div><p class="font-bold text-stone-800">{{ $item['serviceLabel'] }}</p><p class="mt-0.5 text-xs text-stone-400">{{ $item['number'] }}</p></div></div></td>
                             <td class="px-5 py-4"><p class="font-semibold text-stone-800">{{ $item['subject'] }}</p><p class="mt-0.5 text-xs text-stone-400">Diajukan oleh {{ $item['submitter'] }}</p></td>
                             <td class="px-5 py-4 text-stone-600">{{ $item['village'] }}</td>
-                            <td class="px-5 py-4"><span class="rounded-full px-2.5 py-1 text-xs font-bold {{ $statusStyles[$item['status']] ?? 'bg-stone-100 text-stone-600' }}">{{ $statusLabels[$item['status']] ?? str($item['status'])->headline() }}</span></td>
+                            <td class="px-5 py-4"><x-workflow-status :status="$item['status']" context="public_service" :label="$statusLabels[$item['status']] ?? null" /></td>
                             <td class="px-5 py-4 text-stone-500">{{ $item['date']->format('d/m/Y H:i') }}</td>
                             <td class="px-5 py-4 text-right"><a href="{{ route('dashboard', ['page'=>$item['page']]) }}" class="inline-flex items-center gap-1.5 rounded-xl bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-700 transition hover:bg-emerald-100">Buka proses <x-icon name="arrow-right" class="h-3.5 w-3.5" /></a></td>
                         </tr>

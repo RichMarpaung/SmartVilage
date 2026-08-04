@@ -89,6 +89,18 @@ class ManageDigitalArchive
         abort_unless(in_array($version->mime_type, ['application/pdf', 'image/jpeg', 'image/png'], true), 422);
 
         $job = DB::transaction(function () use ($actor, $version): OcrJob {
+            $version = DigitalArchiveVersion::query()->lockForUpdate()->findOrFail($version->id);
+            $hasActiveJob = OcrJob::query()
+                ->where('digital_archive_version_id', $version->id)
+                ->whereIn('status', ['PENDING', 'PROCESSING', 'REVIEW_REQUIRED', 'CONFIRMED'])
+                ->exists();
+
+            if ($hasActiveJob) {
+                throw ValidationException::withMessages([
+                    'ocr' => 'OCR untuk versi dokumen ini sudah dijalankan. Selesaikan pemeriksaan yang tersedia atau unggah versi baru.',
+                ]);
+            }
+
             $version->archive()->update(['ocr_status' => 'PENDING']);
 
             return OcrJob::query()->create([
@@ -116,7 +128,7 @@ class ManageDigitalArchive
 
     public function confirmOcr(User $actor, OcrJob $job, string $correctedText): void
     {
-        abort_unless($actor->hasPermission('arsip_digital.upload') || $actor->hasPermission('arsip_digital.manage'), 403);
+        abort_unless($actor->hasPermission('arsip_digital.manage'), 403);
         $archive = $job->version->archive;
         $this->ensureAccess($actor, $archive);
         if ($job->status !== 'REVIEW_REQUIRED') {

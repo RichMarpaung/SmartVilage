@@ -24,4 +24,9 @@ class OcrJob extends Model
     {
         return $this->belongsTo(DigitalArchiveVersion::class, 'digital_archive_version_id');
     }
+
+    public function reviewer(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'reviewed_by');
+    }
 }

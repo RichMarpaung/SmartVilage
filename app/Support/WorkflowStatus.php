@@ -1,0 +1,163 @@
+<?php
+
+namespace App\Support;
+
+use Illuminate\Support\Str;
+
+class WorkflowStatus
+{
+    /**
+     * @return array{label: string, tooltip: string, tone: string}
+     */
+    public static function resolve(
+        string $status,
+        string $context = 'generic',
+        ?string $label = null,
+        ?string $tooltip = null,
+        ?string $assignee = null,
+    ): array {
+        $status = Str::upper($status);
+        $context = Str::lower($context);
+        $meta = self::contexts()[$context][$status] ?? self::generic($status);
+
+        $resolvedTooltip = $tooltip ?? $meta['tooltip'];
+        if ($assignee && str_contains($resolvedTooltip, ':assignee')) {
+            $resolvedTooltip = str_replace(':assignee', $assignee, $resolvedTooltip);
+        } else {
+            $resolvedTooltip = str_replace(':assignee', 'petugas yang ditugaskan', $resolvedTooltip);
+        }
+
+        return [
+            'label' => $label ?: $meta['label'],
+            'tooltip' => $resolvedTooltip,
+            'tone' => $meta['tone'],
+        ];
+    }
+
+    /**
+     * @return array<string, array<string, array{label: string, tooltip: string, tone: string}>>
+     */
+    private static function contexts(): array
+    {
+        $service = [
+            'PENDING' => self::item('Menunggu Verifikasi', 'Menunggu verifikasi oleh petugas pelayanan desa.', 'amber'),
+            'VERIFIED' => self::item('Menunggu Kepala Desa', 'Verifikasi selesai. Menunggu persetujuan Kepala Desa.', 'sky'),
+            'APPROVED' => self::item('Selesai / Siap Cetak', 'Permohonan telah disetujui dan dokumen siap dicetak.', 'emerald'),
+            'REJECTED' => self::item('Perlu Perbaikan', 'Menunggu perbaikan data oleh pemohon atau petugas pengaju.', 'rose'),
+        ];
+
+        return [
+            'public_service' => $service,
+            'population_letter' => $service,
+            'population_change' => [
+                'PENDING' => self::item('Menunggu Verifikasi', 'Menunggu verifikasi perubahan data oleh Kasi Pemerintahan.', 'amber'),
+                'APPROVED' => self::item('Disetujui', 'Perubahan data telah disetujui oleh Kasi Pemerintahan.', 'emerald'),
+                'REJECTED' => self::item('Ditolak', 'Perubahan data ditolak. Lihat catatan pemeriksa untuk perbaikan.', 'rose'),
+            ],
+            'resident_verification' => [
+                'PENDING' => self::item('Menunggu Verifikasi', 'Menunggu verifikasi data penduduk oleh Kasi Pemerintahan.', 'amber'),
+                'VERIFIED' => self::item('Terverifikasi', 'Data penduduk telah diverifikasi oleh petugas berwenang.', 'emerald'),
+                'REJECTED' => self::item('Ditolak', 'Data penduduk ditolak dan perlu diperbaiki oleh operator desa.', 'rose'),
+            ],
+            'family_card_verification' => [
+                'PENDING' => self::item('Menunggu Verifikasi', 'Menunggu verifikasi anggota atau dokumen Kartu Keluarga oleh Kasi Pemerintahan.', 'amber'),
+                'VERIFIED' => self::item('Terverifikasi', 'Anggota atau dokumen Kartu Keluarga telah diverifikasi.', 'emerald'),
+                'ACTIVE' => self::item('Aktif', 'Kartu Keluarga aktif dan dapat digunakan dalam layanan.', 'emerald'),
+                'INACTIVE' => self::item('Tidak aktif', 'Kartu Keluarga tidak aktif.', 'stone'),
+            ],
+            'special_population' => [
+                'PENDING' => self::item('Menunggu Verifikasi', 'Menunggu verifikasi data khusus oleh Kasi Pemerintahan.', 'amber'),
+                'VERIFIED' => self::item('Menunggu Penetapan', 'Verifikasi selesai. Menunggu penetapan oleh Kepala Desa.', 'sky'),
+                'APPROVED' => self::item('Ditetapkan', 'Data khusus telah ditetapkan oleh Kepala Desa.', 'emerald'),
+                'REJECTED' => self::item('Ditolak', 'Data khusus ditolak. Lihat catatan pemeriksa untuk perbaikan.', 'rose'),
+            ],
+            'outgoing_letter' => [
+                'DRAFT' => self::item('Draft', 'Draft masih disusun oleh pembuat surat.', 'stone'),
+                'IN_PRECHECK' => self::item('Pemeriksaan Awal', 'Menunggu pemeriksaan awal oleh Kaur Tata Usaha.', 'amber'),
+                'IN_REVIEW' => self::item('Dalam Review', 'Menunggu review oleh Sekretaris Desa.', 'amber'),
+                'PENDING_APPROVAL' => self::item('Menunggu Persetujuan', 'Menunggu persetujuan oleh :assignee.', 'sky'),
+                'REVISION_REQUIRED' => self::item('Perlu Perbaikan', 'Menunggu perbaikan draft oleh pembuat surat.', 'rose'),
+                'APPROVED' => self::item('Disetujui', 'Surat disetujui dan menunggu penandatanganan oleh :assignee.', 'sky'),
+                'SIGNED' => self::item('Ditandatangani', 'Surat telah ditandatangani dan menunggu penomoran oleh Kaur Tata Usaha.', 'sky'),
+                'NUMBERED' => self::item('Sudah Bernomor', 'Menunggu distribusi oleh petugas administrasi desa.', 'sky'),
+                'DISTRIBUTED' => self::item('Terdistribusi', 'Surat telah didistribusikan dan menunggu pengarsipan oleh petugas administrasi desa.', 'emerald'),
+                'ARCHIVED' => self::item('Diarsipkan', 'Seluruh proses surat keluar telah selesai dan surat sudah diarsipkan.', 'emerald'),
+            ],
+            'incoming_letter' => [
+                'RECEIVED' => self::item('Diterima', 'Menunggu registrasi dan nomor agenda oleh petugas administrasi desa.', 'amber'),
+                'REGISTERED' => self::item('Teregistrasi', 'Surat sudah diregistrasi dan menunggu arahan atau disposisi pimpinan desa.', 'sky'),
+                'DISPOSITIONED' => self::item('Didisposisikan', 'Menunggu tindak lanjut dari penerima disposisi.', 'sky'),
+                'IN_PROGRESS' => self::item('Sedang Diproses', 'Surat sedang ditindaklanjuti oleh penerima disposisi.', 'amber'),
+                'COMPLETED' => self::item('Selesai', 'Tindak lanjut surat masuk telah diselesaikan.', 'emerald'),
+                'ARCHIVED' => self::item('Diarsipkan', 'Surat masuk telah selesai dan disimpan dalam arsip digital.', 'emerald'),
+            ],
+            'disposition' => [
+                'PENDING' => self::item('Belum Dibaca', 'Menunggu dibaca dan ditindaklanjuti oleh :assignee.', 'amber'),
+                'READ' => self::item('Sudah Dibaca', 'Disposisi sudah dibaca dan menunggu diproses oleh :assignee.', 'sky'),
+                'IN_PROGRESS' => self::item('Sedang Diproses', 'Disposisi sedang ditindaklanjuti oleh :assignee.', 'amber'),
+                'COMPLETED' => self::item('Selesai', 'Penerima disposisi telah menyelesaikan tindak lanjut.', 'emerald'),
+                'FORWARDED' => self::item('Diteruskan', 'Disposisi telah diteruskan kepada penerima berikutnya.', 'sky'),
+            ],
+            'archive' => [
+                'ACTIVE' => self::item('Aktif', 'Arsip aktif dan tersedia sesuai tingkat aksesnya.', 'emerald'),
+                'ARCHIVED' => self::item('Diarsipkan', 'Arsip telah memasuki tahap penyimpanan permanen.', 'stone'),
+                'DESTRUCTION_PROPOSED' => self::item('Usulan Pemusnahan', 'Menunggu keputusan retensi oleh pejabat pengelola arsip.', 'amber'),
+            ],
+            'ocr' => [
+                'NOT_REQUESTED' => self::item('Belum Dijalankan', 'OCR belum diminta untuk versi dokumen ini.', 'stone'),
+                'PENDING' => self::item('Dalam Antrean', 'Menunggu diproses oleh layanan OCR.', 'amber'),
+                'PROCESSING' => self::item('Sedang Diproses', 'Dokumen sedang dibaca oleh layanan OCR.', 'sky'),
+                'REVIEW_REQUIRED' => self::item('Perlu Diperiksa', 'Menunggu pemeriksaan dan konfirmasi hasil OCR oleh Kaur Tata Usaha atau Sekretaris Desa.', 'amber'),
+                'CONFIRMED' => self::item('Terkonfirmasi', 'Hasil OCR telah diperiksa dan dapat digunakan untuk pencarian.', 'emerald'),
+                'FAILED' => self::item('Gagal', 'Pemrosesan OCR gagal. Operator Desa, Kaur Tata Usaha, atau Sekretaris Desa dapat memeriksa kesalahan dan mengulang proses.', 'rose'),
+                'CANCELLED' => self::item('Dibatalkan', 'Pekerjaan OCR duplikat dibatalkan otomatis. Gunakan pekerjaan OCR terbaru untuk melanjutkan.', 'stone'),
+            ],
+            'announcement' => [
+                'DRAFT' => self::item('Draft', 'Pengumuman masih disusun oleh pembuat.', 'stone'),
+                'IN_REVIEW' => self::item('Dalam Review', 'Menunggu review oleh Sekretaris Desa.', 'amber'),
+                'REVISION_REQUIRED' => self::item('Perlu Perbaikan', 'Menunggu perbaikan oleh pembuat pengumuman.', 'rose'),
+                'READY_TO_PUBLISH' => self::item('Siap Dipublikasikan', 'Menunggu publikasi oleh Kepala Desa atau Sekretaris Desa.', 'sky'),
+                'SCHEDULED' => self::item('Terjadwal', 'Menunggu waktu publikasi otomatis sesuai jadwal.', 'sky'),
+                'PUBLISHED' => self::item('Tayang', 'Pengumuman sedang dipublikasikan kepada audiens tujuan.', 'emerald'),
+                'EXPIRED' => self::item('Berakhir', 'Masa tayang pengumuman telah berakhir.', 'stone'),
+                'RETRACTED' => self::item('Dicabut', 'Pengumuman telah dicabut oleh pejabat berwenang.', 'rose'),
+            ],
+            'agenda' => [
+                'DRAFT' => self::item('Draft', 'Agenda masih disusun oleh petugas pengelola.', 'stone'),
+                'SCHEDULED' => self::item('Terjadwal', 'Menunggu waktu pelaksanaan oleh penanggung jawab agenda.', 'sky'),
+                'IN_PROGRESS' => self::item('Berlangsung', 'Agenda sedang dilaksanakan oleh penanggung jawab.', 'amber'),
+                'COMPLETED' => self::item('Selesai', 'Agenda telah selesai dan hasil kegiatan sudah dicatat.', 'emerald'),
+                'CANCELLED' => self::item('Dibatalkan', 'Agenda dibatalkan. Lihat alasan pembatalan pada detail.', 'rose'),
+            ],
+            'login_audit' => [
+                'SUCCESS' => self::item('Berhasil', 'Proses login berhasil dan dicatat dalam audit.', 'emerald'),
+                'FAILED' => self::item('Gagal', 'Proses login gagal. Lihat alasan kegagalan pada detail audit.', 'rose'),
+            ],
+        ];
+    }
+
+    /**
+     * @return array{label: string, tooltip: string, tone: string}
+     */
+    private static function generic(string $status): array
+    {
+        return self::item(
+            Str::of($status)->replace('_', ' ')->headline()->toString(),
+            'Status proses saat ini: '.Str::of($status)->replace('_', ' ')->lower()->toString().'.',
+            match (true) {
+                str_contains($status, 'PENDING'), str_contains($status, 'WAITING'), str_contains($status, 'REVIEW') => 'amber',
+                str_contains($status, 'APPROVED'), str_contains($status, 'VERIFIED'), str_contains($status, 'COMPLETED'), str_contains($status, 'SUCCESS') => 'emerald',
+                str_contains($status, 'REJECTED'), str_contains($status, 'FAILED'), str_contains($status, 'CANCELLED') => 'rose',
+                default => 'stone',
+            },
+        );
+    }
+
+    /**
+     * @return array{label: string, tooltip: string, tone: string}
+     */
+    private static function item(string $label, string $tooltip, string $tone): array
+    {
+        return compact('label', 'tooltip', 'tone');
+    }
+}

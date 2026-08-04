@@ -78,7 +78,7 @@
                     <button type="button" wire:click="showPage('{{ $submission['page'] }}')" class="group flex w-full cursor-pointer items-center gap-3 p-4 text-left transition hover:bg-emerald-50/40 sm:px-6">
                         <span class="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-stone-50 text-stone-500"><x-icon :name="$submission['icon']" class="h-5 w-5" /></span>
                         <span class="min-w-0 flex-1"><span class="block truncate font-bold text-stone-800">{{ $submission['subject'] }}</span><span class="mt-0.5 block truncate text-xs text-stone-400">{{ $submission['type'] }} · {{ $submission['number'] }}</span></span>
-                        <span class="hidden rounded-full px-2.5 py-1 text-xs font-bold ring-1 sm:inline-flex {{ $statusClasses[$submission['status']] ?? 'bg-stone-50 text-stone-600 ring-stone-100' }}">{{ $statusLabels[$submission['status']] ?? str($submission['status'])->headline() }}</span>
+                        <x-workflow-status :status="$submission['status']" context="public_service" :label="$statusLabels[$submission['status']] ?? null" :focusable="false" class="hidden sm:inline-flex" />
                         <span class="w-16 shrink-0 text-right text-xs text-stone-400">{{ $submission['date']->diffForHumans(short: true) }}</span>
                     </button>
                 @empty
