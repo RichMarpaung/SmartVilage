@@ -6,6 +6,7 @@ use App\Actions\ManageSpecialPopulationRecord;
 use App\Livewire\Dashboard;
 use App\Livewire\SpecialPopulationData;
 use App\Models\FamilyCard;
+use App\Models\FamilySocioeconomicProfile;
 use App\Models\Resident;
 use App\Models\SpecialPopulationRecord;
 use App\Models\User;
@@ -33,6 +34,7 @@ class SpecialPopulationDataTest extends TestCase
         session(['smart_village_role' => 'village', 'smart_village_role_code' => 'operator_desa', 'smart_village_user_name' => $operator->name]);
 
         $this->assertTrue(Schema::hasTable('special_population_records'));
+        $this->assertTrue(Schema::hasTable('family_socioeconomic_profiles'));
         $this->assertTrue(Schema::hasColumns('special_population_records', [
             'category', 'resident_id', 'family_card_id', 'classification', 'status',
             'verified_by', 'approved_by', 'valid_from', 'valid_until',
@@ -54,11 +56,29 @@ class SpecialPopulationDataTest extends TestCase
         $reviewer = User::query()->where('username', 'kasi_pemerintahan')->firstOrFail();
         $head = User::query()->where('username', 'kepala_desa')->firstOrFail();
         $card = FamilyCard::query()->where('number', '7312020101900000')->firstOrFail();
+        $profile = FamilySocioeconomicProfile::query()->create([
+            'family_card_id' => $card->id,
+            'version' => 1,
+            'assessed_at' => '2026-07-01',
+            'valid_until' => '2027-07-01',
+            'source' => 'Pendataan Desa',
+            'enumerator_name' => $operator->name,
+            'family_size' => 1,
+            'monthly_income' => 1200000,
+            'monthly_expense' => 1100000,
+            'dwelling_status' => 'OWNED',
+            'drinking_water_source' => 'PROTECTED_WELL',
+            'sanitation' => 'PRIVATE',
+            'electricity_source' => 'PLN_METER',
+            'created_by' => $operator->id,
+        ]);
 
         $this->actingAs($operator);
         Livewire::test(SpecialPopulationData::class)
             ->call('openCreate')
             ->call('selectSubject', $card->id)
+            ->assertSet('form.family_socioeconomic_profile_id', $profile->id)
+            ->assertSee('Data Dasar Keluarga terhubung')
             ->set('form.classification', 'POOR')
             ->set('form.source', 'Musyawarah Desa')
             ->set('form.reference_number', 'MD-2026-001')
@@ -71,6 +91,7 @@ class SpecialPopulationDataTest extends TestCase
         $record = SpecialPopulationRecord::query()->where('category', 'POVERTY')->firstOrFail();
         $this->assertSame('PENDING', $record->status);
         $this->assertSame($card->id, $record->family_card_id);
+        $this->assertSame($profile->id, $record->family_socioeconomic_profile_id);
         $this->assertNull($record->resident_id);
 
         $this->actingAs($reviewer);

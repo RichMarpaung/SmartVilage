@@ -193,7 +193,7 @@
                 </section>
                 <p class="mt-2 flex items-center gap-1.5 text-xs font-medium text-stone-400">
                     <span class="h-1 w-1 rounded-full bg-stone-300"></span>
-                    {{ $role === 'citizen' ? 'Ringkasan dihitung dari pengajuan dan Data Penduduk akun Anda.' : 'Angka ringkasan masih menggunakan data contoh.' }}
+                    {{ $role === 'super-admin' ? 'Ringkasan dihitung langsung dari data sistem saat ini.' : ($role === 'citizen' ? 'Ringkasan dihitung dari pengajuan dan Data Penduduk akun Anda.' : 'Angka ringkasan masih menggunakan data contoh.') }}
                 </p>
 
                 <section class="mt-6 grid gap-6 xl:grid-cols-[1.2fr_0.8fr]">
@@ -213,21 +213,26 @@
                         </div>
                         <div class="relative space-y-2 before:absolute before:bottom-4 before:left-[1.45rem] before:top-4 before:w-px before:bg-gradient-to-b before:from-emerald-200 before:via-emerald-100 before:to-transparent">
                             @foreach ($config['activities'] as $activity)
+                                @php
+                                    $activityText = is_array($activity) ? $activity['text'] : $activity;
+                                    $activityTime = is_array($activity) ? $activity['time'] : ($role === 'citizen' ? 'Informasi portal layanan' : 'Ringkasan konfigurasi role aktif');
+                                    $activityActor = is_array($activity) ? ($activity['actor'] ?? null) : null;
+                                @endphp
                                 <div class="group relative flex items-start gap-4 rounded-2xl p-3 transition hover:bg-emerald-50/50">
                                     <div class="relative z-10 grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-emerald-500 to-emerald-600 text-white shadow-md shadow-emerald-600/25 ring-4 ring-white transition duration-300 group-hover:scale-105">
                                         <x-icon name="check" class="h-5 w-5" />
                                     </div>
                                     <div class="min-w-0 pt-0.5">
-                                        <p class="font-semibold text-stone-800">{{ $activity }}</p>
+                                        <p class="font-semibold text-stone-800">{{ $activityText }}</p>
                                         <p class="mt-1 inline-flex items-center gap-1.5 text-xs font-medium text-stone-400">
                                             <x-icon name="clock" class="h-3.5 w-3.5" />
-                                            {{ $role === 'citizen' ? 'Informasi portal layanan' : '2 Juli 2026, 09:30 WITA' }}
+                                            {{ $activityTime }}{{ $activityActor ? ' · '.$activityActor : '' }}
                                         </p>
                                     </div>
                                 </div>
                             @endforeach
                         </div>
-                        <button type="button" @if($role === 'citizen') wire:click="showPage('citizen_status')" @endif class="mt-4 flex w-full cursor-pointer items-center justify-center gap-2 rounded-2xl border border-stone-100 bg-stone-50/70 py-3 text-sm font-semibold text-stone-600 transition hover:border-emerald-200 hover:bg-emerald-50 hover:text-emerald-800">
+                        <button type="button" @if($role === 'citizen') wire:click="showPage('citizen_status')" @elseif($role === 'super-admin') wire:click="showPage('user_activities')" @endif class="mt-4 flex w-full cursor-pointer items-center justify-center gap-2 rounded-2xl border border-stone-100 bg-stone-50/70 py-3 text-sm font-semibold text-stone-600 transition hover:border-emerald-200 hover:bg-emerald-50 hover:text-emerald-800">
                             Lihat semua aktivitas
                             <x-icon name="arrow-right" class="h-4 w-4" />
                         </button>
@@ -239,15 +244,18 @@
                         <div class="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-1">
                             @foreach ($config['quickLinks'] as $link)
                                 @php
+                                    $linkLabel = is_array($link) ? $link['label'] : $link;
+                                    $configuredQuickPage = is_array($link) ? ($link['page'] ?? null) : null;
                                     $citizenQuickPage = [
                                         'Ajukan Surat Kelahiran' => 'citizen_births',
                                         'Lihat Status' => 'citizen_status',
                                         'Perbarui Profil' => 'citizen_profile',
                                         'Hubungi Desa' => 'citizen_help',
-                                    ][$link] ?? null;
+                                    ][$linkLabel] ?? null;
+                                    $quickPage = $configuredQuickPage ?: ($role === 'citizen' ? $citizenQuickPage : null);
                                 @endphp
-                                <button type="button" @if($role === 'citizen' && $citizenQuickPage) wire:click="showPage('{{ $citizenQuickPage }}')" @endif class="group flex cursor-pointer items-center justify-between gap-2 rounded-2xl border border-emerald-100 bg-emerald-50/60 px-4 py-3 text-left text-sm font-semibold text-emerald-800 transition duration-300 hover:border-emerald-300 hover:bg-emerald-100">
-                                    {{ $link }}
+                                <button type="button" @if($quickPage) wire:click="showPage('{{ $quickPage }}')" @endif class="group flex cursor-pointer items-center justify-between gap-2 rounded-2xl border border-emerald-100 bg-emerald-50/60 px-4 py-3 text-left text-sm font-semibold text-emerald-800 transition duration-300 hover:border-emerald-300 hover:bg-emerald-100">
+                                    {{ $linkLabel }}
                                     <span class="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-white/70 text-emerald-600 ring-1 ring-emerald-200 transition duration-300 group-hover:bg-emerald-600 group-hover:text-white group-hover:ring-emerald-600">
                                         <x-icon name="arrow-right" class="h-4 w-4 transition duration-300 group-hover:translate-x-0.5" />
                                     </span>
@@ -294,8 +302,6 @@
                     <livewire:death-registrations />
                 @elseif ($activePage === 'population_movements')
                     <livewire:movement-registrations />
-                @elseif ($activePage === 'population_mutations')
-                    <livewire:resident-mutations />
                 @elseif ($activePage === 'population_special')
                     <livewire:special-population-data />
                 @elseif ($activePage === 'population_voters')

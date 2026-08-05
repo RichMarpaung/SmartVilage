@@ -89,7 +89,6 @@ final class PopulationData
     {
         return collect(self::LABELS)
             ->keys()
-            ->reject(fn (string $field) => $field === 'photo_path')
             ->filter(fn (string $field) => self::comparisonValue($field, $before[$field] ?? null) !== self::comparisonValue($field, $proposed[$field] ?? null))
             ->values()
             ->all();
@@ -102,7 +101,6 @@ final class PopulationData
     {
         return collect(self::LABELS)
             ->keys()
-            ->reject(fn (string $field) => $field === 'photo_path')
             ->filter(fn (string $field) => array_key_exists($field, $proposed) && ! in_array($proposed[$field], [null, ''], true))
             ->values()
             ->all();

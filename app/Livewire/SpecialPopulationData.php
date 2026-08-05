@@ -4,6 +4,7 @@ namespace App\Livewire;
 
 use App\Actions\ManageSpecialPopulationRecord;
 use App\Models\FamilyCard;
+use App\Models\FamilySocioeconomicProfile;
 use App\Models\Resident;
 use App\Models\SpecialPopulationRecord;
 use App\Models\User;
@@ -78,6 +79,7 @@ class SpecialPopulationData extends Component
         if ($this->subjectSearch !== $this->selectedSubjectLabel) {
             $this->form['resident_id'] = '';
             $this->form['family_card_id'] = '';
+            $this->form['family_socioeconomic_profile_id'] = '';
             $this->selectedSubjectLabel = '';
         }
     }
@@ -128,11 +130,13 @@ class SpecialPopulationData extends Component
             $card = $this->scopedFamilyCards()->with('head')->findOrFail($id);
             $this->form['family_card_id'] = $card->id;
             $this->form['resident_id'] = '';
+            $this->form['family_socioeconomic_profile_id'] = $card->socioeconomicProfiles()->latest('assessed_at')->latest('version')->value('id') ?: '';
             $this->selectedSubjectLabel = 'KK '.$card->number.' · '.($card->head?->full_name ?? 'Belum ada kepala keluarga');
         } else {
             $resident = $this->eligibleResidents()->findOrFail($id);
             $this->form['resident_id'] = $resident->id;
             $this->form['family_card_id'] = '';
+            $this->form['family_socioeconomic_profile_id'] = '';
             $this->selectedSubjectLabel = $resident->full_name.' · '.$resident->nik;
         }
 
@@ -244,6 +248,7 @@ class SpecialPopulationData extends Component
             'stats' => $this->stats(),
             'detail' => $this->detailRecord(),
             'review' => $this->reviewRecord(),
+            'selectedSocioeconomicProfile' => $this->selectedSocioeconomicProfile(),
             'canCreate' => $this->user()->hasPermission('population.create'),
             'canUpdate' => $this->user()->hasPermission('population.update'),
             'canDelete' => $this->user()->hasPermission('population.delete'),
@@ -261,6 +266,7 @@ class SpecialPopulationData extends Component
             'form.category' => ['required', Rule::in(array_keys($this->categories()))],
             'form.resident_id' => [$this->category === 'POVERTY' ? 'nullable' : 'required', 'nullable', 'integer', Rule::exists('residents', 'id')],
             'form.family_card_id' => [$this->category === 'POVERTY' ? 'required' : 'nullable', 'nullable', 'integer', Rule::exists('family_cards', 'id')],
+            'form.family_socioeconomic_profile_id' => ['nullable', 'integer', Rule::exists('family_socioeconomic_profiles', 'id')],
             'form.classification' => ['required', Rule::in($classification)],
             'form.severity' => [$this->category === 'DISABILITY' ? 'required' : 'nullable', 'nullable', Rule::in(array_keys($this->severityOptions()))],
             'form.source' => ['nullable', 'string', 'max:64'],
@@ -284,6 +290,9 @@ class SpecialPopulationData extends Component
     {
         $payload['resident_id'] = $this->category === 'POVERTY' ? null : (int) $payload['resident_id'];
         $payload['family_card_id'] = $this->category === 'POVERTY' ? (int) $payload['family_card_id'] : null;
+        $payload['family_socioeconomic_profile_id'] = $this->category === 'POVERTY' && $payload['family_socioeconomic_profile_id'] !== ''
+            ? (int) $payload['family_socioeconomic_profile_id']
+            : null;
         $payload['severity'] = $this->category === 'DISABILITY' ? $payload['severity'] : null;
 
         foreach (['source', 'reference_number', 'valid_from', 'valid_until', 'companion_name', 'assistive_device', 'accessibility_needs', 'mobility_condition', 'emergency_contact', 'notes'] as $field) {
@@ -303,6 +312,7 @@ class SpecialPopulationData extends Component
             'category' => $this->category,
             'resident_id' => '',
             'family_card_id' => '',
+            'family_socioeconomic_profile_id' => '',
             'classification' => array_key_first($this->classificationOptions()) ?? '',
             'severity' => $this->category === 'DISABILITY' ? 'MODERATE' : '',
             'source' => '',
@@ -351,7 +361,7 @@ class SpecialPopulationData extends Component
 
     private function tableData(): array
     {
-        $query = $this->scopedRecords()->with(['resident.village', 'familyCard.head', 'familyCard.village', 'submitter', 'verifier', 'approver']);
+        $query = $this->scopedRecords()->with(['resident.village', 'familyCard.head', 'familyCard.village', 'socioeconomicProfile', 'submitter', 'verifier', 'approver']);
         $query->when($this->statusFilter, fn (Builder $query) => $query->where('status', $this->statusFilter));
         $query->when($this->search, function (Builder $query): void {
             $term = '%'.trim($this->search).'%';
@@ -390,12 +400,24 @@ class SpecialPopulationData extends Component
 
     private function detailRecord(): ?SpecialPopulationRecord
     {
-        return $this->detailUid ? $this->findRecord($this->detailUid)->load(['resident.village', 'familyCard.head', 'familyCard.village', 'submitter', 'verifier', 'approver', 'rejector']) : null;
+        return $this->detailUid ? $this->findRecord($this->detailUid)->load(['resident.village', 'familyCard.head', 'familyCard.village', 'socioeconomicProfile.creator', 'submitter', 'verifier', 'approver', 'rejector']) : null;
     }
 
     private function reviewRecord(): ?SpecialPopulationRecord
     {
-        return $this->reviewUid ? $this->findRecord($this->reviewUid)->load(['resident', 'familyCard.head', 'submitter', 'verifier']) : null;
+        return $this->reviewUid ? $this->findRecord($this->reviewUid)->load(['resident', 'familyCard.head', 'socioeconomicProfile.creator', 'submitter', 'verifier']) : null;
+    }
+
+    private function selectedSocioeconomicProfile(): ?FamilySocioeconomicProfile
+    {
+        if ($this->category !== 'POVERTY' || empty($this->form['family_card_id']) || empty($this->form['family_socioeconomic_profile_id'])) {
+            return null;
+        }
+
+        return FamilySocioeconomicProfile::query()
+            ->with('creator')
+            ->where('family_card_id', $this->form['family_card_id'])
+            ->find($this->form['family_socioeconomic_profile_id']);
     }
 
     private function findReviewRecord(string $status): SpecialPopulationRecord

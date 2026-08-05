@@ -3,6 +3,7 @@
 namespace App\Actions;
 
 use App\Models\FamilyCard;
+use App\Models\FamilySocioeconomicProfile;
 use App\Models\Resident;
 use App\Models\SpecialPopulationRecord;
 use App\Models\User;
@@ -127,6 +128,17 @@ class ManageSpecialPopulationRecord
             }
 
             FamilyCard::query()->where('status', 'ACTIVE')->findOrFail($payload['family_card_id']);
+
+            if (! empty($payload['family_socioeconomic_profile_id'])) {
+                $profileExists = FamilySocioeconomicProfile::query()
+                    ->whereKey($payload['family_socioeconomic_profile_id'])
+                    ->where('family_card_id', $payload['family_card_id'])
+                    ->exists();
+
+                if (! $profileExists) {
+                    throw ValidationException::withMessages(['form.family_socioeconomic_profile_id' => 'Data dasar tidak berasal dari Kartu Keluarga yang dipilih.']);
+                }
+            }
 
             return;
         }

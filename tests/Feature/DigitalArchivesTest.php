@@ -208,6 +208,66 @@ class DigitalArchivesTest extends TestCase
         $this->assertDatabaseMissing('digital_archives', ['title' => 'Arsip dengan unggahan kedaluwarsa']);
     }
 
+    public function test_archive_detail_does_not_become_not_found_when_list_filters_change(): void
+    {
+        $operator = $this->user('operator_desa');
+        $this->activate($operator, 'operator_desa');
+        $archive = app(ManageDigitalArchive::class)->createStandalone($operator, [
+            'title' => 'Arsip Tetap Terbuka', 'category' => 'OTHER', 'document_date' => '2026-08-04',
+        ], $this->storedFile('tetap-terbuka.pdf', 'application/pdf', 'dokumen pengujian'));
+
+        Livewire::test(DigitalArchives::class)
+            ->call('showDetail', $archive->uid)
+            ->assertSee('Arsip Tetap Terbuka')
+            ->set('search', 'kata kunci yang tidak cocok')
+            ->set('status', 'ARCHIVED')
+            ->assertSet('detailUid', $archive->uid)
+            ->assertSee('Arsip Tetap Terbuka');
+    }
+
+    public function test_archive_detail_uses_a_readable_dedicated_page_with_grouped_tabs(): void
+    {
+        $operator = $this->user('operator_desa');
+        $this->activate($operator, 'operator_desa');
+        $archive = app(ManageDigitalArchive::class)->createStandalone($operator, [
+            'title' => 'Laporan Kegiatan Desa', 'category' => 'REPORT',
+            'document_number' => 'LAP-08/2026', 'classification_code' => '900',
+            'description' => 'Laporan pelaksanaan kegiatan desa.', 'document_date' => '2026-08-04',
+        ], $this->storedFile('laporan-kegiatan.pdf', 'application/pdf', 'laporan kegiatan desa'));
+
+        Livewire::test(DigitalArchives::class)
+            ->call('showDetail', $archive->uid)
+            ->assertSet('detailTab', 'summary')
+            ->assertSee('Kembali ke Daftar Arsip')
+            ->assertSee('Informasi Dokumen')
+            ->assertSee('Internal Desa')
+            ->assertDontSee('arsip ditemukan')
+            ->call('selectDetailTab', 'versions')
+            ->assertSet('detailTab', 'versions')
+            ->assertSee('Buka file, tambahkan versi terbaru')
+            ->assertSee('Dokumen asli')
+            ->assertDontSee('ORIGINAL')
+            ->call('selectDetailTab', 'retention')
+            ->assertSee('Tentukan tindak lanjut dokumen')
+            ->call('selectDetailTab', 'history')
+            ->assertSee('Riwayat Arsip')
+            ->call('closeDetail')
+            ->assertSet('detailUid', null)
+            ->assertSet('detailTab', 'summary')
+            ->assertSee('Temukan dokumen, periksa hasil OCR');
+    }
+
+    public function test_missing_archive_detail_returns_to_list_without_not_found_popup(): void
+    {
+        $operator = $this->user('operator_desa');
+        $this->activate($operator, 'operator_desa');
+
+        Livewire::test(DigitalArchives::class)
+            ->set('detailUid', 'arsip-yang-sudah-tidak-ada')
+            ->assertSet('detailUid', null)
+            ->assertSee('Arsip tidak lagi tersedia atau berada di luar cakupan akses Anda.');
+    }
+
     private function storedFile(string $name, string $mime, string $contents): array
     {
         $path = 'administration/testing/'.$name;

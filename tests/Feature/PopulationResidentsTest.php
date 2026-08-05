@@ -7,13 +7,16 @@ use App\Livewire\Dashboard;
 use App\Livewire\PopulationResidents;
 use App\Models\PopulationChangeRequest;
 use App\Models\Resident;
+use App\Models\ResidentHealthMeasurement;
 use App\Models\User;
 use App\Models\Village;
 use App\Support\PopulationData;
 use Database\Seeders\DatabaseSeeder;
 use Database\Seeders\TestCitizenSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 use Tests\TestCase;
 
@@ -119,14 +122,93 @@ class PopulationResidentsTest extends TestCase
     {
         $operator = User::query()->where('username', 'operator_desa')->firstOrFail();
         $resident = Resident::query()->where('nik', '7312020101900001')->firstOrFail();
+        $familyCardUrl = route('dashboard', [
+            'page' => 'population_family_cards',
+            'family-search' => $resident->family_card_number,
+        ]);
         $this->actingAs($operator);
+
+        Livewire::test(PopulationResidents::class)
+            ->assertSee($familyCardUrl);
 
         Livewire::test(PopulationResidents::class)
             ->call('openDetail', $resident->uid)
             ->assertSet('detailUid', $resident->uid)
-            ->assertSee('Detail Penduduk')
+            ->assertSet('detailTab', 'summary')
+            ->assertSee('Profil Penduduk')
+            ->assertSee('Kembali ke Data Penduduk')
+            ->assertSee($familyCardUrl)
+            ->assertSee('Ringkasan')
+            ->assertSee('Identitas &amp; Biodata', false)
+            ->assertSee('Keluarga')
+            ->assertSee('Alamat')
+            ->assertSee('Dokumen')
+            ->assertSee('Riwayat')
             ->assertSee($resident->birth_date->format('d/m/Y'))
-            ->assertSee('SULAWESI SELATAN');
+            ->call('selectDetailTab', 'family')
+            ->assertSet('detailTab', 'family')
+            ->assertSee('Data Keluarga')
+            ->call('selectDetailTab', 'address')
+            ->assertSet('detailTab', 'address')
+            ->assertSee('SULAWESI SELATAN')
+            ->call('selectDetailTab', 'documents')
+            ->assertSet('detailTab', 'documents')
+            ->assertSee('Dokumen Penduduk')
+            ->call('closeDetail')
+            ->assertSet('detailUid', null)
+            ->assertSet('detailTab', 'summary')
+            ->assertSee('Penduduk Terverifikasi');
+    }
+
+    public function test_operator_can_record_resident_height_and_weight_history(): void
+    {
+        $operator = User::query()->where('username', 'operator_desa')->firstOrFail();
+        $resident = Resident::query()->where('nik', '7312020101900001')->firstOrFail();
+        $this->actingAs($operator);
+
+        $this->assertTrue(Schema::hasTable('resident_health_measurements'));
+
+        Livewire::test(PopulationResidents::class)
+            ->call('openDetail', $resident->uid)
+            ->call('selectDetailTab', 'health')
+            ->assertSet('detailTab', 'health')
+            ->assertSee('Belum ada pengukuran kesehatan')
+            ->call('openHealthForm')
+            ->set('healthForm.measured_at', today()->format('Y-m-d'))
+            ->set('healthForm.height_cm', '170.0')
+            ->set('healthForm.weight_kg', '65.0')
+            ->set('healthForm.notes', 'Pengukuran Posyandu Desa')
+            ->call('saveHealthMeasurement')
+            ->assertHasNoErrors()
+            ->assertSet('detailTab', 'health')
+            ->assertSee('Pengukuran tinggi dan berat badan berhasil disimpan')
+            ->assertSee('170,0')
+            ->assertSee('65,0')
+            ->assertSee('Indikator umum')
+            ->assertSee('Pengukuran Posyandu Desa');
+
+        $measurement = ResidentHealthMeasurement::query()->where('resident_id', $resident->id)->firstOrFail();
+        $this->assertSame('170.0', $measurement->height_cm);
+        $this->assertSame('65.0', $measurement->weight_kg);
+        $this->assertSame(22.5, $measurement->bmi());
+        $this->assertSame($operator->id, $measurement->created_by);
+    }
+
+    public function test_resident_detail_and_active_tab_are_restored_from_the_url(): void
+    {
+        $operator = User::query()->where('username', 'operator_desa')->firstOrFail();
+        $resident = Resident::query()->where('nik', '7312020101900001')->firstOrFail();
+        $this->actingAs($operator);
+
+        Livewire::withQueryParams([
+            'resident' => $resident->uid,
+            'resident-tab' => 'health',
+        ])->test(PopulationResidents::class)
+            ->assertSet('detailUid', $resident->uid)
+            ->assertSet('detailTab', 'health')
+            ->assertSee('Profil Penduduk')
+            ->assertSee('Pengukuran Kesehatan')
+            ->assertDontSee('Penduduk Terverifikasi');
     }
 
     public function test_verified_resident_edit_uses_change_request_wording(): void
@@ -214,6 +296,49 @@ class PopulationResidentsTest extends TestCase
             'type' => 'UPDATE',
             'status' => 'PENDING',
         ]);
+    }
+
+    public function test_photo_only_change_can_be_submitted_and_requires_approval(): void
+    {
+        Storage::fake('public');
+        $operator = User::query()->where('username', 'operator_desa')->firstOrFail();
+        $reviewer = User::query()->where('username', 'kasi_pemerintahan')->firstOrFail();
+        $resident = Resident::query()->where('nik', '7312020101900001')->firstOrFail();
+        Storage::disk('public')->put('population/foto-lama.jpg', 'foto lama');
+        $resident->update(['photo_path' => 'population/foto-lama.jpg']);
+
+        $this->actingAs($operator);
+        Livewire::test(PopulationResidents::class)
+            ->call('openEdit', $resident->uid)
+            ->set('photo', UploadedFile::fake()->image('foto-baru.jpg', 300, 400))
+            ->call('save')
+            ->assertHasNoErrors()
+            ->assertSee('Perubahan data diajukan untuk verifikasi Kasi Pemerintahan.');
+
+        $request = PopulationChangeRequest::query()
+            ->where('resident_id', $resident->id)
+            ->where('type', 'UPDATE')
+            ->where('status', 'PENDING')
+            ->latest('id')
+            ->firstOrFail();
+        $proposedPhoto = $request->proposed_payload['photo_path'];
+
+        $this->assertSame('population/foto-lama.jpg', $resident->fresh()->photo_path);
+        $this->assertNotSame('population/foto-lama.jpg', $proposedPhoto);
+        Storage::disk('public')->assertExists($proposedPhoto);
+
+        $this->actingAs($reviewer);
+        Livewire::test(PopulationResidents::class)
+            ->call('openReview', $request->uid)
+            ->assertSee('Foto')
+            ->assertSee('Foto penduduk saat ini')
+            ->assertSee('Foto penduduk yang diusulkan')
+            ->call('approveReview')
+            ->assertHasNoErrors();
+
+        $this->assertSame($proposedPhoto, $resident->fresh()->photo_path);
+        Storage::disk('public')->assertExists($proposedPhoto);
+        Storage::disk('public')->assertMissing('population/foto-lama.jpg');
     }
 
     public function test_rejection_preserves_official_data_and_requires_a_note(): void

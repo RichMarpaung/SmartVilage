@@ -5,6 +5,7 @@ namespace App\Livewire;
 use App\Actions\ManagePopulationChange;
 use App\Models\FamilyCard;
 use App\Models\FamilyCardDocument;
+use App\Models\FamilySocioeconomicProfile;
 use App\Models\Hamlet;
 use App\Models\NeighborhoodUnit;
 use App\Models\PopulationChangeRequest;
@@ -18,6 +19,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithFileUploads;
 
@@ -25,29 +27,56 @@ class FamilyCards extends Component
 {
     use WithFileUploads;
 
+    #[Url(as: 'family-search', except: '')]
     public string $search = '';
+
     public string $statusFilter = '';
+
     public int $page = 1;
+
     public bool $formOpen = false;
+
     public ?string $editingUid = null;
+
     public ?string $detailUid = null;
+
     public array $familyCardForm = [];
+
     public string $familyCardVillageSearch = '';
+
     public string $selectedVillageLabel = '';
+
     public ?string $notice = null;
+
     public ?string $error = null;
+
     public int $flash = 0;
+
     public bool $memberModalOpen = false;
+
     public string $memberMode = 'choice';
+
     public string $memberSearch = '';
+
     public string $selectedResidentId = '';
+
     public ?string $managingMemberUid = null;
+
     public array $memberForm = [];
+
     public bool $documentModalOpen = false;
+
     public array $documentForm = [];
+
     public $documentFile = null;
+
     public bool $splitModalOpen = false;
+
     public array $splitForm = [];
+
+    public bool $socioeconomicModalOpen = false;
+
+    public array $socioeconomicForm = [];
 
     public function mount(): void
     {
@@ -161,6 +190,57 @@ class FamilyCards extends Component
         $this->closeMemberModal();
         $this->closeDocumentModal();
         $this->closeSplitModal();
+        $this->closeSocioeconomicProfile();
+    }
+
+    public function openSocioeconomicProfile(): void
+    {
+        abort_unless($this->detailUid && ($this->user()->hasPermission('population.create') || $this->user()->hasPermission('population.update')), 403);
+        $card = $this->findCard($this->detailUid);
+        $latest = $card->socioeconomicProfiles()->latest('assessed_at')->latest('version')->first();
+        $this->socioeconomicForm = $this->defaultSocioeconomicForm($latest);
+        $this->socioeconomicModalOpen = true;
+        $this->resetValidation();
+    }
+
+    public function closeSocioeconomicProfile(): void
+    {
+        $this->socioeconomicModalOpen = false;
+        $this->socioeconomicForm = [];
+        $this->resetValidation();
+    }
+
+    public function saveSocioeconomicProfile(): void
+    {
+        abort_unless($this->detailUid && ($this->user()->hasPermission('population.create') || $this->user()->hasPermission('population.update')), 403);
+        $card = $this->findCard($this->detailUid);
+        $validated = $this->validate($this->socioeconomicRules())['socioeconomicForm'];
+
+        DB::transaction(function () use ($card, $validated): void {
+            $card = FamilyCard::query()->lockForUpdate()->findOrFail($card->id);
+            $version = (int) $card->socioeconomicProfiles()->max('version') + 1;
+            $nullable = [
+                'valid_until', 'enumerator_name', 'monthly_income', 'monthly_expense',
+                'floor_material', 'wall_material', 'roof_material', 'cooking_fuel',
+                'asset_notes', 'social_assistance_notes', 'health_notes', 'notes',
+            ];
+
+            foreach ($nullable as $field) {
+                $validated[$field] = ($validated[$field] ?? '') === '' ? null : $validated[$field];
+            }
+
+            $card->socioeconomicProfiles()->create([
+                ...$validated,
+                'version' => $version,
+                'family_size' => $card->members()->where('verification_status', 'VERIFIED')->count(),
+                'created_by' => $this->user()->id,
+            ]);
+        });
+
+        $this->notice = 'Data Dasar Keluarga berhasil disimpan sebagai hasil pendataan terbaru.';
+        $this->error = null;
+        $this->flash++;
+        $this->closeSocioeconomicProfile();
     }
 
     public function openSplit(): void
@@ -568,6 +648,7 @@ class FamilyCards extends Component
             'religionOptions' => $this->religionOptions(),
             'maritalStatusOptions' => $this->maritalStatusOptions(),
             'educationOptions' => $this->educationOptions(),
+            'socioeconomicOptions' => $this->socioeconomicOptions(),
             'canCreate' => $this->user()->hasPermission('population.create'),
             'canUpdate' => $this->user()->hasPermission('population.update'),
             'canDelete' => $this->user()->hasPermission('population.delete'),
@@ -587,6 +668,32 @@ class FamilyCards extends Component
             'familyCardForm.neighborhood_unit_id' => ['nullable', 'integer', Rule::exists('neighborhood_units', 'id')],
             'familyCardForm.issued_date' => ['nullable', 'date', 'before_or_equal:today'],
             'familyCardForm.status' => ['required', Rule::in(['ACTIVE', 'INACTIVE'])],
+        ];
+    }
+
+    private function socioeconomicRules(): array
+    {
+        $options = $this->socioeconomicOptions();
+
+        return [
+            'socioeconomicForm.assessed_at' => ['required', 'date', 'before_or_equal:today'],
+            'socioeconomicForm.valid_until' => ['nullable', 'date', 'after_or_equal:socioeconomicForm.assessed_at'],
+            'socioeconomicForm.source' => ['required', 'string', 'max:100'],
+            'socioeconomicForm.enumerator_name' => ['nullable', 'string', 'max:255'],
+            'socioeconomicForm.monthly_income' => ['nullable', 'integer', 'min:0', 'max:999999999999'],
+            'socioeconomicForm.monthly_expense' => ['nullable', 'integer', 'min:0', 'max:999999999999'],
+            'socioeconomicForm.dwelling_status' => ['required', Rule::in(array_keys($options['dwelling']))],
+            'socioeconomicForm.floor_material' => ['nullable', 'string', 'max:64'],
+            'socioeconomicForm.wall_material' => ['nullable', 'string', 'max:64'],
+            'socioeconomicForm.roof_material' => ['nullable', 'string', 'max:64'],
+            'socioeconomicForm.drinking_water_source' => ['required', Rule::in(array_keys($options['water']))],
+            'socioeconomicForm.sanitation' => ['required', Rule::in(array_keys($options['sanitation']))],
+            'socioeconomicForm.electricity_source' => ['required', Rule::in(array_keys($options['electricity']))],
+            'socioeconomicForm.cooking_fuel' => ['nullable', 'string', 'max:64'],
+            'socioeconomicForm.asset_notes' => ['nullable', 'string', 'max:2000'],
+            'socioeconomicForm.social_assistance_notes' => ['nullable', 'string', 'max:2000'],
+            'socioeconomicForm.health_notes' => ['nullable', 'string', 'max:2000'],
+            'socioeconomicForm.notes' => ['nullable', 'string', 'max:2000'],
         ];
     }
 
@@ -685,7 +792,7 @@ class FamilyCards extends Component
     private function detailCard(): ?FamilyCard
     {
         return $this->detailUid
-            ? $this->scopedCards()->with(['head', 'members' => fn ($query) => $query->with(['changeRequests' => fn ($query) => $query->where('status', 'PENDING')])->orderByRaw("case when family_relationship = 'HEAD' then 0 else 1 end")->orderBy('full_name'), 'village.district.regency.province', 'hamlet', 'neighborhoodUnit', 'documents' => fn ($query) => $query->with(['uploader', 'verifier'])->latest('issued_date')->latest('id')])->where('uid', $this->detailUid)->firstOrFail()
+            ? $this->scopedCards()->with(['head', 'members' => fn ($query) => $query->with(['changeRequests' => fn ($query) => $query->where('status', 'PENDING')])->orderByRaw("case when family_relationship = 'HEAD' then 0 else 1 end")->orderBy('full_name'), 'village.district.regency.province', 'hamlet', 'neighborhoodUnit', 'documents' => fn ($query) => $query->with(['uploader', 'verifier'])->latest('issued_date')->latest('id'), 'socioeconomicProfiles' => fn ($query) => $query->with('creator')->latest('assessed_at')->latest('version')])->where('uid', $this->detailUid)->firstOrFail()
             : null;
     }
 
@@ -775,6 +882,49 @@ class FamilyCards extends Component
             'NONE' => 'Tidak/Belum Sekolah', 'ELEMENTARY' => 'SD/Sederajat',
             'JUNIOR_HIGH' => 'SMP/Sederajat', 'SENIOR_HIGH' => 'SMA/Sederajat',
             'DIPLOMA' => 'Diploma', 'BACHELOR' => 'Sarjana', 'POSTGRADUATE' => 'Pascasarjana',
+        ];
+    }
+
+    private function socioeconomicOptions(): array
+    {
+        return [
+            'dwelling' => ['OWNED' => 'Milik sendiri', 'RENTED' => 'Sewa/kontrak', 'FAMILY' => 'Milik keluarga', 'OFFICIAL' => 'Rumah dinas', 'OTHER' => 'Lainnya'],
+            'water' => ['PIPED' => 'Air perpipaan/PDAM', 'PROTECTED_WELL' => 'Sumur terlindung', 'UNPROTECTED_WELL' => 'Sumur tidak terlindung', 'SPRING' => 'Mata air', 'RAIN' => 'Air hujan', 'SURFACE' => 'Sungai/danau', 'PACKAGED' => 'Air kemasan/isi ulang', 'OTHER' => 'Lainnya'],
+            'sanitation' => ['PRIVATE' => 'Jamban sendiri dengan septic tank', 'SHARED' => 'Jamban bersama', 'PUBLIC' => 'Jamban umum', 'UNSAFE' => 'Tanpa sanitasi layak'],
+            'electricity' => ['PLN_METER' => 'PLN meter sendiri', 'PLN_SHARED' => 'PLN menumpang', 'NON_PLN' => 'Listrik non-PLN', 'NONE' => 'Tanpa listrik'],
+        ];
+    }
+
+    private function defaultSocioeconomicForm(?FamilySocioeconomicProfile $latest = null): array
+    {
+        $fields = [
+            'source', 'enumerator_name', 'monthly_income', 'monthly_expense', 'dwelling_status',
+            'floor_material', 'wall_material', 'roof_material', 'drinking_water_source',
+            'sanitation', 'electricity_source', 'cooking_fuel', 'asset_notes',
+            'social_assistance_notes', 'health_notes', 'notes',
+        ];
+        $previous = $latest ? collect($latest->getAttributes())->only($fields)->all() : [];
+
+        return [
+            'assessed_at' => now()->format('Y-m-d'),
+            'valid_until' => now()->addYear()->format('Y-m-d'),
+            'source' => 'Pendataan Desa',
+            'enumerator_name' => $this->user()->name,
+            'monthly_income' => '',
+            'monthly_expense' => '',
+            'dwelling_status' => 'OWNED',
+            'floor_material' => '',
+            'wall_material' => '',
+            'roof_material' => '',
+            'drinking_water_source' => 'PIPED',
+            'sanitation' => 'PRIVATE',
+            'electricity_source' => 'PLN_METER',
+            'cooking_fuel' => '',
+            'asset_notes' => '',
+            'social_assistance_notes' => '',
+            'health_notes' => '',
+            'notes' => '',
+            ...$previous,
         ];
     }
 

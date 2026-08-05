@@ -59,7 +59,12 @@ class DashboardMenuAuthorizationTest extends TestCase
             ->assertDontSee('Menunggu Persetujuan')
             ->assertDontSee('Dokumen Terbit')
             ->assertDontSee('Pengajuan Surat Kelahiran')
-            ->assertDontSee('Pengajuan Surat Kematian');
+            ->assertDontSee('Pengajuan Surat Kematian')
+            ->assertDontSee('Mutasi Penduduk');
+
+        Livewire::test(Dashboard::class)
+            ->call('showPage', 'population_mutations')
+            ->assertNotFound();
     }
 
     public function test_monitoring_menus_do_not_render_duplicate_placeholders(): void

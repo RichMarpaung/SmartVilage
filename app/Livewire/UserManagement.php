@@ -12,6 +12,7 @@ use App\Models\Role;
 use App\Models\User;
 use App\Models\UserActivityLog;
 use App\Models\Village;
+use App\Support\PermissionCatalog;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
@@ -308,6 +309,7 @@ class UserManagement extends Component
             'districtOptions' => $this->scopeRegencyId ? District::query()->where('regency_id', $this->scopeRegencyId)->orderBy('name')->pluck('name', 'id')->all() : [],
             'villageOptions' => $this->scopeDistrictId ? Village::query()->where('district_id', $this->scopeDistrictId)->orderBy('name')->pluck('name', 'id')->all() : [],
             'scopeType' => $this->scopeTypeForRole($this->userForm['role_code'] ?? ''),
+            'permissionModules' => PermissionCatalog::modules(),
         ]);
     }
 
@@ -316,7 +318,7 @@ class UserManagement extends Component
         $query = match ($this->section) {
             'user_login_audits' => LoginAudit::query()->with('user')->when($this->search, fn (Builder $q) => $q->where(fn (Builder $q) => $q->where('identifier', 'like', '%'.$this->search.'%')->orWhere('portal', 'like', '%'.$this->search.'%')))->latest('occurred_at'),
             'user_activities' => UserActivityLog::query()->with(['actor', 'subjectUser'])->when($this->search, fn (Builder $q) => $q->where(fn (Builder $q) => $q->where('description', 'like', '%'.$this->search.'%')->orWhere('action', 'like', '%'.$this->search.'%')))->latest('occurred_at'),
-            'user_permissions' => Permission::query()->when($this->search, fn (Builder $q) => $q->where(fn (Builder $q) => $q->where('name', 'like', '%'.$this->search.'%')->orWhere('code', 'like', '%'.$this->search.'%')))->orderBy('module')->orderBy('action'),
+            'user_permissions' => Permission::query()->when($this->search, fn (Builder $q) => $q->where(fn (Builder $q) => $q->where('name', 'like', '%'.$this->search.'%')->orWhere('code', 'like', '%'.$this->search.'%')->orWhere('module', 'like', '%'.$this->search.'%')->orWhere('action', 'like', '%'.$this->search.'%')))->orderBy('module')->orderBy('action'),
             default => User::query()->with(['roles', 'resident'])
                 ->when($this->search, fn (Builder $q) => $q->where(fn (Builder $q) => $q->where('name', 'like', '%'.$this->search.'%')->orWhere('email', 'like', '%'.$this->search.'%')->orWhere('username', 'like', '%'.$this->search.'%')->orWhereHas('resident', fn (Builder $q) => $q->where('nik', 'like', '%'.$this->search.'%'))))
                 ->when($this->roleFilter, fn (Builder $q) => $q->whereHas('roles', fn (Builder $q) => $q->where('code', $this->roleFilter)))

@@ -52,6 +52,11 @@ class UserManagementTest extends TestCase
             ->assertSee('Manajemen Pengguna')
             ->assertSee('Role & Hak Akses')
             ->assertSee('Audit Login')
+            ->assertSee('Ringkasan dihitung langsung dari data sistem saat ini.')
+            ->assertDontSee('Angka ringkasan masih menggunakan data contoh.')
+            ->call('showPage', 'user_roles')
+            ->assertSee('Role & Hak Akses')
+            ->call('showPage', 'dashboard')
             ->call('showPage', 'user_accounts')
             ->assertSee('Tambah Pengguna');
     }
@@ -150,6 +155,29 @@ class UserManagementTest extends TestCase
 
         $this->assertEquals([$permission->id], $role->permissions()->pluck('permissions.id')->all());
         $this->assertDatabaseHas('user_activity_logs', ['action' => 'ROLE_PERMISSIONS_UPDATED']);
+    }
+
+    public function test_permission_catalog_describes_current_population_and_archive_features(): void
+    {
+        $superAdmin = User::where('username', 'super_admin')->firstOrFail();
+        $role = Role::where('code', 'kaur_tata_usaha')->firstOrFail();
+        $this->actingAs($superAdmin);
+
+        Livewire::test(UserManagement::class, ['section' => 'user_permissions'])
+            ->set('search', 'population')
+            ->assertSee('Data penduduk, kartu keluarga, data dasar keluarga, kesehatan')
+            ->assertDontSee('masyarakat.manage');
+
+        Livewire::test(UserManagement::class, ['section' => 'user_permissions'])
+            ->set('search', 'arsip_digital')
+            ->assertSee('Arsip Digital &amp; Dokumen', false)
+            ->assertDontSee('masyarakat.manage');
+
+        Livewire::test(UserManagement::class, ['section' => 'user_roles'])
+            ->assertSee('Petugas utama surat, disposisi, arsip digital, konfirmasi OCR')
+            ->call('openRoleAccess', $role->uid)
+            ->assertSee('Putuskan Retensi')
+            ->assertSee('Versi dokumen, OCR, unduhan');
     }
 
     public function test_successful_and_failed_login_attempts_are_audited_without_passwords(): void

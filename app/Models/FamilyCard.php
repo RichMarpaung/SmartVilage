@@ -47,6 +47,11 @@ class FamilyCard extends Model
         return $this->hasMany(SpecialPopulationRecord::class);
     }
 
+    public function socioeconomicProfiles(): HasMany
+    {
+        return $this->hasMany(FamilySocioeconomicProfile::class);
+    }
+
     public function village(): BelongsTo
     {
         return $this->belongsTo(Village::class);

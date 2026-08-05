@@ -93,6 +93,11 @@ class Resident extends Model
         return $this->hasMany(SpecialPopulationRecord::class);
     }
 
+    public function healthMeasurements(): HasMany
+    {
+        return $this->hasMany(ResidentHealthMeasurement::class);
+    }
+
     public function familyCard(): BelongsTo
     {
         return $this->belongsTo(FamilyCard::class, 'family_card_number', 'number');

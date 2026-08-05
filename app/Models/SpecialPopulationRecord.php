@@ -9,7 +9,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 #[Fillable([
-    'uid', 'category', 'resident_id', 'family_card_id', 'classification', 'severity',
+    'uid', 'category', 'resident_id', 'family_card_id', 'family_socioeconomic_profile_id', 'classification', 'severity',
     'source', 'reference_number', 'assessed_at', 'valid_from', 'valid_until',
     'lives_alone', 'needs_companion', 'companion_name', 'assistive_device',
     'accessibility_needs', 'mobility_condition', 'needs_home_visit',
@@ -45,6 +45,11 @@ class SpecialPopulationRecord extends Model
     public function familyCard(): BelongsTo
     {
         return $this->belongsTo(FamilyCard::class);
+    }
+
+    public function socioeconomicProfile(): BelongsTo
+    {
+        return $this->belongsTo(FamilySocioeconomicProfile::class, 'family_socioeconomic_profile_id');
     }
 
     public function submitter(): BelongsTo

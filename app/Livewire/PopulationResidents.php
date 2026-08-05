@@ -19,6 +19,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithFileUploads;
 
@@ -52,7 +53,15 @@ class PopulationResidents extends Component
 
     public $photo = null;
 
+    #[Url(as: 'resident', history: true, except: null)]
     public ?string $detailUid = null;
+
+    #[Url(as: 'resident-tab', except: 'summary')]
+    public string $detailTab = 'summary';
+
+    public bool $healthFormOpen = false;
+
+    public array $healthForm = [];
 
     public ?string $reviewUid = null;
 
@@ -67,6 +76,11 @@ class PopulationResidents extends Component
     public function mount(): void
     {
         $this->authorizePermission('population.view');
+
+        if (! $this->detailUid || ! in_array($this->detailTab, ['summary', 'identity', 'family', 'address', 'health', 'documents', 'history'], true)) {
+            $this->detailTab = 'summary';
+        }
+
         $this->populationForm = $this->defaultForm();
         $this->syncAddressHierarchy();
     }
@@ -232,11 +246,67 @@ class PopulationResidents extends Component
         $this->authorizePermission('population.view');
         $this->findScopedResident($uid);
         $this->detailUid = $uid;
+        $this->detailTab = 'summary';
+    }
+
+    public function selectDetailTab(string $tab): void
+    {
+        abort_unless($this->detailUid && in_array($tab, ['summary', 'identity', 'family', 'address', 'health', 'documents', 'history'], true), 404);
+        $this->detailTab = $tab;
     }
 
     public function closeDetail(): void
     {
         $this->detailUid = null;
+        $this->detailTab = 'summary';
+        $this->closeHealthForm();
+    }
+
+    public function openHealthForm(): void
+    {
+        $this->authorizePermission('population.update');
+        $resident = $this->findScopedResident((string) $this->detailUid);
+        abort_if($resident->trashed() || $resident->life_status !== 'ALIVE', 422);
+        $this->healthForm = [
+            'measured_at' => now()->format('Y-m-d'),
+            'height_cm' => '',
+            'weight_kg' => '',
+            'notes' => '',
+        ];
+        $this->healthFormOpen = true;
+        $this->resetValidation();
+    }
+
+    public function closeHealthForm(): void
+    {
+        $this->healthFormOpen = false;
+        $this->healthForm = [];
+        $this->resetValidation();
+    }
+
+    public function saveHealthMeasurement(): void
+    {
+        $this->authorizePermission('population.update');
+        $resident = $this->findScopedResident((string) $this->detailUid);
+        abort_if($resident->trashed() || $resident->life_status !== 'ALIVE', 422);
+        $validated = $this->validate([
+            'healthForm.measured_at' => ['required', 'date', 'before_or_equal:today'],
+            'healthForm.height_cm' => ['required', 'numeric', 'min:20', 'max:250'],
+            'healthForm.weight_kg' => ['required', 'numeric', 'min:0.5', 'max:500'],
+            'healthForm.notes' => ['nullable', 'string', 'max:1000'],
+        ])['healthForm'];
+
+        $resident->healthMeasurements()->create([
+            ...$validated,
+            'notes' => $validated['notes'] ?: null,
+            'created_by' => $this->user()->id,
+        ]);
+
+        $this->closeHealthForm();
+        $this->detailTab = 'health';
+        $this->notice = 'Pengukuran tinggi dan berat badan berhasil disimpan.';
+        $this->error = null;
+        $this->flash++;
     }
 
     public function requestArchive(string $uid, ManagePopulationChange $workflow): void
@@ -546,7 +616,7 @@ class PopulationResidents extends Component
 
         return $this->scopedResidents(true)
             ->withTrashed()
-            ->with(['village.district.regency.province', 'hamlet', 'neighborhoodUnit', 'verifier', 'changeRequests.submitter', 'changeRequests.reviewer'])
+            ->with(['village.district.regency.province', 'hamlet', 'neighborhoodUnit', 'verifier', 'changeRequests.submitter', 'changeRequests.reviewer', 'healthMeasurements' => fn ($query) => $query->with('creator')->latest('measured_at')->latest('id')])
             ->where('uid', $this->detailUid)
             ->firstOrFail();
     }

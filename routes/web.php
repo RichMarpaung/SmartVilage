@@ -11,6 +11,7 @@ use App\Http\Controllers\ShowDigitalArchiveVersionController;
 use App\Http\Controllers\ShowFamilyCardDocumentController;
 use App\Http\Controllers\ShowIncomingLetterAttachmentController;
 use App\Http\Controllers\ShowOutgoingLetterVersionController;
+use App\Http\Controllers\ShowVillageRevenuePaymentProofController;
 use App\Http\Controllers\VoterDataReportController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -75,6 +76,7 @@ Route::get('/administrasi-desa/surat-masuk/lampiran/{uid}', ShowIncomingLetterAt
 Route::get('/administrasi-desa/surat-keluar/{uid}/cetak', PrintOutgoingLetterController::class)->name('outgoing-letters.print');
 Route::get('/administrasi-desa/surat-keluar/versi/{uid}', ShowOutgoingLetterVersionController::class)->name('outgoing-letter-versions.show');
 Route::get('/administrasi-desa/arsip/versi/{uid}', ShowDigitalArchiveVersionController::class)->name('digital-archive-versions.show');
+Route::get('/administrasi-desa/pajak-retribusi/pembayaran/{uid}/bukti', ShowVillageRevenuePaymentProofController::class)->name('village-revenue-payment.proof');
 Route::get('/administrasi-desa/laporan/cetak', [AdministrationReportController::class, 'print'])->name('administration-reports.print');
 Route::get('/administrasi-desa/laporan/unduh', [AdministrationReportController::class, 'download'])->name('administration-reports.download');
 

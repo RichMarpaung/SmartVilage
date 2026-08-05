@@ -6,6 +6,7 @@ use App\Actions\ManagePopulationChange;
 use App\Livewire\Dashboard;
 use App\Livewire\FamilyCards;
 use App\Models\FamilyCard;
+use App\Models\FamilySocioeconomicProfile;
 use App\Models\PopulationChangeRequest;
 use App\Models\Resident;
 use App\Models\User;
@@ -35,6 +36,7 @@ class FamilyCardsTest extends TestCase
 
         $this->assertTrue(Schema::hasTable('family_cards'));
         $this->assertTrue(Schema::hasTable('family_card_documents'));
+        $this->assertTrue(Schema::hasTable('family_socioeconomic_profiles'));
         $this->assertTrue(Schema::hasColumn('family_cards', 'postal_code'));
         $this->assertTrue(Schema::hasColumn('residents', 'marriage_registration_status'));
         $this->assertDatabaseHas('family_cards', ['number' => '7312020101900000']);
@@ -47,6 +49,50 @@ class FamilyCardsTest extends TestCase
             ->assertSet('activePage', 'population_family_cards')
             ->assertSee('Total Kartu Keluarga')
             ->assertSee('7312020101900000');
+    }
+
+    public function test_operator_can_record_versioned_family_socioeconomic_data(): void
+    {
+        $operator = User::query()->where('username', 'operator_desa')->firstOrFail();
+        $card = FamilyCard::query()->where('number', '7312020101900000')->firstOrFail();
+        $this->actingAs($operator);
+
+        Livewire::test(FamilyCards::class)
+            ->call('openDetail', $card->uid)
+            ->assertSee('Data dasar keluarga belum tersedia')
+            ->call('openSocioeconomicProfile')
+            ->set('socioeconomicForm.monthly_income', 1500000)
+            ->set('socioeconomicForm.monthly_expense', 1400000)
+            ->set('socioeconomicForm.dwelling_status', 'FAMILY')
+            ->set('socioeconomicForm.drinking_water_source', 'PROTECTED_WELL')
+            ->set('socioeconomicForm.sanitation', 'SHARED')
+            ->set('socioeconomicForm.electricity_source', 'PLN_SHARED')
+            ->set('socioeconomicForm.social_assistance_notes', 'Menerima BPNT')
+            ->call('saveSocioeconomicProfile')
+            ->assertHasNoErrors()
+            ->assertSee('Data Dasar Keluarga berhasil disimpan')
+            ->assertSee('Versi 1');
+
+        $profile = FamilySocioeconomicProfile::query()->where('family_card_id', $card->id)->firstOrFail();
+        $this->assertSame(1, $profile->version);
+        $this->assertSame(1500000, $profile->monthly_income);
+        $this->assertSame($card->members()->where('verification_status', 'VERIFIED')->count(), $profile->family_size);
+        $this->assertSame($operator->id, $profile->created_by);
+
+        Livewire::test(FamilyCards::class)
+            ->call('openDetail', $card->uid)
+            ->call('openSocioeconomicProfile')
+            ->set('socioeconomicForm.monthly_income', 1750000)
+            ->call('saveSocioeconomicProfile')
+            ->assertHasNoErrors()
+            ->assertSee('Versi 2')
+            ->assertSee('Riwayat pendataan (2)');
+
+        $this->assertDatabaseHas('family_socioeconomic_profiles', [
+            'family_card_id' => $card->id,
+            'version' => 2,
+            'monthly_income' => 1750000,
+        ]);
     }
 
     public function test_operator_can_create_update_and_delete_an_empty_family_card(): void
@@ -96,6 +142,20 @@ class FamilyCardsTest extends TestCase
             ->call('selectFamilyCardVillage', $card->village_id)
             ->assertSet('familyCardForm.village_id', $card->village_id)
             ->assertSet('familyCardVillageSearch', $card->village->name);
+    }
+
+    public function test_family_card_search_is_restored_from_a_resident_link_url(): void
+    {
+        $operator = User::query()->where('username', 'operator_desa')->firstOrFail();
+        $card = FamilyCard::query()->where('number', '7312020101900000')->firstOrFail();
+        $this->actingAs($operator);
+
+        Livewire::withQueryParams([
+            'family-search' => $card->number,
+        ])->test(FamilyCards::class)
+            ->assertSet('search', $card->number)
+            ->assertSee($card->number)
+            ->assertSet('page', 1);
     }
 
     public function test_family_card_with_members_cannot_be_deleted_and_has_no_print_action(): void

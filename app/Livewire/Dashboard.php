@@ -14,17 +14,22 @@ use App\Models\LetterDisposition;
 use App\Models\MovementRegistration;
 use App\Models\NeighborhoodUnit;
 use App\Models\OutgoingLetter;
+use App\Models\Permission;
 use App\Models\PopulationChangeRequest;
 use App\Models\Position;
 use App\Models\Province;
 use App\Models\Regency;
 use App\Models\Resident;
+use App\Models\Role;
 use App\Models\SpecialPopulationRecord;
 use App\Models\SystemReference;
 use App\Models\User;
+use App\Models\UserActivityLog;
 use App\Models\Village;
 use App\Models\VillageAgenda;
 use App\Models\VillageAnnouncement;
+use App\Models\VillageRevenueBill;
+use App\Models\VillageRevenuePayment;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -379,7 +384,6 @@ class Dashboard extends Component
         }
 
         $children = array_merge($children, [
-            ['key' => 'population_mutations', 'label' => 'Mutasi Penduduk', 'icon' => 'settings'],
             ['key' => 'population_special', 'label' => 'Data Khusus', 'icon' => 'shield'],
             ['key' => 'population_voters', 'label' => 'Data Pemilih', 'icon' => 'users'],
             ['key' => 'population_statistics', 'label' => 'Statistik Kependudukan', 'icon' => 'chart'],
@@ -419,6 +423,7 @@ class Dashboard extends Component
             ['permission' => 'surat_masuk.view', 'key' => 'administration_incoming', 'label' => 'Surat Masuk & Disposisi', 'icon' => 'file'],
             ['permission' => 'surat_keluar.view', 'key' => 'administration_outgoing', 'label' => 'Surat Keluar', 'icon' => 'file-plus'],
             ['permission' => 'arsip_digital.view', 'key' => 'administration_archives', 'label' => 'Arsip Digital & Dokumen', 'icon' => 'folder'],
+            ['permission' => 'pajak_retribusi.view', 'key' => 'administration_revenues', 'label' => 'Pajak & Retribusi', 'icon' => 'chart'],
             ['permission' => 'agenda_desa.view', 'key' => 'administration_agendas', 'label' => 'Agenda Desa', 'icon' => 'calendar'],
             ['permission' => 'pengumuman.view', 'key' => 'administration_announcements', 'label' => 'Pengumuman', 'icon' => 'bell'],
             ['permission' => 'laporan_administrasi.view', 'key' => 'administration_reports', 'label' => 'Laporan Administrasi', 'icon' => 'chart'],
@@ -940,7 +945,7 @@ class Dashboard extends Component
         $recentChanges = (clone $changes)->with('resident')->latest()->limit(5)->get()->map(fn (PopulationChangeRequest $item) => [
             'type' => 'Perubahan Data', 'subject' => $item->resident?->full_name ?? 'Penduduk',
             'number' => $item->source_reference ?: $item->uid, 'status' => $item->status, 'date' => $item->created_at,
-            'page' => 'population_mutations', 'icon' => 'settings',
+            'page' => 'population_residents', 'icon' => 'settings',
         ]);
         $recentSpecialRecords = (clone $specialRecords)->with(['resident', 'familyCard'])->latest()->limit(5)->get()->map(fn (SpecialPopulationRecord $item) => [
             'type' => 'Pendataan Khusus', 'subject' => $item->resident?->full_name ?? ($item->familyCard ? 'KK '.$item->familyCard->number : 'Penduduk'),
@@ -971,6 +976,11 @@ class Dashboard extends Component
                 ['label' => 'Pengumuman Aktif', 'value' => VillageAnnouncement::query()->where('village_id', $village->id)->where('status', 'PUBLISHED')->where(fn (Builder $query) => $query->whereNull('starts_at')->orWhere('starts_at', '<=', now()))->where(fn (Builder $query) => $query->whereNull('ends_at')->orWhere('ends_at', '>', now()))->count()],
                 ['label' => 'Rata-rata SLA Disposisi (jam)', 'value' => $dispositionDurations->isEmpty() ? 0 : round($dispositionDurations->average(), 1)],
             ];
+            if ($user->hasPermission('pajak_retribusi.view')) {
+                $openBills = VillageRevenueBill::query()->where('village_id', $village->id)->whereNotIn('status', ['PAID', 'CANCELLED']);
+                $administrationStats[] = ['label' => 'Tagihan Belum Lunas', 'value' => (clone $openBills)->count()];
+                $administrationStats[] = ['label' => 'Penerimaan Bulan Ini (Rp)', 'value' => (float) VillageRevenuePayment::query()->whereHas('bill', fn (Builder $query) => $query->where('village_id', $village->id))->whereBetween('paid_at', [now()->startOfMonth(), now()->endOfMonth()])->sum('amount')];
+            }
         }
 
         return [
@@ -1033,15 +1043,16 @@ class Dashboard extends Component
                 'stats' => [
                     ['label' => 'Provinsi', 'value' => number_format(Province::count(), 0, ',', '.'), 'tone' => 'green', 'icon' => 'map'],
                     ['label' => 'Kab/Kota', 'value' => number_format(Regency::count(), 0, ',', '.'), 'tone' => 'blue', 'icon' => 'building'],
-                    ['label' => 'Role Sistem', 'value' => '11', 'tone' => 'amber', 'icon' => 'shield'],
-                    ['label' => 'Permission', 'value' => '91', 'tone' => 'rose', 'icon' => 'lock'],
+                    ['label' => 'Role Sistem', 'value' => number_format(Role::count(), 0, ',', '.'), 'tone' => 'amber', 'icon' => 'shield'],
+                    ['label' => 'Permission', 'value' => number_format(Permission::count(), 0, ',', '.'), 'tone' => 'rose', 'icon' => 'lock'],
                 ],
-                'activities' => [
-                    'Master wilayah nasional telah tersedia sampai desa/kelurahan.',
-                    'Role dan permission awal sistem sudah terkonfigurasi.',
-                    'Akun awal operasional tersedia untuk setiap level akses.',
+                'activities' => $this->superAdminActivities(),
+                'quickLinks' => [
+                    ['label' => 'Kelola Master', 'page' => 'master_provinces'],
+                    ['label' => 'Kelola Role', 'page' => 'user_roles'],
+                    ['label' => 'Kelola Pengguna', 'page' => 'user_accounts'],
+                    ['label' => 'Audit Sistem', 'page' => 'user_activities'],
                 ],
-                'quickLinks' => ['Kelola Master', 'Kelola Role', 'Kelola Pengguna', 'Audit Sistem'],
             ],
             'citizen' => [
                 'label' => 'Masyarakat',
@@ -1153,6 +1164,26 @@ class Dashboard extends Component
                 'quickLinks' => ['Lihat Peta Desa', 'Unduh Rekap', 'Cek Laporan', 'Kirim Pengingat'],
             ],
         ];
+    }
+
+    private function superAdminActivities(): array
+    {
+        $activities = UserActivityLog::query()
+            ->with('actor')
+            ->latest('occurred_at')
+            ->limit(3)
+            ->get()
+            ->map(fn (UserActivityLog $activity): array => [
+                'text' => $activity->description ?: str($activity->action)->replace('_', ' ')->headline()->toString(),
+                'time' => ($activity->occurred_at ?: $activity->created_at)?->diffForHumans() ?? 'Waktu tidak tercatat',
+                'actor' => $activity->actor?->name ?? 'Sistem',
+            ])->all();
+
+        return $activities ?: [[
+            'text' => 'Belum ada aktivitas pengguna yang tercatat.',
+            'time' => 'Menunggu aktivitas pertama',
+            'actor' => 'Sistem',
+        ]];
     }
 
     private function canViewPopulation(): bool

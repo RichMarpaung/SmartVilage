@@ -71,6 +71,24 @@ class AdministrationReportsAndAuditTest extends TestCase
             ->call('showPage', 'administration_reports')->assertSee('Laporan Administrasi');
     }
 
+    public function test_super_admin_report_uses_real_cross_village_data_and_status_choices(): void
+    {
+        $operator = $this->user('operator_desa');
+        $this->activate($operator, 'operator_desa');
+        app(ManageIncomingLetter::class)->create($operator, $this->letterPayload('003/TEST/VII/2026', 'Laporan Aktual Super Admin'));
+
+        $superAdmin = $this->user('super_admin');
+        $this->activate($superAdmin, 'super_admin', 'super-admin');
+
+        Livewire::test(Dashboard::class)
+            ->call('showPage', 'administration_reports')
+            ->assertSet('activePage', 'administration_reports')
+            ->assertSee('Laporan Administrasi')
+            ->assertSee('Laporan Aktual Super Admin')
+            ->assertSee('Semua status')
+            ->assertDontSee('Contoh: ARCHIVED');
+    }
+
     private function letterPayload(string $number, string $subject): array
     {
         return ['letter_number' => $number, 'sender_name' => 'Kecamatan', 'sender_institution' => 'Kantor Kecamatan', 'letter_date' => now()->toDateString(), 'received_date' => now()->toDateString(), 'subject' => $subject, 'summary' => 'Ringkasan', 'classification_code' => '005', 'security_level' => 'NORMAL', 'priority' => 'NORMAL'];

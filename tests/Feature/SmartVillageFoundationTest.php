@@ -45,9 +45,12 @@ class SmartVillageFoundationTest extends TestCase
         $superAdmin = Role::with('permissions')->where('code', 'super_admin')->firstOrFail();
         $masyarakat = Role::with('permissions')->where('code', 'masyarakat')->firstOrFail();
 
-        $this->assertCount(91, $superAdmin->permissions);
+        $this->assertCount(57, $superAdmin->permissions);
         $this->assertTrue($masyarakat->permissions->contains('code', 'pelayanan_publik.create'));
         $this->assertFalse($masyarakat->permissions->contains('code', 'master_data.manage'));
+        $this->assertDatabaseMissing('permissions', ['code' => 'masyarakat.manage']);
+        $this->assertDatabaseMissing('permissions', ['code' => 'administrasi_desa.approve']);
+        $this->assertDatabaseHas('permissions', ['code' => 'population.update', 'name' => 'Kependudukan · Ubah']);
     }
 
     public function test_user_seed_assigns_soppeng_scope_and_creates_masyarakat_account(): void
