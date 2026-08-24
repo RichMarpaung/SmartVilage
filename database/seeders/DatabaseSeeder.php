@@ -19,8 +19,10 @@ class DatabaseSeeder extends Seeder
             LocalAreaSeeder::class,
             RolePermissionSeeder::class,
             MasterDataSeeder::class,
-            ResidentSeeder::class,
-            UserSeeder::class,
         ]);
+
+        if (app()->environment(['local', 'testing'])) {
+            $this->call(DemoSeeder::class);
+        }
     }
 }

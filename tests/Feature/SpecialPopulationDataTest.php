@@ -10,6 +10,7 @@ use App\Models\FamilySocioeconomicProfile;
 use App\Models\Resident;
 use App\Models\SpecialPopulationRecord;
 use App\Models\User;
+use App\Support\SensitiveData;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Schema;
@@ -86,7 +87,8 @@ class SpecialPopulationDataTest extends TestCase
             ->set('form.valid_until', '2026-12-31')
             ->call('save')
             ->assertHasNoErrors()
-            ->assertSee('KK 7312020101900000');
+            ->assertSee('KK '.SensitiveData::maskIdentifier('7312020101900000'))
+            ->assertDontSee('KK 7312020101900000');
 
         $record = SpecialPopulationRecord::query()->where('category', 'POVERTY')->firstOrFail();
         $this->assertSame('PENDING', $record->status);

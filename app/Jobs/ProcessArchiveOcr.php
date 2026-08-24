@@ -21,6 +21,9 @@ class ProcessArchiveOcr implements ShouldQueue
 
     public int $timeout = 360;
 
+    /** @var list<int> */
+    public array $backoff = [30, 120, 300];
+
     public function __construct(public readonly int $ocrJobId) {}
 
     public function tries(): int

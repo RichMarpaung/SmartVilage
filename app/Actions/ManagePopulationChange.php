@@ -7,6 +7,7 @@ use App\Models\PopulationChangeRequest;
 use App\Models\Resident;
 use App\Models\User;
 use App\Support\PopulationData;
+use App\Support\PopulationScope;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
@@ -15,6 +16,9 @@ class ManagePopulationChange
 {
     public function create(User $user, array $payload): PopulationChangeRequest
     {
+        abort_unless($user->hasPermission('population.create'), 403);
+        abort_unless(app(PopulationScope::class)->allowsVillage($user, isset($payload['village_id']) ? (int) $payload['village_id'] : null), 403);
+
         return DB::transaction(function () use ($user, $payload): PopulationChangeRequest {
             $payload = PopulationData::normalize($payload);
             $resident = Resident::query()->create([
@@ -23,7 +27,7 @@ class ManagePopulationChange
                 'source_type' => 'MANUAL',
             ]);
 
-            return PopulationChangeRequest::query()->create([
+            $request = PopulationChangeRequest::query()->create([
                 'resident_id' => $resident->id,
                 'type' => 'CREATE',
                 'status' => 'PENDING',
@@ -31,11 +35,17 @@ class ManagePopulationChange
                 'source_type' => 'MANUAL',
                 'submitted_by' => $user->id,
             ]);
+            $this->audit($user, 'population.resident.submit_create', 'Mengajukan data penduduk baru untuk verifikasi desa.', $resident, $request);
+
+            return $request;
         });
     }
 
     public function update(User $user, Resident $resident, array $payload, ?string $category = null): PopulationChangeRequest
     {
+        abort_unless($user->hasPermission('population.update'), 403);
+        abort_unless(app(PopulationScope::class)->allowsResident($user, $resident), 403);
+
         return DB::transaction(function () use ($user, $resident, $payload, $category): PopulationChangeRequest {
             $resident = Resident::query()->lockForUpdate()->findOrFail($resident->id);
             $this->ensureNoPendingRequest($resident);
@@ -44,7 +54,7 @@ class ManagePopulationChange
             if ($resident->verification_status === 'REJECTED') {
                 $resident->update([...$payload, 'verification_status' => 'PENDING']);
 
-                return PopulationChangeRequest::query()->create([
+                $request = PopulationChangeRequest::query()->create([
                     'resident_id' => $resident->id,
                     'type' => 'CREATE',
                     'category' => $category,
@@ -53,6 +63,9 @@ class ManagePopulationChange
                     'source_type' => 'MANUAL',
                     'submitted_by' => $user->id,
                 ]);
+                $this->audit($user, 'population.resident.resubmit', 'Mengajukan ulang perbaikan data penduduk.', $resident, $request);
+
+                return $request;
             }
 
             $beforePayload = PopulationData::fromModel($resident);
@@ -63,7 +76,7 @@ class ManagePopulationChange
                 ]);
             }
 
-            return PopulationChangeRequest::query()->create([
+            $request = PopulationChangeRequest::query()->create([
                 'resident_id' => $resident->id,
                 'type' => 'UPDATE',
                 'category' => $category,
@@ -73,16 +86,22 @@ class ManagePopulationChange
                 'source_type' => 'MANUAL',
                 'submitted_by' => $user->id,
             ]);
+            $this->audit($user, 'population.resident.submit_update', 'Mengajukan perubahan data penduduk.', $resident, $request);
+
+            return $request;
         });
     }
 
     public function archive(User $user, Resident $resident): PopulationChangeRequest
     {
+        abort_unless($user->hasPermission('population.delete'), 403);
+        abort_unless(app(PopulationScope::class)->allowsResident($user, $resident), 403);
+
         return DB::transaction(function () use ($user, $resident): PopulationChangeRequest {
             $resident = Resident::query()->lockForUpdate()->findOrFail($resident->id);
             $this->ensureNoPendingRequest($resident);
 
-            return PopulationChangeRequest::query()->create([
+            $request = PopulationChangeRequest::query()->create([
                 'resident_id' => $resident->id,
                 'type' => 'ARCHIVE',
                 'status' => 'PENDING',
@@ -90,11 +109,17 @@ class ManagePopulationChange
                 'source_type' => 'MANUAL',
                 'submitted_by' => $user->id,
             ]);
+            $this->audit($user, 'population.resident.submit_archive', 'Mengajukan pengarsipan data penduduk.', $resident, $request);
+
+            return $request;
         });
     }
 
     public function approve(User $reviewer, PopulationChangeRequest $request): void
     {
+        abort_unless($reviewer->hasPermission('population.verify'), 403);
+        abort_unless(app(PopulationScope::class)->allowsResident($reviewer, $request->resident), 403);
+
         DB::transaction(function () use ($reviewer, $request): void {
             $request = PopulationChangeRequest::query()->lockForUpdate()->findOrFail($request->id);
             $this->ensurePending($request);
@@ -128,7 +153,7 @@ class ManagePopulationChange
                 FamilyCard::reconcileHead($resident->family_card_number);
 
                 if ($oldPhoto && $oldPhoto !== $resident->photo_path) {
-                    DB::afterCommit(fn () => Storage::disk('public')->delete($oldPhoto));
+                    DB::afterCommit(fn () => Storage::disk('local')->delete($oldPhoto));
                 }
             }
 
@@ -137,7 +162,10 @@ class ManagePopulationChange
                 $resident->archived_by = $reviewer->id;
                 $resident->save();
                 $resident->delete();
-                $resident->user?->update(['is_active' => false]);
+                if ($resident->user) {
+                    $resident->user->update(['is_active' => false]);
+                    app(RevokeUserSessions::class)->handle($resident->user);
+                }
                 FamilyCard::reconcileHead($familyCardNumber);
             }
 
@@ -147,11 +175,15 @@ class ManagePopulationChange
                 'reviewed_at' => now(),
                 'review_note' => null,
             ]);
+            $this->audit($reviewer, 'population.resident.approve', 'Menyetujui perubahan data penduduk.', $resident, $request);
         });
     }
 
     public function reject(User $reviewer, PopulationChangeRequest $request, string $note): void
     {
+        abort_unless($reviewer->hasPermission('population.verify'), 403);
+        abort_unless(app(PopulationScope::class)->allowsResident($reviewer, $request->resident), 403);
+
         DB::transaction(function () use ($reviewer, $request, $note): void {
             $request = PopulationChangeRequest::query()->lockForUpdate()->findOrFail($request->id);
             $this->ensurePending($request);
@@ -166,7 +198,7 @@ class ManagePopulationChange
                 $currentPhoto = $request->before_payload['photo_path'] ?? null;
 
                 if ($proposedPhoto && $proposedPhoto !== $currentPhoto) {
-                    DB::afterCommit(fn () => Storage::disk('public')->delete($proposedPhoto));
+                    DB::afterCommit(fn () => Storage::disk('local')->delete($proposedPhoto));
                 }
             }
 
@@ -176,7 +208,17 @@ class ManagePopulationChange
                 'reviewed_at' => now(),
                 'review_note' => $note,
             ]);
+            $this->audit($reviewer, 'population.resident.reject', 'Menolak perubahan data penduduk.', $resident, $request);
         });
+    }
+
+    private function audit(User $actor, string $action, string $description, Resident $resident, PopulationChangeRequest $request): void
+    {
+        app(RecordUserActivity::class)->handle($actor, $action, $description, $resident, null, [
+            'request_uid' => $request->uid,
+            'request_type' => $request->type,
+            'request_status' => $request->status,
+        ], $resident->village_id);
     }
 
     private function ensureNoPendingRequest(Resident $resident): void

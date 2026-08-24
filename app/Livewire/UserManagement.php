@@ -3,6 +3,7 @@
 namespace App\Livewire;
 
 use App\Actions\RecordUserActivity;
+use App\Actions\RevokeUserSessions;
 use App\Models\District;
 use App\Models\LoginAudit;
 use App\Models\Permission;
@@ -182,7 +183,7 @@ class UserManagement extends Component
         $this->resetValidation();
     }
 
-    public function save(RecordUserActivity $activity): void
+    public function save(RecordUserActivity $activity, RevokeUserSessions $sessions): void
     {
         $this->authorizeSuperAdmin();
         $editing = $this->editingUid ? User::query()->with('roles')->where('uid', $this->editingUid)->firstOrFail() : null;
@@ -217,6 +218,8 @@ class UserManagement extends Component
             ];
             if (! empty($validated['password'])) {
                 $payload['password'] = $validated['password'];
+                $payload['must_change_password'] = true;
+                $payload['password_changed_at'] = null;
             }
             $user = $editing ?: new User;
             $user->fill($payload)->save();
@@ -226,29 +229,42 @@ class UserManagement extends Component
         });
 
         $activity->handle($this->currentUser(), $editing ? 'USER_UPDATED' : 'USER_CREATED', $editing ? 'Data akun pengguna diperbarui.' : 'Akun pengguna dibuat.', $user, $before, $this->userSnapshot($user));
+        $after = $this->userSnapshot($user);
+
+        if ($editing && (! $user->is_active || ! empty($validated['password']) || $before['roles'] !== $after['roles'])) {
+            $sessions->handle($user);
+        }
         $this->closeForm();
         $this->notice = $editing ? 'Akun berhasil diperbarui.' : 'Akun berhasil dibuat.';
         $this->flash++;
     }
 
-    public function toggleStatus(string $uid, RecordUserActivity $activity): void
+    public function toggleStatus(string $uid, RecordUserActivity $activity, RevokeUserSessions $sessions): void
     {
         $this->authorizeSuperAdmin();
         $user = User::query()->where('uid', $uid)->firstOrFail();
         abort_if($user->is($this->currentUser()), 422, 'Akun yang sedang digunakan tidak dapat dinonaktifkan.');
         $before = $this->userSnapshot($user);
         $user->update(['is_active' => ! $user->is_active]);
+        if (! $user->is_active) {
+            $sessions->handle($user);
+        }
         $activity->handle($this->currentUser(), $user->is_active ? 'USER_ACTIVATED' : 'USER_DEACTIVATED', $user->is_active ? 'Akun pengguna diaktifkan.' : 'Akun pengguna dinonaktifkan.', $user, $before, $this->userSnapshot($user->fresh('roles')));
         $this->notice = $user->is_active ? 'Akun diaktifkan.' : 'Akun dinonaktifkan.';
         $this->flash++;
     }
 
-    public function resetPassword(string $uid, RecordUserActivity $activity): void
+    public function resetPassword(string $uid, RecordUserActivity $activity, RevokeUserSessions $sessions): void
     {
         $this->authorizeSuperAdmin();
         $user = User::query()->where('uid', $uid)->firstOrFail();
         $password = Str::password(14, symbols: false);
-        $user->update(['password' => $password]);
+        $user->update([
+            'password' => $password,
+            'must_change_password' => true,
+            'password_changed_at' => null,
+        ]);
+        $sessions->handle($user);
         $activity->handle($this->currentUser(), 'PASSWORD_RESET', 'Password pengguna direset oleh Super Admin.', $user);
         $this->generatedPassword = $password;
         $this->notice = 'Password baru dibuat. Salin sekarang karena hanya ditampilkan sekali.';
@@ -475,7 +491,7 @@ class UserManagement extends Component
 
     private function authorizeSuperAdmin(): void
     {
-        abort_unless($this->currentUser()->roles()->where('code', 'super_admin')->exists(), 403);
+        abort_unless($this->currentUser()->activeRoleCode() === 'super_admin', 403);
     }
 
     private function currentUser(): User

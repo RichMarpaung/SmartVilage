@@ -3,6 +3,7 @@
 namespace App\Livewire;
 
 use App\Actions\ManagePopulationChange;
+use App\Actions\RecordPopulationExternalVerification;
 use App\Models\District;
 use App\Models\Hamlet;
 use App\Models\NeighborhoodUnit;
@@ -62,6 +63,16 @@ class PopulationResidents extends Component
     public bool $healthFormOpen = false;
 
     public array $healthForm = [];
+
+    public bool $externalVerificationOpen = false;
+
+    public string $externalVerificationStatus = 'MATCHED';
+
+    public string $externalVerificationReference = '';
+
+    public string $externalVerificationNotes = '';
+
+    public $externalVerificationEvidence = null;
 
     public ?string $reviewUid = null;
 
@@ -210,7 +221,7 @@ class PopulationResidents extends Component
         $this->validatePendingNik($payload['nik'], $resident?->id);
 
         if ($this->photo) {
-            $payload['photo_path'] = $this->photo->store('population/'.now()->format('Y/m'), 'public');
+            $payload['photo_path'] = $this->photo->store('population/'.now()->format('Y/m'), 'local');
         } else {
             $payload['photo_path'] = $resident?->photo_path;
         }
@@ -227,7 +238,7 @@ class PopulationResidents extends Component
             }
         } catch (\Throwable $exception) {
             if ($this->photo && isset($payload['photo_path'])) {
-                Storage::disk('public')->delete($payload['photo_path']);
+                Storage::disk('local')->delete($payload['photo_path']);
             }
 
             throw $exception;
@@ -260,6 +271,58 @@ class PopulationResidents extends Component
         $this->detailUid = null;
         $this->detailTab = 'summary';
         $this->closeHealthForm();
+        $this->closeExternalVerification();
+    }
+
+    public function openExternalVerification(): void
+    {
+        $this->authorizePermission('population.verify');
+        $this->findScopedResident((string) $this->detailUid);
+        $this->externalVerificationStatus = 'MATCHED';
+        $this->externalVerificationReference = '';
+        $this->externalVerificationNotes = '';
+        $this->externalVerificationEvidence = null;
+        $this->externalVerificationOpen = true;
+        $this->resetValidation();
+    }
+
+    public function closeExternalVerification(): void
+    {
+        $this->externalVerificationOpen = false;
+        $this->externalVerificationEvidence = null;
+        $this->resetValidation();
+    }
+
+    public function saveExternalVerification(RecordPopulationExternalVerification $workflow): void
+    {
+        $this->authorizePermission('population.verify');
+        $resident = $this->findScopedResident((string) $this->detailUid);
+        $validated = $this->validate([
+            'externalVerificationStatus' => ['required', Rule::in(['MATCHED', 'NOT_MATCHED', 'PENDING'])],
+            'externalVerificationReference' => ['nullable', 'string', 'max:255'],
+            'externalVerificationNotes' => ['nullable', 'string', 'max:2000'],
+            'externalVerificationEvidence' => ['nullable', 'file', 'mimes:pdf,jpeg,jpg,png,webp', 'max:5120'],
+        ]);
+        $evidencePath = $this->externalVerificationEvidence?->store('population/external-verifications/'.now()->format('Y/m'), 'local');
+
+        try {
+            $workflow->handle($this->user(), $resident, [
+                'status' => $validated['externalVerificationStatus'],
+                'external_reference' => $validated['externalVerificationReference'],
+                'notes' => $validated['externalVerificationNotes'],
+                'evidence_path' => $evidencePath,
+            ]);
+        } catch (\Throwable $exception) {
+            if ($evidencePath) {
+                Storage::disk('local')->delete($evidencePath);
+            }
+
+            throw $exception;
+        }
+
+        $this->closeExternalVerification();
+        $this->notice = 'Hasil verifikasi eksternal berhasil dicatat tanpa mengubah status verifikasi desa.';
+        $this->flash++;
     }
 
     public function openHealthForm(): void
@@ -460,6 +523,10 @@ class PopulationResidents extends Component
             $form.'hamlet_id' => ['nullable', 'integer', Rule::exists('hamlets', 'id')],
             $form.'neighborhood_unit_id' => ['nullable', 'integer', Rule::exists('neighborhood_units', 'id')],
             $form.'resident_status' => ['required', Rule::in(['PERMANENT', 'TEMPORARY'])],
+            $form.'stay_status' => ['nullable', Rule::in(array_keys($this->staticOptions()['stay_status']))],
+            $form.'residing_since' => ['nullable', 'date', 'before_or_equal:today'],
+            $form.'contact_phone' => ['nullable', 'string', 'regex:/^[0-9+().\-\s]{8,32}$/'],
+            $form.'contact_email' => ['nullable', 'email:rfc', 'max:255'],
             $form.'life_status' => ['required', Rule::in(['ALIVE', 'DECEASED'])],
             $form.'father_name' => $nullableString,
             $form.'father_nik' => ['nullable', 'digits:16'],
@@ -616,7 +683,7 @@ class PopulationResidents extends Component
 
         return $this->scopedResidents(true)
             ->withTrashed()
-            ->with(['village.district.regency.province', 'hamlet', 'neighborhoodUnit', 'verifier', 'changeRequests.submitter', 'changeRequests.reviewer', 'healthMeasurements' => fn ($query) => $query->with('creator')->latest('measured_at')->latest('id')])
+            ->with(['village.district.regency.province', 'hamlet', 'neighborhoodUnit', 'verifier', 'changeRequests.submitter', 'changeRequests.reviewer', 'externalVerifications' => fn ($query) => $query->with('verifier')->latest('verified_at'), 'healthMeasurements' => fn ($query) => $query->with('creator')->latest('measured_at')->latest('id')])
             ->where('uid', $this->detailUid)
             ->firstOrFail();
     }
@@ -655,7 +722,7 @@ class PopulationResidents extends Component
         $user = $this->user();
         $query = PopulationChangeRequest::query();
 
-        if ($user->roles()->where('code', 'super_admin')->exists()) {
+        if ($user->activeRoleCode() === 'super_admin') {
             return $query;
         }
 
@@ -668,7 +735,7 @@ class PopulationResidents extends Component
     {
         $user = $this->user();
 
-        if ($user->roles()->where('code', 'super_admin')->exists()) {
+        if ($user->activeRoleCode() === 'super_admin') {
             return $query;
         }
 
@@ -699,7 +766,7 @@ class PopulationResidents extends Component
         $user = $this->user();
         $query = Village::query();
 
-        if ($user->roles()->where('code', 'super_admin')->exists()) {
+        if ($user->activeRoleCode() === 'super_admin') {
             return $query;
         }
 
@@ -749,6 +816,7 @@ class PopulationResidents extends Component
             'family_relationship' => ['HEAD' => 'Kepala Keluarga', 'HUSBAND' => 'Suami', 'WIFE' => 'Istri', 'CHILD' => 'Anak', 'CHILD_IN_LAW' => 'Menantu', 'GRANDCHILD' => 'Cucu', 'PARENT' => 'Orang Tua', 'PARENT_IN_LAW' => 'Mertua', 'RELATIVE' => 'Famili Lain', 'OTHER' => 'Lainnya'],
             'education' => ['NONE' => 'Tidak/Belum Sekolah', 'ELEMENTARY' => 'SD/Sederajat', 'JUNIOR_HIGH' => 'SMP/Sederajat', 'SENIOR_HIGH' => 'SMA/Sederajat', 'DIPLOMA' => 'Diploma', 'BACHELOR' => 'Sarjana', 'POSTGRADUATE' => 'Pascasarjana'],
             'resident_status' => ['PERMANENT' => 'Tetap', 'TEMPORARY' => 'Sementara'],
+            'stay_status' => ['OWN_HOUSE' => 'Rumah Milik Sendiri', 'RENT' => 'Sewa/Kontrak', 'WITH_FAMILY' => 'Menumpang Keluarga', 'OFFICIAL_RESIDENCE' => 'Rumah Dinas', 'OTHER' => 'Lainnya'],
             'life_status' => ['ALIVE' => 'Hidup', 'DECEASED' => 'Meninggal'],
             'residence_permit_type' => ['KITAS' => 'KITAS', 'KITAP' => 'KITAP'],
         ];

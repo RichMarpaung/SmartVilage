@@ -5,6 +5,7 @@ namespace App\Actions;
 use App\Models\DeathRegistration;
 use App\Models\Resident;
 use App\Models\User;
+use App\Support\PopulationScope;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -13,8 +14,11 @@ class ManageDeathRegistration
 {
     public function submit(User $user, array $payload, ?DeathRegistration $registration = null): DeathRegistration
     {
+        abort_unless($user->isCitizen() || $this->can($user, 'create'), 403);
+
         return DB::transaction(function () use ($user, $payload, $registration): DeathRegistration {
             $resident = Resident::query()->lockForUpdate()->findOrFail($payload['resident_id']);
+            abort_unless(app(PopulationScope::class)->allowsResident($user, $resident), 403);
             $this->ensureCitizenOwnsResident($user, $resident, $registration);
             $this->ensureEligibleResident($resident, $registration);
             if ($user->isCitizen()) {
@@ -44,20 +48,25 @@ class ManageDeathRegistration
                     throw ValidationException::withMessages(['deathForm' => 'Hanya pengajuan yang ditolak yang dapat diperbaiki.']);
                 }
                 $registration->update($attributes);
+                $this->audit($user, 'population.death.resubmit', 'Pengajuan kematian diperbaiki dan diajukan ulang.', $registration, $resident->village_id);
 
                 return $registration->fresh();
             }
 
-            return DeathRegistration::query()->create([
+            $registration = DeathRegistration::query()->create([
                 ...$attributes,
                 'registration_number' => $this->registrationNumber(),
             ]);
+            $this->audit($user, 'population.death.submit', 'Pengajuan kematian dibuat.', $registration, $resident->village_id);
+
+            return $registration;
         });
     }
 
     public function verify(User $reviewer, DeathRegistration $registration, bool $requiresHeadApproval, ?string $reason = null): void
     {
         abort_unless($this->can($reviewer, 'verify'), 403);
+        abort_unless(app(PopulationScope::class)->allowsResident($reviewer, $registration->resident), 403);
         DB::transaction(function () use ($reviewer, $registration, $requiresHeadApproval, $reason): void {
             $registration = DeathRegistration::query()->lockForUpdate()->findOrFail($registration->id);
             $this->ensurePending($registration);
@@ -74,16 +83,19 @@ class ManageDeathRegistration
                 'reviewed_at' => $requiresHeadApproval ? null : now(),
                 'review_note' => null,
             ]);
+            $this->audit($reviewer, 'population.death.verify', 'Pengajuan kematian diverifikasi desa.', $registration, $registration->resident->village_id);
         });
     }
 
     public function approve(User $approver, DeathRegistration $registration): void
     {
         abort_unless($this->can($approver, 'approve'), 403);
+        abort_unless(app(PopulationScope::class)->allowsResident($approver, $registration->resident), 403);
         DB::transaction(function () use ($approver, $registration): void {
             $registration = DeathRegistration::query()->lockForUpdate()->findOrFail($registration->id);
             $this->ensureVerified($registration);
             $registration->update(['status' => 'APPROVED', 'approved_by' => $approver->id, 'approved_at' => now(), 'reviewed_by' => $approver->id, 'reviewed_at' => now(), 'review_note' => null]);
+            $this->audit($approver, 'population.death.approve', 'Pengajuan kematian disetujui sebagai surat desa.', $registration, $registration->resident->village_id);
         });
     }
 
@@ -91,6 +103,7 @@ class ManageDeathRegistration
     {
         $allowed = ($registration->status === 'PENDING' && $this->can($reviewer, 'verify')) || ($registration->status === 'VERIFIED' && $this->can($reviewer, 'approve'));
         abort_unless($allowed, 403);
+        abort_unless(app(PopulationScope::class)->allowsResident($reviewer, $registration->resident), 403);
         DB::transaction(function () use ($reviewer, $registration, $note): void {
             $registration = DeathRegistration::query()->lockForUpdate()->findOrFail($registration->id);
             if (! in_array($registration->status, ['PENDING', 'VERIFIED'], true)) {
@@ -102,7 +115,16 @@ class ManageDeathRegistration
                 'reviewed_at' => now(),
                 'review_note' => trim($note),
             ]);
+            $this->audit($reviewer, 'population.death.reject', 'Pengajuan kematian ditolak.', $registration, $registration->resident->village_id);
         });
+    }
+
+    private function audit(User $actor, string $action, string $description, DeathRegistration $registration, int $villageId): void
+    {
+        app(RecordUserActivity::class)->handle($actor, $action, $description, $registration, after: [
+            'registration_number' => $registration->registration_number,
+            'status' => $registration->status,
+        ], villageId: $villageId);
     }
 
     private function ensureEligibleResident(Resident $resident, ?DeathRegistration $registration): void

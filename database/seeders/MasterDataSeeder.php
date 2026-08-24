@@ -5,8 +5,8 @@ namespace Database\Seeders;
 use App\Models\Institution;
 use App\Models\Position;
 use App\Models\SystemReference;
-use Illuminate\Database\Seeder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Seeder;
 use Illuminate\Support\Str;
 
 class MasterDataSeeder extends Seeder

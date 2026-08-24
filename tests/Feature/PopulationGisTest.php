@@ -1,0 +1,56 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Actions\RecordFamilyCardLocation;
+use App\Livewire\PopulationGis;
+use App\Models\FamilyCard;
+use App\Models\User;
+use Database\Seeders\DatabaseSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Livewire\Livewire;
+use Symfony\Component\HttpKernel\Exception\HttpException;
+use Tests\TestCase;
+
+class PopulationGisTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->seed(DatabaseSeeder::class);
+    }
+
+    public function test_operator_records_versioned_private_family_location_with_consent(): void
+    {
+        $operator = $this->activate('operator_desa');
+        $card = FamilyCard::query()->where('village_id', $operator->scope_id)->firstOrFail();
+        $recorder = app(RecordFamilyCardLocation::class);
+        $recorder->handle($operator, $card, ['latitude' => -5.147665, 'longitude' => 119.432732, 'accuracy_meters' => 8, 'privacy_consent_reference' => 'CONSENT-001']);
+        $recorder->handle($operator, $card, ['latitude' => -5.147700, 'longitude' => 119.432800, 'accuracy_meters' => 5, 'privacy_consent_reference' => 'CONSENT-002']);
+
+        $this->assertSame(2, $card->locations()->count());
+        $this->assertSame(1, $card->locations()->where('is_current', true)->count());
+        $this->assertDatabaseHas('user_activity_logs', ['action' => 'FAMILY_CARD_LOCATION_RECORDED']);
+        Livewire::test(PopulationGis::class)->assertSee('Titik rumah tidak pernah ditampilkan');
+    }
+
+    public function test_role_without_gis_permission_cannot_record_coordinates(): void
+    {
+        $petugas = $this->activate('petugas_loket');
+        $card = FamilyCard::query()->firstOrFail();
+
+        $this->expectException(HttpException::class);
+        app(RecordFamilyCardLocation::class)->handle($petugas, $card, ['latitude' => -5, 'longitude' => 119, 'privacy_consent_reference' => 'X']);
+    }
+
+    private function activate(string $username): User
+    {
+        $user = User::query()->where('username', $username)->firstOrFail();
+        $this->actingAs($user);
+        session(['smart_village_role' => 'village', 'smart_village_role_code' => $username, 'smart_village_user_id' => $user->id]);
+
+        return $user;
+    }
+}

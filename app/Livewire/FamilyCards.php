@@ -1005,7 +1005,7 @@ class FamilyCards extends Component
     private function applyScope(Builder $query): Builder
     {
         $user = $this->user();
-        if ($user->roles()->where('code', 'super_admin')->exists()) {
+        if ($user->activeRoleCode() === 'super_admin') {
             return $query;
         }
 
@@ -1021,7 +1021,7 @@ class FamilyCards extends Component
     {
         $user = $this->user();
         $query = Village::query();
-        if ($user->roles()->where('code', 'super_admin')->exists()) {
+        if ($user->activeRoleCode() === 'super_admin') {
             return $query;
         }
 

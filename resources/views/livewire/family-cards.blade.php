@@ -50,8 +50,8 @@
                 <tbody>
                     @forelse ($table['rows'] as $card)
                         <tr class="border-t border-stone-100 transition hover:bg-emerald-50/40">
-                            <td class="px-5 py-4 font-bold tabular-nums text-stone-800">{{ $card->number }}</td>
-                            <td class="px-5 py-4"><p class="text-sm font-semibold text-stone-800">{{ $card->head?->full_name ?? 'Belum ditentukan' }}</p><p class="mt-0.5 text-xs tabular-nums text-stone-400">{{ $card->head?->nik ?? '-' }}</p></td>
+                            <td class="px-5 py-4 font-bold tabular-nums text-stone-800">{{ \App\Support\SensitiveData::maskIdentifier($card->number) }}</td>
+                            <td class="px-5 py-4"><p class="text-sm font-semibold text-stone-800">{{ $card->head?->full_name ?? 'Belum ditentukan' }}</p><p class="mt-0.5 text-xs tabular-nums text-stone-400">{{ \App\Support\SensitiveData::maskIdentifier($card->head?->nik) }}</p></td>
                             <td class="px-5 py-4"><p class="text-sm font-medium text-stone-700">{{ $card->village?->name ?? '-' }}{{ $card->hamlet ? ' · '.$card->hamlet->name : '' }}</p><p class="mt-0.5 max-w-xs truncate text-xs text-stone-400">{{ $card->address }}</p></td>
                             <td class="px-5 py-4 text-center text-sm font-bold tabular-nums text-stone-700">{{ $card->members_count }}</td>
                             <td class="px-5 py-4"><x-workflow-status :status="$card->status" context="family_card_verification" :label="$card->status === 'ACTIVE' ? 'Aktif' : 'Tidak aktif'" /></td>

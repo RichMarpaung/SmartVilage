@@ -5,6 +5,8 @@ namespace App\Actions;
 use App\Models\LoginAudit;
 use App\Models\User;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 class AuthenticatePortalUser
@@ -47,6 +49,17 @@ class AuthenticatePortalUser
      */
     public function handle(string $login, string $password): array
     {
+        $throttleKey = $this->throttleKey($login);
+
+        if (RateLimiter::tooManyAttempts($throttleKey, 5)) {
+            $seconds = RateLimiter::availableIn($throttleKey);
+            $this->recordAttempt('unified', $login, null, 'FAILED', 'THROTTLED');
+
+            throw ValidationException::withMessages([
+                'login' => "Terlalu banyak percobaan masuk. Coba lagi dalam {$seconds} detik.",
+            ]);
+        }
+
         $user = User::query()
             ->where('email', $login)
             ->orWhere('username', $login)
@@ -55,6 +68,7 @@ class AuthenticatePortalUser
             ->first();
 
         if (! $user || ! Hash::check($password, $user->password)) {
+            RateLimiter::hit($throttleKey, 60);
             $this->recordAttempt('unified', $login, $user, 'FAILED', 'INVALID_CREDENTIALS');
             throw ValidationException::withMessages([
                 'login' => 'Identitas atau password tidak sesuai.',
@@ -62,6 +76,7 @@ class AuthenticatePortalUser
         }
 
         if (! $user->is_active) {
+            RateLimiter::hit($throttleKey, 60);
             $this->recordAttempt('unified', $login, $user, 'FAILED', 'INACTIVE_ACCOUNT');
             throw ValidationException::withMessages([
                 'login' => 'Akun tidak aktif.',
@@ -72,6 +87,7 @@ class AuthenticatePortalUser
             [$roleCode, $portal] = $resolved;
 
             $this->recordAttempt($portal, $login, $user, 'SUCCESS');
+            RateLimiter::clear($throttleKey);
 
             return [$user, $roleCode, $portal];
         }
@@ -82,8 +98,15 @@ class AuthenticatePortalUser
         ]);
     }
 
+    private function throttleKey(string $login): string
+    {
+        $identifier = Str::lower(trim($login));
+
+        return 'login:'.hash('sha256', $identifier.'|'.request()->ip());
+    }
+
     /**
-     * @return array{0: string, 1: string}|null  [roleCode, portal]
+     * @return array{0: string, 1: string}|null [roleCode, portal]
      */
     public function resolvePortal(User $user): ?array
     {

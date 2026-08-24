@@ -10,6 +10,7 @@ use App\Models\NeighborhoodUnit;
 use App\Models\Position;
 use App\Models\Resident;
 use App\Models\User;
+use App\Models\Village;
 use Database\Seeders\DatabaseSeeder;
 use Database\Seeders\TestCitizenSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -212,10 +213,15 @@ class SmartVillageAppTest extends TestCase
 
     public function test_dashboard_renders_role_specific_content(): void
     {
-        $this->withSession([
+        $this->seed(DatabaseSeeder::class);
+        $citizen = User::query()->where('username', 'masyarakat')->firstOrFail();
+
+        $this->actingAs($citizen)->withSession([
             'smart_village_role' => 'citizen',
-            'smart_village_user_name' => 'Warga Desa',
-            'smart_village_user_email' => 'warga@smart-village.test',
+            'smart_village_role_code' => 'masyarakat',
+            'smart_village_user_id' => $citizen->id,
+            'smart_village_user_name' => $citizen->name,
+            'smart_village_user_email' => $citizen->email,
         ])
             ->get('/dashboard')
             ->assertOk()
@@ -337,18 +343,50 @@ class SmartVillageAppTest extends TestCase
     public function test_dashboard_keeps_active_master_page_from_url_on_refresh(): void
     {
         $this->seed(DatabaseSeeder::class);
+        $admin = User::query()->where('username', 'admin_kabupaten')->firstOrFail();
 
-        $this->withSession([
+        $this->actingAs($admin)->withSession([
             'smart_village_role' => 'regency',
             'smart_village_role_code' => 'admin_kabupaten',
-            'smart_village_user_name' => 'Admin Kabupaten',
-            'smart_village_user_email' => 'admin.kabupaten@smart-village.test',
+            'smart_village_user_id' => $admin->id,
+            'smart_village_user_name' => $admin->name,
+            'smart_village_user_email' => $admin->email,
         ])
             ->get('/dashboard?page=master_regencies')
             ->assertOk()
             ->assertSee('Data Kabupaten')
             ->assertDontSee('Tambah Data')
             ->assertDontSee('Kelola seluruh konfigurasi Smart Village');
+    }
+
+    public function test_district_dashboard_uses_current_scoped_data_instead_of_example_numbers(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+        $admin = User::query()->where('username', 'admin_kecamatan')->firstOrFail();
+        $expectedVillages = Village::query()->where('district_id', $admin->scope_id)->count();
+        $expectedResidents = Resident::query()
+            ->whereHas('village', fn ($query) => $query->where('district_id', $admin->scope_id))
+            ->where('verification_status', 'VERIFIED')
+            ->where('life_status', 'ALIVE')
+            ->count();
+
+        $this->actingAs($admin);
+        session([
+            'smart_village_role' => 'district',
+            'smart_village_role_code' => 'admin_kecamatan',
+            'smart_village_user_id' => $admin->id,
+            'smart_village_user_name' => $admin->name,
+        ]);
+
+        Livewire::test(Dashboard::class)
+            ->assertViewHas('config', function (array $config) use ($expectedVillages, $expectedResidents): bool {
+                $stats = collect($config['stats'])->pluck('value', 'label');
+
+                return $stats['Desa Dibina'] === number_format($expectedVillages, 0, ',', '.')
+                    && $stats['Penduduk Aktif'] === number_format($expectedResidents, 0, ',', '.');
+            })
+            ->assertDontSee('Desa Sukamaju mengirim rekap layanan mingguan.')
+            ->assertSee('Ringkasan dihitung langsung dari data sistem sesuai cakupan wilayah akun.');
     }
 
     public function test_dashboard_master_crud_for_position_data(): void
@@ -405,10 +443,12 @@ class SmartVillageAppTest extends TestCase
             'smart_village_user_name' => 'Staf Desa',
             'smart_village_user_email' => 'desa@smart-village.test',
         ])
-            ->get('/logout')
+            ->post('/logout')
             ->assertRedirect(route('home'));
 
         $this->assertFalse(session()->has('smart_village_role'));
         $this->assertGuest();
+
+        $this->get('/logout')->assertMethodNotAllowed();
     }
 }

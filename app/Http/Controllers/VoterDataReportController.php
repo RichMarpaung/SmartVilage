@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Resident;
 use App\Models\User;
+use App\Support\SafeCsv;
 use App\Support\VoterDataQuery;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Database\Eloquent\Builder;
@@ -32,12 +33,12 @@ class VoterDataReportController extends Controller
         return response()->streamDownload(function () use ($user, $date, $request): void {
             $stream = fopen('php://output', 'w');
             fwrite($stream, "\xEF\xBB\xBF");
-            fputcsv($stream, ['No', 'NIK', 'Nomor KK', 'Nama', 'Jenis Kelamin', 'Tanggal Lahir', 'Usia', 'Status Perkawinan', 'Alamat', 'Desa/Kelurahan', 'Dusun', 'RT', 'RW', 'Dasar Potensial'], ';');
+            SafeCsv::write($stream, ['No', 'NIK', 'Nomor KK', 'Nama', 'Jenis Kelamin', 'Tanggal Lahir', 'Usia', 'Status Perkawinan', 'Alamat', 'Desa/Kelurahan', 'Dusun', 'RT', 'RW', 'Dasar Potensial']);
             $number = 0;
             $this->query($user, $date, $request)->with(['village', 'hamlet', 'neighborhoodUnit'])->orderBy('full_name')->chunk(500, function ($residents) use ($stream, $date, &$number): void {
                 foreach ($residents as $resident) {
                     $number++;
-                    fputcsv($stream, [$number, $resident->nik, $resident->family_card_number, $resident->full_name, $resident->gender === 'MALE' ? 'Laki-laki' : 'Perempuan', $resident->birth_date?->format('d/m/Y'), $resident->birth_date?->diffInYears($date), $this->maritalLabel($resident->marital_status), $resident->current_address, $resident->village?->name, $resident->hamlet?->name, $resident->neighborhoodUnit?->rt, $resident->neighborhoodUnit?->rw, $this->eligibilityBasis($resident, $date)], ';');
+                    SafeCsv::write($stream, [$number, $resident->nik, $resident->family_card_number, $resident->full_name, $resident->gender === 'MALE' ? 'Laki-laki' : 'Perempuan', $resident->birth_date?->format('d/m/Y'), $resident->birth_date?->diffInYears($date), $this->maritalLabel($resident->marital_status), $resident->current_address, $resident->village?->name, $resident->hamlet?->name, $resident->neighborhoodUnit?->rt, $resident->neighborhoodUnit?->rw, $this->eligibilityBasis($resident, $date)]);
                 }
             });
             fclose($stream);

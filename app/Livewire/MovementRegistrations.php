@@ -475,7 +475,7 @@ class MovementRegistrations extends Component
     {
         $user = $this->user();
         $query = Village::query();
-        if ($user->roles()->where('code', 'super_admin')->exists()) {
+        if ($user->activeRoleCode() === 'super_admin') {
             return $query;
         }
 

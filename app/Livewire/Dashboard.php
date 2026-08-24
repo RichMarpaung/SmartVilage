@@ -369,8 +369,10 @@ class Dashboard extends Component
     private function populationMenu(): array
     {
         $children = [
+            ['key' => 'population_inbox', 'label' => 'Inbox Verifikasi', 'icon' => 'bell'],
             ['key' => 'population_residents', 'label' => 'Data Penduduk', 'icon' => 'users'],
             ['key' => 'population_family_cards', 'label' => 'Kartu Keluarga', 'icon' => 'file'],
+            ['key' => 'population_documents', 'label' => 'Dokumen Penduduk', 'icon' => 'file-plus'],
         ];
 
         // Permohonan surat memiliki satu pintu utama di Pelayanan Publik. Alias
@@ -389,6 +391,14 @@ class Dashboard extends Component
             ['key' => 'population_statistics', 'label' => 'Statistik Kependudukan', 'icon' => 'chart'],
         ]);
 
+        if ($this->hasPermission('gis_penduduk.view')) {
+            $children[] = ['key' => 'population_gis', 'label' => 'Lokasi Alamat KK', 'icon' => 'map'];
+        }
+
+        if ($this->hasPermission('population.approve')) {
+            $children[] = ['key' => 'population_reconciliations', 'label' => 'Rekonsiliasi Dukcapil', 'icon' => 'check'];
+        }
+
         if ($this->hasPermission('laporan.view')) {
             $children[] = ['key' => 'population_reports', 'label' => 'Laporan Kependudukan', 'icon' => 'file'];
         }
@@ -405,7 +415,9 @@ class Dashboard extends Component
     {
         $children = [
             ['key' => 'public_service_dashboard', 'label' => 'Dashboard Pelayanan', 'icon' => 'home'],
+            ['key' => 'population_inbox', 'label' => 'Inbox Verifikasi', 'icon' => 'bell'],
             ['key' => 'public_service_applications', 'label' => 'Permohonan', 'icon' => 'file'],
+            ['key' => 'population_documents', 'label' => 'Pengajuan Dokumen Dukcapil', 'icon' => 'file-plus'],
         ];
 
         return [
@@ -1010,6 +1022,9 @@ class Dashboard extends Component
 
     private function configs(): array
     {
+        $districtDashboard = $this->regionalDashboardData('district');
+        $regencyDashboard = $this->regionalDashboardData('regency');
+
         return [
             'super-admin' => [
                 'label' => 'Super Admin',
@@ -1067,6 +1082,7 @@ class Dashboard extends Component
                             ['key' => 'citizen_births', 'label' => 'Surat Kelahiran', 'icon' => 'spark'],
                             ['key' => 'citizen_deaths', 'label' => 'Surat Kematian', 'icon' => 'file'],
                             ['key' => 'citizen_movements', 'label' => 'Surat Pindah Keluar', 'icon' => 'arrow-right'],
+                            ['key' => 'population_documents', 'label' => 'Dokumen Dukcapil', 'icon' => 'file-plus'],
                         ],
                     ],
                     ['key' => 'citizen_status', 'label' => 'Status Pengajuan', 'icon' => 'clock'],
@@ -1120,18 +1136,9 @@ class Dashboard extends Component
                     ...($this->canViewPopulation() ? [$this->populationMenu()] : []),
                     ...($this->canViewAdministration() ? [$this->administrationMenu()] : []),
                 ],
-                'stats' => [
-                    ['label' => 'Desa Dibina', 'value' => '12', 'tone' => 'green', 'icon' => 'building'],
-                    ['label' => 'Rekap Masuk', 'value' => '64', 'tone' => 'blue', 'icon' => 'file'],
-                    ['label' => 'Layanan Selesai', 'value' => '92%', 'tone' => 'amber', 'icon' => 'check'],
-                    ['label' => 'Perlu Tindak Lanjut', 'value' => '4', 'tone' => 'rose', 'icon' => 'bell'],
-                ],
-                'activities' => [
-                    'Desa Sukamaju mengirim rekap layanan mingguan.',
-                    'Dua desa memperbarui data kependudukan.',
-                    'Rekap administrasi kecamatan sedang disusun.',
-                ],
-                'quickLinks' => ['Lihat Data Desa', 'Unduh Rekap', 'Kirim Pengingat', 'Cek Statistik'],
+                'stats' => $districtDashboard['stats'],
+                'activities' => $districtDashboard['activities'],
+                'quickLinks' => [['label' => 'Lihat Data Desa', 'page' => 'master_villages'], ['label' => 'Cek Statistik', 'page' => 'population_statistics']],
             ],
             'regency' => [
                 'label' => 'Kabupaten',
@@ -1150,19 +1157,60 @@ class Dashboard extends Component
                     ...($this->canViewPopulation() ? [$this->populationMenu()] : []),
                     ...($this->canViewAdministration() ? [$this->administrationMenu()] : []),
                 ],
-                'stats' => [
-                    ['label' => 'Desa Terpantau', 'value' => '48', 'tone' => 'green', 'icon' => 'map'],
-                    ['label' => 'Laporan Masuk', 'value' => '126', 'tone' => 'blue', 'icon' => 'file'],
-                    ['label' => 'Layanan Selesai', 'value' => '89%', 'tone' => 'amber', 'icon' => 'check'],
-                    ['label' => 'Perlu Tinjauan', 'value' => '7', 'tone' => 'rose', 'icon' => 'bell'],
-                ],
-                'activities' => [
-                    'Desa Mekar Jaya mengirim rekap layanan bulanan.',
-                    'Tiga desa memperbarui statistik kependudukan.',
-                    'Laporan administrasi triwulan sedang dikompilasi.',
-                ],
-                'quickLinks' => ['Lihat Peta Desa', 'Unduh Rekap', 'Cek Laporan', 'Kirim Pengingat'],
+                'stats' => $regencyDashboard['stats'],
+                'activities' => $regencyDashboard['activities'],
+                'quickLinks' => [['label' => 'Lihat Data Desa', 'page' => 'master_villages'], ['label' => 'Cek Statistik', 'page' => 'population_statistics']],
             ],
+        ];
+    }
+
+    private function regionalDashboardData(string $scopeType): array
+    {
+        $user = $this->currentUser();
+        if (! $user instanceof User || $user->scope_type !== $scopeType || ! $user->scope_id) {
+            return ['stats' => [], 'activities' => []];
+        }
+
+        $villageIds = Village::query()
+            ->when($scopeType === 'district', fn (Builder $query) => $query->where('district_id', $user->scope_id))
+            ->when($scopeType === 'regency', fn (Builder $query) => $query->whereHas('district', fn (Builder $query) => $query->where('regency_id', $user->scope_id)))
+            ->select('villages.id');
+        $villageCount = (clone $villageIds)->count();
+        $residents = Resident::query()->whereIn('village_id', clone $villageIds)->where('verification_status', 'VERIFIED')->where('life_status', 'ALIVE')->count();
+
+        $births = BirthRegistration::query()->whereHas('familyCard', fn (Builder $query) => $query->whereIn('village_id', clone $villageIds));
+        $deaths = DeathRegistration::query()->whereHas('resident', fn (Builder $query) => $query->whereIn('village_id', clone $villageIds));
+        $movements = MovementRegistration::query()->where(fn (Builder $query) => $query
+            ->whereIn('origin_village_id', clone $villageIds)
+            ->orWhereIn('destination_village_id', clone $villageIds));
+        $services = [$births, $deaths, $movements];
+        $completedThisMonth = collect($services)->sum(fn (Builder $query) => (clone $query)->where('status', 'APPROVED')->whereBetween('approved_at', [now()->startOfMonth(), now()->endOfMonth()])->count());
+        $pending = collect($services)->sum(fn (Builder $query) => (clone $query)->whereIn('status', ['PENDING', 'VERIFIED'])->count());
+
+        $activities = UserActivityLog::query()
+            ->with('actor')
+            ->whereIn('village_id', clone $villageIds)
+            ->latest('occurred_at')
+            ->limit(3)
+            ->get()
+            ->map(fn (UserActivityLog $activity): array => [
+                'text' => $activity->description ?: str($activity->action)->replace('_', ' ')->headline()->toString(),
+                'time' => ($activity->occurred_at ?: $activity->created_at)?->diffForHumans() ?? 'Waktu tidak tercatat',
+                'actor' => $activity->actor?->name ?? 'Sistem',
+            ])->all();
+
+        if ($activities === []) {
+            $activities[] = ['text' => 'Belum ada aktivitas operasional pada cakupan wilayah ini.', 'time' => 'Menunggu aktivitas pertama', 'actor' => 'Sistem'];
+        }
+
+        return [
+            'stats' => [
+                ['label' => $scopeType === 'district' ? 'Desa Dibina' : 'Desa Terpantau', 'value' => number_format($villageCount, 0, ',', '.'), 'tone' => 'green', 'icon' => 'building'],
+                ['label' => 'Penduduk Aktif', 'value' => number_format($residents, 0, ',', '.'), 'tone' => 'blue', 'icon' => 'users'],
+                ['label' => 'Selesai Bulan Ini', 'value' => number_format($completedThisMonth, 0, ',', '.'), 'tone' => 'amber', 'icon' => 'check'],
+                ['label' => 'Perlu Tindak Lanjut', 'value' => number_format($pending, 0, ',', '.'), 'tone' => 'rose', 'icon' => 'bell'],
+            ],
+            'activities' => $activities,
         ];
     }
 

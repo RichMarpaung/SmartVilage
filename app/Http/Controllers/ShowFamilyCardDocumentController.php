@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\RecordUserActivity;
 use App\Models\FamilyCardDocument;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
@@ -21,7 +22,7 @@ class ShowFamilyCardDocumentController extends Controller
             ->where('uid', $uid)
             ->where('verification_status', 'VERIFIED');
 
-        if (! $user->roles()->where('code', 'super_admin')->exists()) {
+        if ($user->activeRoleCode() !== 'super_admin') {
             $query->whereHas('familyCard', function (Builder $query) use ($user): void {
                 match ($user->scope_type) {
                     'village' => $query->where('village_id', $user->scope_id),
@@ -34,11 +35,12 @@ class ShowFamilyCardDocumentController extends Controller
 
         $document = $query->firstOrFail();
         abort_unless(Storage::disk('local')->exists($document->pdf_path), 404);
+        app(RecordUserActivity::class)->handle($user, 'FAMILY_CARD_DOCUMENT_OPENED', 'Dokumen KK privat dibuka.', $document, villageId: $document->familyCard->village_id);
 
         return Storage::disk('local')->response(
             $document->pdf_path,
             'KK-'.$document->familyCard->number.'.pdf',
-            ['Content-Type' => 'application/pdf', 'Content-Disposition' => 'inline'],
+            ['Content-Type' => 'application/pdf', 'Content-Disposition' => 'inline', 'Cache-Control' => 'private, no-store'],
         );
     }
 }

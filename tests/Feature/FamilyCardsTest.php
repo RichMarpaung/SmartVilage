@@ -10,6 +10,7 @@ use App\Models\FamilySocioeconomicProfile;
 use App\Models\PopulationChangeRequest;
 use App\Models\Resident;
 use App\Models\User;
+use App\Support\SensitiveData;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -48,7 +49,8 @@ class FamilyCardsTest extends TestCase
             ->call('showPage', 'population_family_cards')
             ->assertSet('activePage', 'population_family_cards')
             ->assertSee('Total Kartu Keluarga')
-            ->assertSee('7312020101900000');
+            ->assertSee(SensitiveData::maskIdentifier('7312020101900000'))
+            ->assertDontSee('7312020101900000');
     }
 
     public function test_operator_can_record_versioned_family_socioeconomic_data(): void
@@ -106,7 +108,8 @@ class FamilyCardsTest extends TestCase
             ->set('familyCardForm.address', 'Dusun Katangka')
             ->call('save')
             ->assertHasNoErrors()
-            ->assertSee('7306010202900000');
+            ->assertSee(SensitiveData::maskIdentifier('7306010202900000'))
+            ->assertDontSee('7306010202900000');
 
         $card = FamilyCard::query()->where('number', '7306010202900000')->firstOrFail();
 
@@ -154,7 +157,8 @@ class FamilyCardsTest extends TestCase
             'family-search' => $card->number,
         ])->test(FamilyCards::class)
             ->assertSet('search', $card->number)
-            ->assertSee($card->number)
+            ->assertSee(SensitiveData::maskIdentifier($card->number))
+            ->assertDontSee($card->number)
             ->assertSet('page', 1);
     }
 

@@ -28,7 +28,7 @@ final class VoterDataQuery
     public static function scopedVillages(User $user): Builder
     {
         $query = Village::query();
-        if ($user->roles()->where('code', 'super_admin')->exists()) {
+        if ($user->activeRoleCode() === 'super_admin') {
             return $query;
         }
 

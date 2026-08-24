@@ -106,9 +106,12 @@
                             </div>
                         </div>
 
-                        <a href="{{ route('logout') }}" class="group hidden h-11 w-11 shrink-0 cursor-pointer place-items-center rounded-2xl border border-stone-200/80 bg-white/70 text-stone-500 shadow-sm ring-1 ring-white/40 transition hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600 lg:grid" title="Keluar">
-                            <x-icon name="arrow-right" class="h-5 w-5 transition duration-300 group-hover:translate-x-0.5" />
-                        </a>
+                        <form method="POST" action="{{ route('logout') }}" class="hidden lg:block">
+                            @csrf
+                            <button type="submit" class="group grid h-11 w-11 shrink-0 cursor-pointer place-items-center rounded-2xl border border-stone-200/80 bg-white/70 text-stone-500 shadow-sm ring-1 ring-white/40 transition hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600" title="Keluar" aria-label="Keluar dari Smart Village">
+                                <x-icon name="arrow-right" class="h-5 w-5 transition duration-300 group-hover:translate-x-0.5" />
+                            </button>
+                        </form>
 
                         {{-- Mobile: notifikasi & keluar dikelompokkan di tombol titik-tiga --}}
                         <div class="relative lg:hidden" x-data="{ menuOpen: false }" @click.outside="menuOpen = false" @keydown.escape.window="menuOpen = false">
@@ -125,10 +128,13 @@
                                 @if($role !== 'citizen')
                                     <button type="button" class="flex w-full cursor-pointer items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-stone-700 transition hover:bg-emerald-50 hover:text-emerald-800"><x-icon name="bell" class="h-4 w-4" /> Notifikasi</button>
                                 @endif
-                                <a href="{{ route('logout') }}" class="flex w-full cursor-pointer items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-rose-600 transition hover:bg-rose-50">
-                                    <x-icon name="logout" class="h-4 w-4" />
-                                    Keluar
-                                </a>
+                                <form method="POST" action="{{ route('logout') }}">
+                                    @csrf
+                                    <button type="submit" class="flex w-full cursor-pointer items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-rose-600 transition hover:bg-rose-50">
+                                        <x-icon name="logout" class="h-4 w-4" />
+                                        Keluar
+                                    </button>
+                                </form>
                             </div>
                         </div>
                     </div>
@@ -193,7 +199,7 @@
                 </section>
                 <p class="mt-2 flex items-center gap-1.5 text-xs font-medium text-stone-400">
                     <span class="h-1 w-1 rounded-full bg-stone-300"></span>
-                    {{ $role === 'super-admin' ? 'Ringkasan dihitung langsung dari data sistem saat ini.' : ($role === 'citizen' ? 'Ringkasan dihitung dari pengajuan dan Data Penduduk akun Anda.' : 'Angka ringkasan masih menggunakan data contoh.') }}
+                    {{ $role === 'super-admin' ? 'Ringkasan dihitung langsung dari data sistem saat ini.' : ($role === 'citizen' ? 'Ringkasan dihitung dari pengajuan dan Data Penduduk akun Anda.' : 'Ringkasan dihitung langsung dari data sistem sesuai cakupan wilayah akun.') }}
                 </p>
 
                 <section class="mt-6 grid gap-6 xl:grid-cols-[1.2fr_0.8fr]">
@@ -208,7 +214,7 @@
                                     <span class="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75"></span>
                                     <span class="relative inline-flex h-1.5 w-1.5 rounded-full bg-emerald-500"></span>
                                 </span>
-                                Hari ini
+                                Terbaru
                             </x-badge>
                         </div>
                         <div class="relative space-y-2 before:absolute before:bottom-4 before:left-[1.45rem] before:top-4 before:w-px before:bg-gradient-to-b before:from-emerald-200 before:via-emerald-100 before:to-transparent">
@@ -294,8 +300,14 @@
                     @include('livewire.partials.village-profile')
                 @elseif ($activePage === 'population_residents')
                     <livewire:population-residents />
+                @elseif ($activePage === 'population_inbox')
+                    <livewire:population-workflow-inbox />
                 @elseif ($activePage === 'population_family_cards')
                     <livewire:family-cards />
+                @elseif ($activePage === 'population_documents')
+                    <livewire:resident-documents />
+                @elseif ($activePage === 'population_gis')
+                    <livewire:population-gis />
                 @elseif ($activePage === 'population_births')
                     <livewire:birth-registrations />
                 @elseif ($activePage === 'population_deaths')
@@ -308,6 +320,8 @@
                     <livewire:voter-data />
                 @elseif ($activePage === 'population_statistics')
                     <livewire:population-statistics />
+                @elseif ($activePage === 'population_reconciliations')
+                    <livewire:population-reconciliations />
                 @elseif ($activePage === 'population_reports')
                     <livewire:population-reports />
                 @elseif (str_starts_with($activePage, 'administration_'))

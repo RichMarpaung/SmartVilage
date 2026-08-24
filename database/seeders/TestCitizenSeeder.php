@@ -8,6 +8,7 @@ use App\Models\User;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
+use RuntimeException;
 
 /**
  * Backward-compatible citizen fixture for tests that seed it explicitly.
@@ -17,6 +18,10 @@ class TestCitizenSeeder extends Seeder
 {
     public function run(): void
     {
+        if (app()->environment('production')) {
+            throw new RuntimeException('TestCitizenSeeder tidak boleh dijalankan di lingkungan production.');
+        }
+
         $resident = Resident::where('nik', '7312020101900001')->firstOrFail();
         $role = Role::where('code', 'masyarakat')->firstOrFail();
 

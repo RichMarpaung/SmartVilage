@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\RecordUserActivity;
 use App\Models\OutgoingLetterVersion;
 use App\Models\User;
 use App\Support\AdministrationScope;
@@ -17,9 +18,10 @@ class ShowOutgoingLetterVersionController extends Controller
         $version = OutgoingLetterVersion::query()->with('outgoingLetter')->where('uid', $uid)->firstOrFail();
         abort_unless($scope->allowsVillage($user, $version->outgoingLetter->village_id), 403);
         abort_unless(Storage::disk($version->disk)->exists($version->path), 404);
+        app(RecordUserActivity::class)->handle($user, 'OUTGOING_LETTER_VERSION_OPENED', 'Versi surat keluar dibuka.', $version->outgoingLetter);
 
         return Storage::disk($version->disk)->response($version->path, $version->original_name, [
-            'Content-Type' => $version->mime_type, 'X-Content-Type-Options' => 'nosniff',
+            'Content-Type' => $version->mime_type, 'X-Content-Type-Options' => 'nosniff', 'Cache-Control' => 'private, no-store',
         ]);
     }
 }

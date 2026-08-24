@@ -12,7 +12,8 @@ final class PopulationData
         'marriage_registration_status',
         'family_relationship', 'occupation', 'education', 'has_disability',
         'disability_description', 'current_address', 'previous_address', 'village_id',
-        'hamlet_id', 'neighborhood_unit_id', 'resident_status', 'father_name', 'father_nik',
+        'hamlet_id', 'neighborhood_unit_id', 'resident_status', 'stay_status', 'residing_since',
+        'contact_phone', 'contact_email', 'father_name', 'father_nik',
         'mother_name', 'mother_nik', 'has_birth_certificate', 'birth_certificate_number',
         'has_marriage_certificate', 'marriage_certificate_number', 'marriage_date',
         'has_divorce_certificate', 'divorce_certificate_number', 'divorce_date',
@@ -27,7 +28,7 @@ final class PopulationData
 
     public const DATE_FIELDS = [
         'birth_date', 'marriage_date', 'divorce_date', 'passport_expiry_date',
-        'residence_permit_expiry_date',
+        'residence_permit_expiry_date', 'residing_since',
     ];
 
     public const LABELS = [
@@ -41,6 +42,8 @@ final class PopulationData
         'disability_description' => 'Keterangan Disabilitas', 'current_address' => 'Alamat Sekarang',
         'previous_address' => 'Alamat Sebelumnya', 'village_id' => 'Desa', 'hamlet_id' => 'Dusun',
         'neighborhood_unit_id' => 'RT/RW', 'resident_status' => 'Status Penduduk',
+        'stay_status' => 'Status Tempat Tinggal', 'residing_since' => 'Tinggal Sejak',
+        'contact_phone' => 'Telepon Penduduk', 'contact_email' => 'Email Penduduk',
         'father_name' => 'Nama Ayah', 'father_nik' => 'NIK Ayah', 'mother_name' => 'Nama Ibu',
         'mother_nik' => 'NIK Ibu', 'has_birth_certificate' => 'Memiliki Akta Lahir',
         'birth_certificate_number' => 'Nomor Akta Lahir', 'has_marriage_certificate' => 'Memiliki Akta Perkawinan',

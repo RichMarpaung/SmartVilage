@@ -13,6 +13,13 @@ class ProcessAnnouncementSchedule implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
+    public int $tries = 3;
+
+    public int $timeout = 60;
+
+    /** @var list<int> */
+    public array $backoff = [10, 30, 60];
+
     public function handle(): void
     {
         VillageAnnouncement::query()->where('status', 'SCHEDULED')->where('starts_at', '<=', now())

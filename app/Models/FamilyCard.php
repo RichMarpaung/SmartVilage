@@ -37,6 +37,11 @@ class FamilyCard extends Model
         return $this->hasMany(FamilyCardDocument::class);
     }
 
+    public function locations(): HasMany
+    {
+        return $this->hasMany(FamilyCardLocation::class)->orderByDesc('recorded_at');
+    }
+
     public function birthRegistrations(): HasMany
     {
         return $this->hasMany(BirthRegistration::class);

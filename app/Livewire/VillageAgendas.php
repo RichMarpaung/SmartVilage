@@ -6,6 +6,7 @@ use App\Actions\ManageVillageAgenda;
 use App\Models\User;
 use App\Models\VillageAgenda;
 use App\Support\AdministrationScope;
+use App\Support\LocalTime;
 use Illuminate\Contracts\View\View;
 use Livewire\Component;
 use Livewire\WithPagination;
@@ -50,7 +51,7 @@ class VillageAgendas extends Component
     public function openCreate(): void
     {
         abort_unless($this->user()->hasPermission('agenda_desa.manage'), 403);
-        $this->form = ['title' => '', 'description' => '', 'location' => '', 'starts_at' => now()->addDay()->format('Y-m-d\TH:i'), 'ends_at' => '', 'responsible_user_id' => $this->villageUsers()->first()?->id ?? ''];
+        $this->form = ['title' => '', 'description' => '', 'location' => '', 'starts_at' => LocalTime::now()->addDay()->format('Y-m-d\TH:i'), 'ends_at' => '', 'responsible_user_id' => $this->villageUsers()->first()?->id ?? ''];
         $this->editingUid = null;
         $this->formOpen = true;
         $this->resetValidation();
@@ -59,6 +60,8 @@ class VillageAgendas extends Component
     public function save(ManageVillageAgenda $workflow): void
     {
         $payload = $this->validatedForm();
+        $payload['starts_at'] = LocalTime::fromInput($payload['starts_at']);
+        $payload['ends_at'] = LocalTime::fromInput($payload['ends_at'] ?? null);
         $agenda = $this->editingUid
             ? $workflow->update($this->user(), $this->scopedAgendas()->where('uid', $this->editingUid)->firstOrFail(), $payload)
             : $workflow->create($this->user(), $payload);
@@ -76,7 +79,7 @@ class VillageAgendas extends Component
         $this->editingUid = $agenda->uid;
         $this->form = [
             'title' => $agenda->title, 'description' => $agenda->description ?? '', 'location' => $agenda->location ?? '',
-            'starts_at' => $agenda->starts_at->format('Y-m-d\TH:i'), 'ends_at' => $agenda->ends_at?->format('Y-m-d\TH:i') ?? '',
+            'starts_at' => LocalTime::input($agenda->starts_at), 'ends_at' => LocalTime::input($agenda->ends_at),
             'responsible_user_id' => $agenda->responsible_user_id,
         ];
         $this->formOpen = true;

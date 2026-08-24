@@ -6,6 +6,7 @@ use App\Actions\ManageVillageAnnouncement;
 use App\Models\User;
 use App\Models\VillageAnnouncement;
 use App\Support\AdministrationScope;
+use App\Support\LocalTime;
 use Illuminate\Contracts\View\View;
 use Livewire\Component;
 use Livewire\WithPagination;
@@ -45,7 +46,7 @@ class VillageAnnouncements extends Component
     public function openCreate(): void
     {
         abort_unless($this->user()->hasPermission('pengumuman.create'), 403);
-        $this->form = ['title' => '', 'content' => '', 'audience' => 'INTERNAL', 'starts_at' => now()->format('Y-m-d\TH:i'), 'ends_at' => now()->addWeek()->format('Y-m-d\TH:i')];
+        $this->form = ['title' => '', 'content' => '', 'audience' => 'INTERNAL', 'starts_at' => LocalTime::now()->format('Y-m-d\TH:i'), 'ends_at' => LocalTime::now()->addWeek()->format('Y-m-d\TH:i')];
         $this->editingUid = null;
         $this->formOpen = true;
     }
@@ -53,6 +54,8 @@ class VillageAnnouncements extends Component
     public function save(ManageVillageAnnouncement $workflow): void
     {
         $payload = $this->validate(['form.title' => ['required', 'string', 'max:255'], 'form.content' => ['required', 'string', 'max:30000'], 'form.audience' => ['required', 'in:INTERNAL,PUBLIC'], 'form.starts_at' => ['nullable', 'date'], 'form.ends_at' => ['nullable', 'date', 'after:form.starts_at']])['form'];
+        $payload['starts_at'] = LocalTime::fromInput($payload['starts_at'] ?? null);
+        $payload['ends_at'] = LocalTime::fromInput($payload['ends_at'] ?? null);
         $announcement = $this->editingUid
             ? $workflow->update($this->user(), $this->scopedAnnouncements()->where('uid', $this->editingUid)->firstOrFail(), $payload)
             : $workflow->create($this->user(), $payload);
@@ -70,7 +73,7 @@ class VillageAnnouncements extends Component
         $this->editingUid = $announcement->uid;
         $this->form = [
             'title' => $announcement->title, 'content' => $announcement->content, 'audience' => $announcement->audience,
-            'starts_at' => $announcement->starts_at?->format('Y-m-d\TH:i') ?? '', 'ends_at' => $announcement->ends_at?->format('Y-m-d\TH:i') ?? '',
+            'starts_at' => LocalTime::input($announcement->starts_at), 'ends_at' => LocalTime::input($announcement->ends_at),
         ];
         $this->formOpen = true;
     }

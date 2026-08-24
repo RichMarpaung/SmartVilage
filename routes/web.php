@@ -1,7 +1,9 @@
 <?php
 
 use App\Actions\AuthenticatePortalUser;
+use App\Actions\RevokeUserSessions;
 use App\Http\Controllers\AdministrationReportController;
+use App\Http\Controllers\DownloadReportExportController;
 use App\Http\Controllers\PopulationReportController;
 use App\Http\Controllers\PrintBirthLetterController;
 use App\Http\Controllers\PrintDeathLetterController;
@@ -11,11 +13,16 @@ use App\Http\Controllers\ShowDigitalArchiveVersionController;
 use App\Http\Controllers\ShowFamilyCardDocumentController;
 use App\Http\Controllers\ShowIncomingLetterAttachmentController;
 use App\Http\Controllers\ShowOutgoingLetterVersionController;
+use App\Http\Controllers\ShowPopulationChangePhotoController;
+use App\Http\Controllers\ShowPopulationExternalVerificationEvidenceController;
+use App\Http\Controllers\ShowResidentDocumentVersionController;
+use App\Http\Controllers\ShowResidentPhotoController;
 use App\Http\Controllers\ShowVillageRevenuePaymentProofController;
 use App\Http\Controllers\VoterDataReportController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Validation\Rules\Password;
 
 Route::get('/', function (AuthenticatePortalUser $authenticate) {
     if (session()->has('smart_village_role')) {
@@ -63,27 +70,53 @@ Route::post('/login', function (Request $request, AuthenticatePortalUser $authen
 
     return redirect()->route('dashboard');
 })->name('login.submit');
-Route::view('/dashboard', 'pages.dashboard')->name('dashboard');
-Route::get('/kependudukan/kelahiran/{uid}/surat', PrintBirthLetterController::class)->name('birth-registrations.print');
-Route::get('/kependudukan/kematian/{uid}/surat', PrintDeathLetterController::class)->name('death-registrations.print');
-Route::get('/kependudukan/pindah-datang/{uid}/surat', PrintMovementLetterController::class)->name('movement-registrations.print');
-Route::get('/kependudukan/data-pemilih/cetak', [VoterDataReportController::class, 'print'])->name('voter-data.print');
-Route::get('/kependudukan/data-pemilih/unduh', [VoterDataReportController::class, 'download'])->name('voter-data.download');
-Route::get('/kependudukan/kartu-keluarga/dokumen/{uid}', ShowFamilyCardDocumentController::class)->name('family-cards.documents.show');
-Route::get('/kependudukan/laporan/cetak', [PopulationReportController::class, 'print'])->name('population-reports.print');
-Route::get('/kependudukan/laporan/unduh', [PopulationReportController::class, 'download'])->name('population-reports.download');
-Route::get('/administrasi-desa/surat-masuk/lampiran/{uid}', ShowIncomingLetterAttachmentController::class)->name('incoming-letter-attachments.show');
-Route::get('/administrasi-desa/surat-keluar/{uid}/cetak', PrintOutgoingLetterController::class)->name('outgoing-letters.print');
-Route::get('/administrasi-desa/surat-keluar/versi/{uid}', ShowOutgoingLetterVersionController::class)->name('outgoing-letter-versions.show');
-Route::get('/administrasi-desa/arsip/versi/{uid}', ShowDigitalArchiveVersionController::class)->name('digital-archive-versions.show');
-Route::get('/administrasi-desa/pajak-retribusi/pembayaran/{uid}/bukti', ShowVillageRevenuePaymentProofController::class)->name('village-revenue-payment.proof');
-Route::get('/administrasi-desa/laporan/cetak', [AdministrationReportController::class, 'print'])->name('administration-reports.print');
-Route::get('/administrasi-desa/laporan/unduh', [AdministrationReportController::class, 'download'])->name('administration-reports.download');
+Route::middleware(['auth', 'active-user', 'private-response'])->group(function (): void {
+    Route::view('/password/change', 'pages.change-password')->name('password.change');
+    Route::put('/password/change', function (Request $request, RevokeUserSessions $sessions) {
+        $validated = $request->validate([
+            'current_password' => ['required', 'current_password'],
+            'password' => ['required', 'confirmed', Password::min(12)->mixedCase()->numbers()],
+        ]);
 
-Route::get('/logout', function () {
-    auth()->logout();
-    session()->invalidate();
-    session()->regenerateToken();
+        $user = $request->user();
+        $user->update([
+            'password' => $validated['password'],
+            'must_change_password' => false,
+            'password_changed_at' => now(),
+        ]);
+        $sessions->handle($user, $request->session()->getId());
+        $request->session()->regenerate();
 
-    return redirect()->route('home');
-})->name('logout');
+        return redirect()->route('dashboard')->with('status', 'Password berhasil diperbarui.');
+    })->name('password.update');
+
+    Route::view('/dashboard', 'pages.dashboard')->name('dashboard');
+    Route::get('/kependudukan/kelahiran/{uid}/surat', PrintBirthLetterController::class)->name('birth-registrations.print');
+    Route::get('/kependudukan/kematian/{uid}/surat', PrintDeathLetterController::class)->name('death-registrations.print');
+    Route::get('/kependudukan/pindah-datang/{uid}/surat', PrintMovementLetterController::class)->name('movement-registrations.print');
+    Route::get('/kependudukan/data-pemilih/cetak', [VoterDataReportController::class, 'print'])->name('voter-data.print');
+    Route::get('/kependudukan/data-pemilih/unduh', [VoterDataReportController::class, 'download'])->name('voter-data.download');
+    Route::get('/kependudukan/kartu-keluarga/dokumen/{uid}', ShowFamilyCardDocumentController::class)->name('family-cards.documents.show');
+    Route::get('/kependudukan/penduduk/{uid}/foto', ShowResidentPhotoController::class)->name('residents.photo');
+    Route::get('/kependudukan/dokumen/versi/{uid}', ShowResidentDocumentVersionController::class)->name('resident-document-versions.show');
+    Route::get('/kependudukan/perubahan/{uid}/foto-usulan', ShowPopulationChangePhotoController::class)->name('population-changes.photo');
+    Route::get('/kependudukan/verifikasi-eksternal/{uid}/bukti', ShowPopulationExternalVerificationEvidenceController::class)->name('population-external-verifications.evidence');
+    Route::get('/kependudukan/laporan/cetak', [PopulationReportController::class, 'print'])->name('population-reports.print');
+    Route::get('/kependudukan/laporan/unduh', [PopulationReportController::class, 'download'])->name('population-reports.download');
+    Route::get('/laporan/ekspor/{uid}/unduh', DownloadReportExportController::class)->name('report-exports.download');
+    Route::get('/administrasi-desa/surat-masuk/lampiran/{uid}', ShowIncomingLetterAttachmentController::class)->name('incoming-letter-attachments.show');
+    Route::get('/administrasi-desa/surat-keluar/{uid}/cetak', PrintOutgoingLetterController::class)->name('outgoing-letters.print');
+    Route::get('/administrasi-desa/surat-keluar/versi/{uid}', ShowOutgoingLetterVersionController::class)->name('outgoing-letter-versions.show');
+    Route::get('/administrasi-desa/arsip/versi/{uid}', ShowDigitalArchiveVersionController::class)->name('digital-archive-versions.show');
+    Route::get('/administrasi-desa/pajak-retribusi/pembayaran/{uid}/bukti', ShowVillageRevenuePaymentProofController::class)->name('village-revenue-payment.proof');
+    Route::get('/administrasi-desa/laporan/cetak', [AdministrationReportController::class, 'print'])->name('administration-reports.print');
+    Route::get('/administrasi-desa/laporan/unduh', [AdministrationReportController::class, 'download'])->name('administration-reports.download');
+
+    Route::post('/logout', function (Request $request) {
+        Auth::logout();
+        $request->session()->invalidate();
+        $request->session()->regenerateToken();
+
+        return redirect()->route('home');
+    })->name('logout');
+});

@@ -51,6 +51,7 @@ class RolePermissionSeeder extends Seeder
             'super_admin' => $permissions->keys()->all(),
             'admin_kabupaten' => [
                 'master_data.view', 'population.view',
+                'dokumen_penduduk.view', 'dokumen_penduduk.download',
                 'pelayanan_publik.view', 'administrasi_desa.view',
                 'administrasi_dashboard.view', 'laporan_administrasi.view',
                 'laporan_administrasi.export', 'audit_administrasi.view',
@@ -59,6 +60,7 @@ class RolePermissionSeeder extends Seeder
             ],
             'admin_kecamatan' => [
                 'master_data.view', 'population.view',
+                'dokumen_penduduk.view', 'dokumen_penduduk.download',
                 'pelayanan_publik.view', 'administrasi_desa.view',
                 'administrasi_dashboard.view', 'laporan_administrasi.view',
                 'laporan_administrasi.export', 'audit_administrasi.view',
@@ -67,6 +69,8 @@ class RolePermissionSeeder extends Seeder
             ],
             'kepala_desa' => [
                 'master_data.view', 'population.view', 'population.approve',
+                'dokumen_penduduk.view', 'dokumen_penduduk.process', 'dokumen_penduduk.download',
+                'gis_penduduk.view',
                 'pelayanan_publik.view', 'pelayanan_publik.approve',
                 'administrasi_desa.view',
                 'administrasi_dashboard.view', 'surat_masuk.view',
@@ -81,6 +85,8 @@ class RolePermissionSeeder extends Seeder
             ],
             'sekretaris_desa' => [
                 'master_data.view', 'population.view',
+                'dokumen_penduduk.view', 'dokumen_penduduk.create', 'dokumen_penduduk.process', 'dokumen_penduduk.upload', 'dokumen_penduduk.download',
+                'gis_penduduk.view',
                 'pelayanan_publik.view', 'pelayanan_publik.verify',
                 'administrasi_desa.view', 'administrasi_dashboard.view',
                 'surat_masuk.view', 'surat_masuk.create', 'surat_masuk.update',
@@ -101,6 +107,7 @@ class RolePermissionSeeder extends Seeder
             ],
             'kaur_tata_usaha' => [
                 'master_data.view',
+                'dokumen_penduduk.view', 'dokumen_penduduk.create', 'dokumen_penduduk.process', 'dokumen_penduduk.upload', 'dokumen_penduduk.download',
                 'administrasi_desa.view', 'administrasi_dashboard.view',
                 'surat_masuk.view', 'surat_masuk.create', 'surat_masuk.update',
                 'surat_masuk.register', 'surat_masuk.archive',
@@ -119,11 +126,15 @@ class RolePermissionSeeder extends Seeder
             ],
             'kasi_pemerintahan' => [
                 'population.view', 'population.verify',
+                'dokumen_penduduk.view', 'dokumen_penduduk.create', 'dokumen_penduduk.process', 'dokumen_penduduk.upload', 'dokumen_penduduk.download',
+                'gis_penduduk.view', 'gis_penduduk.manage',
                 'pelayanan_publik.view', 'pelayanan_publik.verify',
                 'laporan.view', 'laporan.export',
             ],
             'operator_desa' => [
                 'population.view', 'population.create', 'population.update', 'population.delete',
+                'dokumen_penduduk.view', 'dokumen_penduduk.create', 'dokumen_penduduk.process', 'dokumen_penduduk.upload', 'dokumen_penduduk.download',
+                'gis_penduduk.view', 'gis_penduduk.manage',
                 'pelayanan_publik.view', 'pelayanan_publik.create', 'pelayanan_publik.update',
                 'administrasi_desa.view',
                 'administrasi_dashboard.view',
@@ -142,13 +153,16 @@ class RolePermissionSeeder extends Seeder
             'petugas_loket' => [
                 'pelayanan_publik.view',
                 'pelayanan_publik.create', 'pelayanan_publik.verify',
+                'dokumen_penduduk.view', 'dokumen_penduduk.create', 'dokumen_penduduk.process',
             ],
             'operator_pelayanan' => [
                 'pelayanan_publik.view', 'pelayanan_publik.create',
                 'pelayanan_publik.update', 'pelayanan_publik.verify',
+                'dokumen_penduduk.view', 'dokumen_penduduk.create', 'dokumen_penduduk.process', 'dokumen_penduduk.upload', 'dokumen_penduduk.download',
             ],
             'masyarakat' => [
                 'pelayanan_publik.view', 'pelayanan_publik.create',
+                'dokumen_penduduk.view', 'dokumen_penduduk.create', 'dokumen_penduduk.download',
             ],
         ];
 

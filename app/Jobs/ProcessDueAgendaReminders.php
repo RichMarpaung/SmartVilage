@@ -13,6 +13,13 @@ class ProcessDueAgendaReminders implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
+    public int $tries = 3;
+
+    public int $timeout = 60;
+
+    /** @var list<int> */
+    public array $backoff = [10, 30, 60];
+
     public function handle(): void
     {
         AgendaReminder::query()->where('status', 'PENDING')->where('remind_at', '<=', now())->orderBy('id')

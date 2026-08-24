@@ -6,6 +6,7 @@ use App\Models\BirthRegistration;
 use App\Models\FamilyCard;
 use App\Models\Resident;
 use App\Models\User;
+use App\Support\PopulationScope;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -14,8 +15,11 @@ class ManageBirthRegistration
 {
     public function submit(User $user, array $payload, ?BirthRegistration $registration = null): BirthRegistration
     {
+        abort_unless($user->isCitizen() || $this->can($user, 'create'), 403);
+
         return DB::transaction(function () use ($user, $payload, $registration): BirthRegistration {
             $card = FamilyCard::query()->lockForUpdate()->findOrFail($payload['family_card_id']);
+            abort_unless(app(PopulationScope::class)->allowsFamilyCard($user, $card), 403);
             $this->ensureCitizenOwnsCard($user, $card, $registration);
             $this->ensureParentsBelongToCard($card, $payload);
             $this->ensureNikAvailable($payload['child_nik'], $registration);
@@ -46,20 +50,25 @@ class ManageBirthRegistration
                     throw ValidationException::withMessages(['birthForm' => 'Hanya pengajuan yang ditolak yang dapat diperbaiki.']);
                 }
                 $registration->update($attributes);
+                $this->audit($user, 'population.birth.resubmit', 'Pengajuan kelahiran diperbaiki dan diajukan ulang.', $registration, $card->village_id);
 
                 return $registration->fresh();
             }
 
-            return BirthRegistration::query()->create([
+            $registration = BirthRegistration::query()->create([
                 ...$attributes,
                 'registration_number' => $this->registrationNumber(),
             ]);
+            $this->audit($user, 'population.birth.submit', 'Pengajuan kelahiran dibuat.', $registration, $card->village_id);
+
+            return $registration;
         });
     }
 
     public function verify(User $reviewer, BirthRegistration $registration, bool $requiresHeadApproval, ?string $reason = null): void
     {
         abort_unless($this->can($reviewer, 'verify'), 403);
+        abort_unless(app(PopulationScope::class)->allowsFamilyCard($reviewer, $registration->familyCard), 403);
 
         DB::transaction(function () use ($reviewer, $registration, $requiresHeadApproval, $reason): void {
             $registration = BirthRegistration::query()->lockForUpdate()->findOrFail($registration->id);
@@ -84,12 +93,14 @@ class ManageBirthRegistration
                 'reviewed_at' => $requiresHeadApproval ? null : now(),
                 'review_note' => null,
             ]);
+            $this->audit($reviewer, 'population.birth.verify', 'Pengajuan kelahiran diverifikasi desa.', $registration, $card->village_id);
         });
     }
 
     public function approve(User $approver, BirthRegistration $registration): void
     {
         abort_unless($this->can($approver, 'approve'), 403);
+        abort_unless(app(PopulationScope::class)->allowsFamilyCard($approver, $registration->familyCard), 403);
 
         DB::transaction(function () use ($approver, $registration): void {
             $registration = BirthRegistration::query()->lockForUpdate()->findOrFail($registration->id);
@@ -102,6 +113,7 @@ class ManageBirthRegistration
                 'reviewed_at' => now(),
                 'review_note' => null,
             ]);
+            $this->audit($approver, 'population.birth.approve', 'Pengajuan kelahiran disetujui sebagai surat desa.', $registration, $registration->familyCard->village_id);
         });
     }
 
@@ -110,6 +122,7 @@ class ManageBirthRegistration
         $allowed = ($registration->status === 'PENDING' && $this->can($reviewer, 'verify'))
             || ($registration->status === 'VERIFIED' && $this->can($reviewer, 'approve'));
         abort_unless($allowed, 403);
+        abort_unless(app(PopulationScope::class)->allowsFamilyCard($reviewer, $registration->familyCard), 403);
 
         DB::transaction(function () use ($reviewer, $registration, $note): void {
             $registration = BirthRegistration::query()->lockForUpdate()->findOrFail($registration->id);
@@ -122,7 +135,16 @@ class ManageBirthRegistration
                 'reviewed_at' => now(),
                 'review_note' => trim($note),
             ]);
+            $this->audit($reviewer, 'population.birth.reject', 'Pengajuan kelahiran ditolak.', $registration, $registration->familyCard->village_id);
         });
+    }
+
+    private function audit(User $actor, string $action, string $description, BirthRegistration $registration, int $villageId): void
+    {
+        app(RecordUserActivity::class)->handle($actor, $action, $description, $registration, after: [
+            'registration_number' => $registration->registration_number,
+            'status' => $registration->status,
+        ], villageId: $villageId);
     }
 
     private function ensureParentsBelongToCard(FamilyCard $card, array $payload): void

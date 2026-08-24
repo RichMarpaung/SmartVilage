@@ -6,6 +6,7 @@ use App\Models\Concerns\HasUid;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\MorphOne;
 
 #[Fillable([
     'uid', 'registration_number', 'family_card_id', 'child_resident_id',
@@ -73,5 +74,10 @@ class BirthRegistration extends Model
     public function approver(): BelongsTo
     {
         return $this->belongsTo(User::class, 'approved_by');
+    }
+
+    public function reconciliation(): MorphOne
+    {
+        return $this->morphOne(PopulationReconciliation::class, 'subject');
     }
 }

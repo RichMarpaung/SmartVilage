@@ -5,6 +5,7 @@ namespace App\Actions;
 use App\Models\MovementRegistration;
 use App\Models\Resident;
 use App\Models\User;
+use App\Support\PopulationScope;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -13,13 +14,20 @@ class ManageMovementRegistration
 {
     public function submit(User $user, array $payload, ?MovementRegistration $registration = null): MovementRegistration
     {
+        abort_unless($user->isCitizen() || $this->can($user, 'create'), 403);
+
         return DB::transaction(function () use ($user, $payload, $registration): MovementRegistration {
             $this->ensureCitizenAccess($user, $payload, $registration);
             if ($payload['movement_type'] === 'DEPARTURE') {
                 $resident = Resident::query()->lockForUpdate()->findOrFail($payload['resident_id']);
+                abort_unless(app(PopulationScope::class)->allowsResident($user, $resident), 403);
                 if ($resident->verification_status !== 'VERIFIED' || $resident->life_status !== 'ALIVE') {
                     throw ValidationException::withMessages(['movementForm.resident_id' => 'Penduduk harus terverifikasi dan berstatus hidup.']);
                 }
+            }
+            if (! $user->isCitizen()) {
+                $localVillageId = $payload['movement_type'] === 'ARRIVAL' ? $payload['destination_village_id'] : $payload['origin_village_id'];
+                abort_unless(app(PopulationScope::class)->allowsVillage($user, (int) $localVillageId), 403);
             }
 
             if (MovementRegistration::query()->where('nik', $payload['nik'])->where('status', 'PENDING')->when($registration, fn ($query) => $query->whereKeyNot($registration->id))->exists()) {
@@ -46,14 +54,18 @@ class ManageMovementRegistration
                     throw ValidationException::withMessages(['movementForm' => 'Hanya pengajuan yang ditolak yang dapat diperbaiki.']);
                 }
                 $registration->update($attributes);
+                $this->audit($user, 'population.movement.resubmit', 'Pengajuan perpindahan diperbaiki dan diajukan ulang.', $registration);
 
                 return $registration->fresh();
             }
 
-            return MovementRegistration::query()->create([
+            $registration = MovementRegistration::query()->create([
                 ...$attributes,
                 'registration_number' => $this->registrationNumber($payload['movement_type']),
             ]);
+            $this->audit($user, 'population.movement.submit', 'Pengajuan perpindahan dibuat.', $registration);
+
+            return $registration;
         });
     }
 
@@ -85,6 +97,7 @@ class ManageMovementRegistration
     public function verify(User $reviewer, MovementRegistration $registration, bool $requiresHeadApproval, ?string $reason = null): void
     {
         abort_unless($this->can($reviewer, 'verify'), 403);
+        abort_unless($this->allowsRegistration($reviewer, $registration), 403);
         DB::transaction(function () use ($reviewer, $registration, $requiresHeadApproval, $reason): void {
             $registration = MovementRegistration::query()->lockForUpdate()->findOrFail($registration->id);
             $this->ensurePending($registration);
@@ -94,16 +107,19 @@ class ManageMovementRegistration
             $registration->update(['status' => $requiresHeadApproval ? 'VERIFIED' : 'APPROVED', 'approval_required' => $requiresHeadApproval,
                 'approval_reason' => $requiresHeadApproval ? trim((string) $reason) : null, 'verified_by' => $reviewer->id, 'verified_at' => now(),
                 'reviewed_by' => $requiresHeadApproval ? null : $reviewer->id, 'reviewed_at' => $requiresHeadApproval ? null : now(), 'review_note' => null]);
+            $this->audit($reviewer, 'population.movement.verify', 'Pengajuan perpindahan diverifikasi desa.', $registration);
         });
     }
 
     public function approve(User $approver, MovementRegistration $registration): void
     {
         abort_unless($this->can($approver, 'approve'), 403);
+        abort_unless($this->allowsRegistration($approver, $registration), 403);
         DB::transaction(function () use ($approver, $registration): void {
             $registration = MovementRegistration::query()->lockForUpdate()->findOrFail($registration->id);
             $this->ensureVerified($registration);
             $registration->update(['status' => 'APPROVED', 'approved_by' => $approver->id, 'approved_at' => now(), 'reviewed_by' => $approver->id, 'reviewed_at' => now(), 'review_note' => null]);
+            $this->audit($approver, 'population.movement.approve', 'Pengajuan perpindahan disetujui sebagai surat desa.', $registration);
         });
     }
 
@@ -111,13 +127,25 @@ class ManageMovementRegistration
     {
         $allowed = ($registration->status === 'PENDING' && $this->can($reviewer, 'verify')) || ($registration->status === 'VERIFIED' && $this->can($reviewer, 'approve'));
         abort_unless($allowed, 403);
+        abort_unless($this->allowsRegistration($reviewer, $registration), 403);
         DB::transaction(function () use ($reviewer, $registration, $note): void {
             $registration = MovementRegistration::query()->lockForUpdate()->findOrFail($registration->id);
             if (! in_array($registration->status, ['PENDING', 'VERIFIED'], true)) {
                 throw ValidationException::withMessages(['review' => 'Pengajuan pindah ini sudah diproses.']);
             }
             $registration->update(['status' => 'REJECTED', 'reviewed_by' => $reviewer->id, 'reviewed_at' => now(), 'review_note' => trim($note)]);
+            $this->audit($reviewer, 'population.movement.reject', 'Pengajuan perpindahan ditolak.', $registration);
         });
+    }
+
+    private function audit(User $actor, string $action, string $description, MovementRegistration $registration): void
+    {
+        $villageId = $registration->movement_type === 'ARRIVAL' ? $registration->destination_village_id : $registration->origin_village_id;
+        app(RecordUserActivity::class)->handle($actor, $action, $description, $registration, after: [
+            'registration_number' => $registration->registration_number,
+            'movement_type' => $registration->movement_type,
+            'status' => $registration->status,
+        ], villageId: $villageId);
     }
 
     private function ensurePending(MovementRegistration $registration): void
@@ -138,6 +166,15 @@ class ManageMovementRegistration
     {
         return $user->hasPermission("population.{$action}")
             || $user->hasPermission("pelayanan_publik.{$action}");
+    }
+
+    private function allowsRegistration(User $user, MovementRegistration $registration): bool
+    {
+        $villageId = $registration->movement_type === 'ARRIVAL'
+            ? $registration->destination_village_id
+            : $registration->origin_village_id;
+
+        return app(PopulationScope::class)->allowsVillage($user, $villageId);
     }
 
     private function registrationNumber(string $type): string

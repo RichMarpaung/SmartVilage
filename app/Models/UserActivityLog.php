@@ -8,10 +8,16 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 
-#[Fillable(['uid', 'actor_id', 'subject_user_id', 'subject_type', 'subject_id', 'village_id', 'active_role_code', 'action', 'description', 'before_payload', 'after_payload', 'ip_address', 'user_agent', 'occurred_at'])]
+#[Fillable(['uid', 'actor_id', 'subject_user_id', 'subject_type', 'subject_id', 'village_id', 'active_role_code', 'correlation_id', 'action', 'description', 'before_payload', 'after_payload', 'ip_address', 'user_agent', 'occurred_at'])]
 class UserActivityLog extends Model
 {
     use HasUid;
+
+    protected static function booted(): void
+    {
+        static::updating(fn () => throw new \LogicException('Audit trail bersifat append-only.'));
+        static::deleting(fn () => throw new \LogicException('Audit trail tidak dapat dihapus melalui aplikasi.'));
+    }
 
     protected function casts(): array
     {

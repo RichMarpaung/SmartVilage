@@ -2,6 +2,8 @@
 
 namespace App\Livewire;
 
+use App\Actions\RequestPopulationReportExport;
+use App\Models\ReportExport;
 use App\Models\User;
 use App\Support\PopulationReportData;
 use Illuminate\Contracts\View\View;
@@ -18,6 +20,8 @@ class PopulationReports extends Component
     public string $periodEnd = '';
 
     public int $page = 1;
+
+    public ?string $exportNotice = null;
 
     public function mount(): void
     {
@@ -60,6 +64,13 @@ class PopulationReports extends Component
         $this->page = max(1, $this->page - 1);
     }
 
+    public function queueExport(string $format, RequestPopulationReportExport $requestExport): void
+    {
+        $this->validate($this->rules());
+        $requestExport->handle($this->user(), $this->queryParameters(), $format);
+        $this->exportNotice = 'Ekspor '.strtoupper($format).' dimasukkan ke antrean. Muat ulang daftar jika worker berjalan terpisah.';
+    }
+
     public function render(): View
     {
         $this->validate($this->rules());
@@ -71,6 +82,8 @@ class PopulationReports extends Component
             'canExport' => $this->user()->hasPermission('laporan.export'),
             'printUrl' => route('population-reports.print', $this->queryParameters()),
             'downloadUrl' => route('population-reports.download', $this->queryParameters()),
+            'exports' => ReportExport::query()->where('user_id', $this->user()->id)->where('report_type', 'POPULATION')->latest()->limit(8)->get(),
+            'pdfRowLimit' => 1000,
         ]);
     }
 

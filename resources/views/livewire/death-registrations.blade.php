@@ -41,7 +41,7 @@
                 <tbody>
                 @forelse ($table['rows'] as $registration)
                     <tr class="border-t border-stone-100 transition hover:bg-emerald-50/40">
-                        <td class="px-5 py-4"><p class="font-bold text-stone-800">{{ $registration->resident->full_name }}</p><p class="mt-0.5 text-xs tabular-nums text-stone-400">{{ $registration->resident->nik }} · KK {{ $registration->resident->family_card_number }}</p></td>
+                        <td class="px-5 py-4"><p class="font-bold text-stone-800">{{ $registration->resident->full_name }}</p><p class="mt-0.5 text-xs tabular-nums text-stone-400">{{ \App\Support\SensitiveData::maskIdentifier($registration->resident->nik) }} · KK {{ \App\Support\SensitiveData::maskIdentifier($registration->resident->family_card_number) }}</p></td>
                         <td class="px-5 py-4"><p class="text-sm font-semibold text-stone-700">{{ $registration->death_place }}, {{ $registration->death_date->format('d/m/Y') }}</p><p class="mt-0.5 text-xs text-stone-400">{{ $causeOptions[$registration->cause_category] }}</p></td>
                         <td class="px-5 py-4"><p class="text-sm font-semibold text-stone-700">{{ $registration->reporter_name }}</p><p class="mt-0.5 text-xs text-stone-400">{{ str($registration->reporter_relationship)->headline() }}</p></td>
                         <td class="px-5 py-4"><x-workflow-status :status="$registration->status" context="population_letter" :label="['PENDING'=>'Menunggu Verifikasi','VERIFIED'=>'Menunggu Kepala Desa','APPROVED'=>'Surat siap','REJECTED'=>'Ditolak'][$registration->status]" /></td>

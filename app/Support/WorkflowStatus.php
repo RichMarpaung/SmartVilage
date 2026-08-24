@@ -71,6 +71,15 @@ class WorkflowStatus
                 'APPROVED' => self::item('Ditetapkan', 'Data khusus telah ditetapkan oleh Kepala Desa.', 'emerald'),
                 'REJECTED' => self::item('Ditolak', 'Data khusus ditolak. Lihat catatan pemeriksa untuk perbaikan.', 'rose'),
             ],
+            'document_application' => [
+                'DRAFT' => self::item('Draft Lokal', 'Pengajuan masih dicatat dan disiapkan di desa.', 'stone'),
+                'DOCUMENTS_INCOMPLETE' => self::item('Dokumen Belum Lengkap', 'Pemohon perlu melengkapi persyaratan yang dicatat petugas.', 'rose'),
+                'DOCUMENTS_COMPLETE' => self::item('Siap Diserahkan Manual', 'Berkas lengkap dan siap diserahkan melalui prosedur manual.', 'sky'),
+                'SENT_TO_DUKCAPIL' => self::item('Diserahkan Manual', 'Petugas telah mencatat penyerahan manual berdasarkan nomor bukti/referensi.', 'amber'),
+                'IN_PROCESS' => self::item('Diproses Berdasarkan Konfirmasi', 'Status dicatat manual dari informasi atau bukti yang diterima petugas.', 'amber'),
+                'COMPLETED' => self::item('Dokumen Selesai', 'Petugas mencatat bahwa proses eksternal telah selesai berdasarkan bukti manual.', 'emerald'),
+                'DOCUMENT_RECEIVED' => self::item('Dokumen Diterima', 'Serah terima dokumen kepada pemohon telah dicatat.', 'emerald'),
+            ],
             'outgoing_letter' => [
                 'DRAFT' => self::item('Draft', 'Draft masih disusun oleh pembuat surat.', 'stone'),
                 'IN_PRECHECK' => self::item('Pemeriksaan Awal', 'Menunggu pemeriksaan awal oleh Kaur Tata Usaha.', 'amber'),

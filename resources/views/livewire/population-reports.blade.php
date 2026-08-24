@@ -8,12 +8,26 @@
             </div>
 
             @if($canExport)
-                <div class="grid shrink-0 grid-cols-2 gap-2 sm:flex">
+                <div class="grid shrink-0 grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:justify-end">
                     <x-button variant="soft" :href="$printUrl" target="_blank" class="whitespace-nowrap"><x-icon name="file" class="h-4 w-4" /> Cetak</x-button>
                     <x-button :href="$downloadUrl" class="whitespace-nowrap"><x-icon name="download" class="h-4 w-4" /> Unduh CSV</x-button>
+                    <x-button variant="soft" wire:click="queueExport('csv')" class="whitespace-nowrap"><x-icon name="clock" class="h-4 w-4" /> Antrekan CSV</x-button>
+                    <x-button variant="soft" wire:click="queueExport('xlsx')" class="whitespace-nowrap"><x-icon name="chart" class="h-4 w-4" /> Antrekan Excel</x-button>
                 </div>
             @endif
         </header>
+
+        @if($exportNotice)<div class="mx-5 mb-4 rounded-2xl bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-800 sm:mx-6">{{ $exportNotice }}</div>@endif
+        @if($canExport && $exports->isNotEmpty())
+            <div class="mx-5 mb-5 rounded-2xl border border-stone-100 bg-stone-50/70 p-4 sm:mx-6">
+                <div class="flex flex-wrap items-center justify-between gap-2"><div><h3 class="text-sm font-bold text-stone-800">Ekspor Privat Terbaru</h3><p class="mt-0.5 text-xs text-stone-500">Berkas kedaluwarsa dan dihapus otomatis setelah 7 hari.</p></div><span class="text-xs font-semibold text-stone-400">Worker queue diperlukan di produksi</span></div>
+                <div class="mt-3 grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+                    @foreach($exports as $export)
+                        <article class="rounded-xl bg-white p-3 ring-1 ring-stone-100"><div class="flex items-center justify-between gap-2"><span class="text-xs font-bold text-stone-700">{{ strtoupper($export->format) }} · {{ $export->filters['type'] ?? '-' }}</span><x-workflow-status :status="$export->status" context="export" compact /></div><p class="mt-2 text-xs text-stone-400">{{ $export->row_count !== null ? number_format($export->row_count, 0, ',', '.').' baris' : 'Menunggu proses' }}</p>@if($export->status === 'COMPLETED' && $export->expires_at?->isFuture())<a href="{{ route('report-exports.download', $export->uid) }}" class="mt-2 inline-flex text-xs font-bold text-emerald-700 hover:underline">Unduh berkas privat</a>@elseif($export->status === 'FAILED')<p class="mt-2 line-clamp-2 text-xs text-rose-600">{{ $export->error_message }}</p>@endif</article>
+                    @endforeach
+                </div>
+            </div>
+        @endif
 
         @unless($canExport)
             <div class="mx-5 mb-5 flex items-start gap-3 rounded-2xl border border-amber-100 bg-amber-50 px-4 py-3 text-sm text-amber-900 sm:mx-6">
@@ -57,6 +71,10 @@
                 <x-filter.summary :total="$table['total']" :from="$table['from']" :to="$table['to']" noun="baris laporan" />
                 <button type="button" wire:click="resetFilters" class="inline-flex w-fit cursor-pointer items-center gap-2 rounded-xl px-3 py-2 text-xs font-bold text-stone-500 transition hover:bg-white hover:text-emerald-700"><x-icon name="refresh" class="h-3.5 w-3.5" /> Atur Ulang Filter</button>
             </div>
+
+            @if($table['total'] > $pdfRowLimit)
+                <div class="mt-4 rounded-2xl border border-sky-100 bg-sky-50 px-4 py-3 text-sm text-sky-800"><strong>Data besar:</strong> PDF dibatasi {{ number_format($pdfRowLimit, 0, ',', '.') }} baris. Gunakan Antrekan CSV atau Antrekan Excel untuk seluruh {{ number_format($table['total'], 0, ',', '.') }} baris.</div>
+            @endif
 
             @if($errors->any())
                 <div class="mt-4 flex items-center gap-2 rounded-2xl bg-rose-50 px-4 py-3 text-sm font-semibold text-rose-700"><x-icon name="alert" class="h-4 w-4 shrink-0" /> {{ $errors->first() }}</div>

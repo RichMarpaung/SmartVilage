@@ -11,11 +11,16 @@ use App\Models\Village;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
+use RuntimeException;
 
 class UserSeeder extends Seeder
 {
     public function run(): void
     {
+        if (app()->environment('production')) {
+            throw new RuntimeException('UserSeeder demo tidak boleh dijalankan di lingkungan production.');
+        }
+
         $this->call(ResidentSeeder::class);
 
         $regency = Regency::where('code', '73.12')->firstOrFail();

@@ -4,6 +4,7 @@ namespace App\Actions;
 
 use App\Models\User;
 use App\Models\UserActivityLog;
+use App\Support\SensitiveData;
 use Illuminate\Database\Eloquent\Model;
 
 class RecordUserActivity
@@ -23,10 +24,11 @@ class RecordUserActivity
             'subject_id' => $subject?->getKey(),
             'village_id' => $resolvedVillageId,
             'active_role_code' => $actor->activeRoleCode(),
+            'correlation_id' => request()->attributes->get('correlation_id'),
             'action' => $action,
             'description' => $description,
-            'before_payload' => $before,
-            'after_payload' => $after,
+            'before_payload' => SensitiveData::sanitizePayload($before),
+            'after_payload' => SensitiveData::sanitizePayload($after),
             'ip_address' => request()->ip(),
             'user_agent' => request()->userAgent(),
             'occurred_at' => now(),

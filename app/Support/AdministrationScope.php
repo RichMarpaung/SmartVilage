@@ -13,6 +13,9 @@ class AdministrationScope
         'sekretaris_desa',
         'kaur_tata_usaha',
         'operator_desa',
+        'kasi_pemerintahan',
+        'petugas_loket',
+        'operator_pelayanan',
     ];
 
     /**

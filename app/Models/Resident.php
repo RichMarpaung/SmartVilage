@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 #[Fillable([
@@ -16,7 +17,8 @@ use Illuminate\Database\Eloquent\SoftDeletes;
     'birth_place', 'birth_date', 'religion', 'citizenship', 'marital_status', 'marriage_registration_status',
     'family_relationship', 'occupation', 'education', 'has_disability',
     'disability_description', 'current_address', 'previous_address', 'village_id',
-    'hamlet_id', 'neighborhood_unit_id', 'resident_status', 'father_name', 'father_nik',
+    'hamlet_id', 'neighborhood_unit_id', 'resident_status', 'stay_status', 'residing_since',
+    'contact_phone', 'contact_email', 'father_name', 'father_nik',
     'mother_name', 'mother_nik', 'has_birth_certificate', 'birth_certificate_number',
     'has_marriage_certificate', 'marriage_certificate_number', 'marriage_date',
     'has_divorce_certificate', 'divorce_certificate_number', 'divorce_date',
@@ -35,6 +37,7 @@ class Resident extends Model
     {
         return [
             'birth_date' => 'date',
+            'residing_since' => 'date',
             'has_disability' => 'boolean',
             'has_birth_certificate' => 'boolean',
             'has_marriage_certificate' => 'boolean',
@@ -71,6 +74,21 @@ class Resident extends Model
     public function changeRequests(): HasMany
     {
         return $this->hasMany(PopulationChangeRequest::class);
+    }
+
+    public function externalVerifications(): MorphMany
+    {
+        return $this->morphMany(PopulationExternalVerification::class, 'subject');
+    }
+
+    public function documents(): HasMany
+    {
+        return $this->hasMany(ResidentDocument::class);
+    }
+
+    public function documentApplications(): HasMany
+    {
+        return $this->hasMany(DocumentApplication::class);
     }
 
     public function birthRegistration(): HasOne

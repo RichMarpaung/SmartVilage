@@ -96,7 +96,7 @@ class PopulationResidentsTest extends TestCase
             ->assertSee('Data Penduduk')
             ->call('showPage', 'population_residents')
             ->assertSet('activePage', 'population_residents')
-            ->assertSee('Penduduk Terverifikasi')
+            ->assertSee('Terverifikasi Desa')
             ->assertSee('Data Aktif');
     }
 
@@ -129,7 +129,8 @@ class PopulationResidentsTest extends TestCase
         $this->actingAs($operator);
 
         Livewire::test(PopulationResidents::class)
-            ->assertSee($familyCardUrl);
+            ->assertDontSee($familyCardUrl)
+            ->assertDontSee($resident->family_card_number);
 
         Livewire::test(PopulationResidents::class)
             ->call('openDetail', $resident->uid)
@@ -157,7 +158,7 @@ class PopulationResidentsTest extends TestCase
             ->call('closeDetail')
             ->assertSet('detailUid', null)
             ->assertSet('detailTab', 'summary')
-            ->assertSee('Penduduk Terverifikasi');
+            ->assertSee('Terverifikasi Desa');
     }
 
     public function test_operator_can_record_resident_height_and_weight_history(): void
@@ -208,7 +209,7 @@ class PopulationResidentsTest extends TestCase
             ->assertSet('detailTab', 'health')
             ->assertSee('Profil Penduduk')
             ->assertSee('Pengukuran Kesehatan')
-            ->assertDontSee('Penduduk Terverifikasi');
+            ->assertDontSee('Menunggu Verifikasi');
     }
 
     public function test_verified_resident_edit_uses_change_request_wording(): void
@@ -300,11 +301,11 @@ class PopulationResidentsTest extends TestCase
 
     public function test_photo_only_change_can_be_submitted_and_requires_approval(): void
     {
-        Storage::fake('public');
+        Storage::fake('local');
         $operator = User::query()->where('username', 'operator_desa')->firstOrFail();
         $reviewer = User::query()->where('username', 'kasi_pemerintahan')->firstOrFail();
         $resident = Resident::query()->where('nik', '7312020101900001')->firstOrFail();
-        Storage::disk('public')->put('population/foto-lama.jpg', 'foto lama');
+        Storage::disk('local')->put('population/foto-lama.jpg', 'foto lama');
         $resident->update(['photo_path' => 'population/foto-lama.jpg']);
 
         $this->actingAs($operator);
@@ -325,7 +326,7 @@ class PopulationResidentsTest extends TestCase
 
         $this->assertSame('population/foto-lama.jpg', $resident->fresh()->photo_path);
         $this->assertNotSame('population/foto-lama.jpg', $proposedPhoto);
-        Storage::disk('public')->assertExists($proposedPhoto);
+        Storage::disk('local')->assertExists($proposedPhoto);
 
         $this->actingAs($reviewer);
         Livewire::test(PopulationResidents::class)
@@ -337,8 +338,36 @@ class PopulationResidentsTest extends TestCase
             ->assertHasNoErrors();
 
         $this->assertSame($proposedPhoto, $resident->fresh()->photo_path);
-        Storage::disk('public')->assertExists($proposedPhoto);
-        Storage::disk('public')->assertMissing('population/foto-lama.jpg');
+        Storage::disk('local')->assertExists($proposedPhoto);
+        Storage::disk('local')->assertMissing('population/foto-lama.jpg');
+    }
+
+    public function test_reviewer_can_record_manual_dukcapil_result_without_overwriting_village_verification(): void
+    {
+        $reviewer = User::query()->where('username', 'kasi_pemerintahan')->firstOrFail();
+        $resident = Resident::query()->where('nik', '7312020101900001')->firstOrFail();
+        $this->actingAs($reviewer);
+
+        Livewire::test(PopulationResidents::class)
+            ->call('openDetail', $resident->uid)
+            ->assertSee('Terverifikasi Desa')
+            ->assertSee('Belum diperiksa')
+            ->call('openExternalVerification')
+            ->set('externalVerificationStatus', 'MATCHED')
+            ->set('externalVerificationReference', 'DUKCAPIL-MANUAL-001')
+            ->set('externalVerificationNotes', 'Identitas sesuai dokumen resmi.')
+            ->call('saveExternalVerification')
+            ->assertHasNoErrors()
+            ->assertSee('Sesuai');
+
+        $this->assertSame('VERIFIED', $resident->fresh()->verification_status);
+        $this->assertDatabaseHas('population_external_verifications', [
+            'subject_type' => Resident::class,
+            'subject_id' => $resident->id,
+            'status' => 'MATCHED',
+            'external_reference' => 'DUKCAPIL-MANUAL-001',
+            'verified_by' => $reviewer->id,
+        ]);
     }
 
     public function test_rejection_preserves_official_data_and_requires_a_note(): void

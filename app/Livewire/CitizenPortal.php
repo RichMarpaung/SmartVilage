@@ -8,7 +8,6 @@ use App\Models\MovementRegistration;
 use App\Models\User;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\Storage;
 use Livewire\Component;
 
 class CitizenPortal extends Component
@@ -36,7 +35,7 @@ class CitizenPortal extends Component
             'familyMembers' => $resident ? $resident->newQuery()->where('family_card_number', $resident->family_card_number)->where('verification_status', 'VERIFIED')->orderByRaw("CASE WHEN family_relationship = 'HEAD' THEN 0 ELSE 1 END")->orderBy('birth_date')->get() : collect(),
             'profileCompletion' => $profileCompletion,
             'missingProfileFields' => $missingProfileFields,
-            'profilePhotoUrl' => $resident?->photo_path ? Storage::disk('public')->url($resident->photo_path) : null,
+            'profilePhotoUrl' => $resident?->photo_path ? route('residents.photo', $resident->uid) : null,
             'submissions' => $this->submissions(),
             'counts' => $this->counts(),
         ]);

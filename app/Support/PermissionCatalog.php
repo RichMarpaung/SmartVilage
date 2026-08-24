@@ -23,6 +23,16 @@ class PermissionCatalog
                 'description' => 'Data penduduk, kartu keluarga, data dasar keluarga, kesehatan, kelahiran, kematian, perpindahan, data khusus, DPT, statistik, dan laporan penduduk.',
                 'actions' => ['view', 'create', 'update', 'delete', 'verify', 'approve'],
             ],
+            'dokumen_penduduk' => [
+                'label' => 'Dokumen Penduduk',
+                'description' => 'Pengajuan manual, pemrosesan Dukcapil, versi dokumen resmi, dan unduhan privat.',
+                'actions' => ['view', 'create', 'process', 'upload', 'download'],
+            ],
+            'gis_penduduk' => [
+                'label' => 'GIS Kependudukan Privat',
+                'description' => 'Koordinat tingkat KK yang hanya dapat dilihat petugas berizin dan tidak dipublikasikan sebagai titik rumah.',
+                'actions' => ['view', 'manage'],
+            ],
             'pelayanan_publik' => [
                 'label' => 'Pelayanan Publik',
                 'description' => 'Pengajuan dan pemrosesan layanan kelahiran, kematian, serta perpindahan penduduk.',
@@ -146,6 +156,7 @@ class PermissionCatalog
             'retention_review' => 'Putuskan Retensi',
             'publish' => 'Terbitkan',
             'payment' => 'Catat Pembayaran',
+            'process' => 'Proses',
         ][$action] ?? str($action)->replace('_', ' ')->title()->toString();
     }
 }

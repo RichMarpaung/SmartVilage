@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\User;
 use App\Support\AdministrationReportData;
+use App\Support\SafeCsv;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -29,9 +30,9 @@ class AdministrationReportController extends Controller
         return response()->streamDownload(function () use ($user, $filters, $headers): void {
             $stream = fopen('php://output', 'w');
             fwrite($stream, "\xEF\xBB\xBF");
-            fputcsv($stream, $headers, ';');
-            foreach ($this->rows($user, $filters) as $row) {
-                fputcsv($stream, $row, ';');
+            SafeCsv::write($stream, $headers);
+            foreach (AdministrationReportData::query($user, $filters)->cursor() as $record) {
+                SafeCsv::write($stream, AdministrationReportData::row($filters['type'], $record));
             }
             fclose($stream);
         }, 'laporan-administrasi-'.strtolower($filters['type']).'-'.$filters['end'].'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
@@ -57,6 +58,6 @@ class AdministrationReportController extends Controller
 
     private function rows(User $user, array $filters): array
     {
-        return AdministrationReportData::query($user, $filters)->limit(10000)->get()->map(fn ($record) => AdministrationReportData::row($filters['type'], $record))->all();
+        return AdministrationReportData::query($user, $filters)->get()->map(fn ($record) => AdministrationReportData::row($filters['type'], $record))->all();
     }
 }

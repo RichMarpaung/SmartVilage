@@ -18,9 +18,12 @@ use Illuminate\Notifications\Notifiable;
     'resident_id',
     'name',
     'email',
+    'email_verified_at',
     'phone',
     'username',
     'password',
+    'must_change_password',
+    'password_changed_at',
     'scope_type',
     'scope_id',
     'avatar_path',
@@ -33,6 +36,8 @@ class User extends Authenticatable
     /** @use HasFactory<UserFactory> */
     use HasFactory, HasUid, Notifiable;
 
+    private ?string $activeRoleOverride = null;
+
     /**
      * Get the attributes that should be cast.
      *
@@ -44,6 +49,8 @@ class User extends Authenticatable
             'email_verified_at' => 'datetime',
             'phone_verified_at' => 'datetime',
             'password' => 'hashed',
+            'must_change_password' => 'boolean',
+            'password_changed_at' => 'datetime',
             'is_active' => 'boolean',
             'last_login_at' => 'datetime',
         ];
@@ -66,6 +73,10 @@ class User extends Authenticatable
 
     public function hasPermission(string $permissionCode): bool
     {
+        if (! $this->is_active) {
+            return false;
+        }
+
         $activeRoleCode = $this->activeRoleCode();
 
         if (! $activeRoleCode) {
@@ -80,6 +91,10 @@ class User extends Authenticatable
 
     public function activeRoleCode(): ?string
     {
+        if ($this->activeRoleOverride !== null && $this->hasRole($this->activeRoleOverride)) {
+            return $this->activeRoleOverride;
+        }
+
         $sessionRoleCode = app()->bound('session')
             ? session()->get('smart_village_role_code')
             : null;
@@ -91,6 +106,13 @@ class User extends Authenticatable
         $roleCodes = $this->roles()->limit(2)->pluck('code');
 
         return $roleCodes->count() === 1 ? $roleCodes->first() : null;
+    }
+
+    public function useActiveRole(string $roleCode): static
+    {
+        $this->activeRoleOverride = $roleCode;
+
+        return $this;
     }
 
     public function hasActiveRole(string $roleCode): bool
