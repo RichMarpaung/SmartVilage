@@ -122,7 +122,7 @@ class Dashboard extends Component
     public function showPage(string $page): void
     {
         if ($page === 'master') {
-            $page = 'master_provinces';
+            $page = $this->masterMenu()[0]['key'] ?? 'dashboard';
         }
 
         if ($this->role === 'citizen' && $page === 'citizen_services') {
@@ -240,7 +240,10 @@ class Dashboard extends Component
     public function render(): View
     {
         $activeMasterKey = $this->activeMasterKey();
-        $isMasterPage = str_starts_with($this->activePage, 'master_') && $this->canViewMasterData();
+        $isRevenueTypeMaster = $this->activePage === 'master_revenue_types';
+        $isMasterPage = str_starts_with($this->activePage, 'master_')
+            && ! $isRevenueTypeMaster
+            && $this->canViewMasterData();
         $villageData = $this->role === 'village' && in_array($this->activePage, ['dashboard', 'village_profile'], true)
             ? $this->villageData()
             : null;
@@ -277,7 +280,7 @@ class Dashboard extends Component
     private function pageTitle(): string
     {
         if ($this->role !== 'citizen') {
-            return str_starts_with($this->activePage, 'master_') ? 'Master Data' : (str_starts_with($this->activePage, 'user_') ? 'Manajemen Pengguna' : (str_starts_with($this->activePage, 'population_') ? 'Kependudukan' : (str_starts_with($this->activePage, 'public_service_') ? 'Pelayanan Publik' : (str_starts_with($this->activePage, 'administration_') ? 'Administrasi Desa' : 'Dashboard'))));
+            return str_starts_with($this->activePage, 'master_') ? 'Master Data' : (str_starts_with($this->activePage, 'user_') ? 'Manajemen Pengguna' : (str_starts_with($this->activePage, 'population_') ? 'Kependudukan' : (str_starts_with($this->activePage, 'public_service_') ? 'Pelayanan Publik' : (str_starts_with($this->activePage, 'administration_') ? 'Administrasi Desa' : (str_starts_with($this->activePage, 'finance_') ? 'Keuangan Desa' : 'Dashboard')))));
         }
 
         $activeMenu = collect($this->config['menus'])
@@ -353,7 +356,7 @@ class Dashboard extends Component
 
     private function masterMenu(): array
     {
-        return [
+        $items = $this->canViewMasterData() ? [
             ['key' => 'master_provinces', 'label' => 'Data Provinsi', 'icon' => 'map'],
             ['key' => 'master_regencies', 'label' => 'Data Kabupaten', 'icon' => 'building'],
             ['key' => 'master_districts', 'label' => 'Data Kecamatan', 'icon' => 'landmark'],
@@ -363,7 +366,13 @@ class Dashboard extends Component
             ['key' => 'master_positions', 'label' => 'Jabatan', 'icon' => 'shield'],
             ['key' => 'master_institutions', 'label' => 'Instansi', 'icon' => 'building'],
             ['key' => 'master_references', 'label' => 'Referensi Sistem', 'icon' => 'settings'],
-        ];
+        ] : [];
+
+        if ($this->hasPermission('pajak_retribusi.view')) {
+            $items[] = ['key' => 'master_revenue_types', 'label' => 'Jenis Pungutan', 'icon' => 'chart'];
+        }
+
+        return $items;
     }
 
     private function populationMenu(): array
@@ -432,6 +441,10 @@ class Dashboard extends Component
     {
         $user = auth()->user();
         $children = collect([
+            ['permission' => 'peraturan_desa.view', 'key' => 'administration_regulations', 'label' => 'Buku Peraturan di Desa', 'icon' => 'file'],
+            ['permission' => 'keputusan_kepala_desa.view', 'key' => 'administration_head_decisions', 'label' => 'Keputusan Kepala Desa', 'icon' => 'check'],
+            ['permission' => 'aparatur_pemerintah_desa.view', 'key' => 'administration_organization', 'label' => 'Struktur Organisasi', 'icon' => 'users'],
+            ['permission' => 'aparatur_pemerintah_desa.view', 'key' => 'administration_officials', 'label' => 'Aparat Pemerintah Desa', 'icon' => 'shield'],
             ['permission' => 'surat_masuk.view', 'key' => 'administration_incoming', 'label' => 'Surat Masuk & Disposisi', 'icon' => 'file'],
             ['permission' => 'surat_keluar.view', 'key' => 'administration_outgoing', 'label' => 'Surat Keluar', 'icon' => 'file-plus'],
             ['permission' => 'arsip_digital.view', 'key' => 'administration_archives', 'label' => 'Arsip Digital & Dokumen', 'icon' => 'folder'],
@@ -452,6 +465,18 @@ class Dashboard extends Component
             'label' => 'Administrasi Desa',
             'icon' => 'folder',
             'children' => $children,
+        ];
+    }
+
+    private function financeMenu(): array
+    {
+        return [
+            'key' => 'finance',
+            'label' => 'Keuangan Desa',
+            'icon' => 'chart',
+            'children' => [
+                ['key' => 'finance_inventory', 'label' => 'Inventaris & Kekayaan Desa', 'icon' => 'folder'],
+            ],
         ];
     }
 
@@ -1042,6 +1067,7 @@ class Dashboard extends Component
                     ...($this->canViewPopulation() ? [$this->populationMenu()] : []),
                     ...($this->canViewPublicServices() ? [$this->publicServiceMenu()] : []),
                     ...($this->canViewAdministration() ? [$this->administrationMenu()] : []),
+                    ...($this->canViewFinance() ? [$this->financeMenu()] : []),
                     [
                         'key' => 'user_management',
                         'label' => 'Manajemen Pengguna',
@@ -1104,7 +1130,7 @@ class Dashboard extends Component
                 'subtitle' => 'Pantau data kependudukan, permohonan surat, dan aktivitas pelayanan dalam dashboard yang mudah dipindai.',
                 'menus' => [
                     ['key' => 'dashboard', 'label' => 'Dashboard', 'icon' => 'home'],
-                    ...($this->canViewMasterData() ? [[
+                    ...($this->canViewMasterArea() ? [[
                         'key' => 'master',
                         'label' => 'Master',
                         'icon' => 'folder',
@@ -1114,6 +1140,7 @@ class Dashboard extends Component
                     ...($this->canViewPublicServices() ? [$this->publicServiceMenu()] : []),
                     ...($this->canViewPopulation() ? [$this->populationMenu()] : []),
                     ...($this->canViewAdministration() ? [$this->administrationMenu()] : []),
+                    ...($this->canViewFinance() ? [$this->financeMenu()] : []),
                 ],
                 'stats' => [],
                 'activities' => [],
@@ -1135,6 +1162,7 @@ class Dashboard extends Component
                     ...($this->canViewPublicServices() ? [$this->publicServiceMenu()] : []),
                     ...($this->canViewPopulation() ? [$this->populationMenu()] : []),
                     ...($this->canViewAdministration() ? [$this->administrationMenu()] : []),
+                    ...($this->canViewFinance() ? [$this->financeMenu()] : []),
                 ],
                 'stats' => $districtDashboard['stats'],
                 'activities' => $districtDashboard['activities'],
@@ -1156,6 +1184,7 @@ class Dashboard extends Component
                     ...($this->canViewPublicServices() ? [$this->publicServiceMenu()] : []),
                     ...($this->canViewPopulation() ? [$this->populationMenu()] : []),
                     ...($this->canViewAdministration() ? [$this->administrationMenu()] : []),
+                    ...($this->canViewFinance() ? [$this->financeMenu()] : []),
                 ],
                 'stats' => $regencyDashboard['stats'],
                 'activities' => $regencyDashboard['activities'],
@@ -1255,11 +1284,25 @@ class Dashboard extends Component
         return $user instanceof User && $user->hasPermission('master_data.view');
     }
 
+    private function canViewMasterArea(): bool
+    {
+        return $this->canViewMasterData() || $this->hasPermission('pajak_retribusi.view');
+    }
+
     private function canViewAdministration(): bool
     {
         $user = $this->currentUser();
 
         return $user instanceof User && $user->hasPermission('administrasi_desa.view');
+    }
+
+    private function canViewFinance(): bool
+    {
+        $user = $this->currentUser();
+
+        return $user instanceof User
+            && $user->hasPermission('keuangan_desa.view')
+            && $user->hasPermission('inventaris_desa.view');
     }
 
     private function hasPermission(string $permission): bool

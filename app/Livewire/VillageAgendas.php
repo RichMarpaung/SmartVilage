@@ -3,8 +3,10 @@
 namespace App\Livewire;
 
 use App\Actions\ManageVillageAgenda;
+use App\Livewire\Concerns\InteractsWithAdministrationVillage;
 use App\Models\User;
 use App\Models\VillageAgenda;
+use App\Models\Village;
 use App\Support\AdministrationScope;
 use App\Support\LocalTime;
 use Illuminate\Contracts\View\View;
@@ -13,7 +15,7 @@ use Livewire\WithPagination;
 
 class VillageAgendas extends Component
 {
-    use WithPagination;
+    use InteractsWithAdministrationVillage, WithPagination;
 
     public string $search = '';
 
@@ -51,7 +53,9 @@ class VillageAgendas extends Component
     public function openCreate(): void
     {
         abort_unless($this->user()->hasPermission('agenda_desa.manage'), 403);
-        $this->form = ['title' => '', 'description' => '', 'location' => '', 'starts_at' => LocalTime::now()->addDay()->format('Y-m-d\TH:i'), 'ends_at' => '', 'responsible_user_id' => $this->villageUsers()->first()?->id ?? ''];
+        $this->form = ['title' => '', 'description' => '', 'location' => '', 'starts_at' => LocalTime::now()->addDay()->format('Y-m-d\TH:i'), 'ends_at' => '', 'responsible_user_id' => ''];
+        $this->initializeAdministrationVillage();
+        $this->form['responsible_user_id'] = $this->villageUsers()->first()?->id ?? '';
         $this->editingUid = null;
         $this->formOpen = true;
         $this->resetValidation();
@@ -59,6 +63,7 @@ class VillageAgendas extends Component
 
     public function save(ManageVillageAgenda $workflow): void
     {
+        $this->enforceAdministrationVillageScope();
         $payload = $this->validatedForm();
         $payload['starts_at'] = LocalTime::fromInput($payload['starts_at']);
         $payload['ends_at'] = LocalTime::fromInput($payload['ends_at'] ?? null);
@@ -82,6 +87,7 @@ class VillageAgendas extends Component
             'starts_at' => LocalTime::input($agenda->starts_at), 'ends_at' => LocalTime::input($agenda->ends_at),
             'responsible_user_id' => $agenda->responsible_user_id,
         ];
+        $this->initializeAdministrationVillage((int) $agenda->village_id);
         $this->formOpen = true;
     }
 
@@ -127,13 +133,13 @@ class VillageAgendas extends Component
             ->when($this->status, fn ($builder) => $builder->where('status', $this->status))->orderBy('starts_at');
         $detail = $this->detailUid ? (clone $query)->where('uid', $this->detailUid)->firstOrFail() : null;
 
-        return view('livewire.village-agendas', ['agendas' => $query->paginate(12), 'detail' => $detail, 'canManage' => $this->user()->hasPermission('agenda_desa.manage'), 'villageUsers' => $this->villageUsers()]);
+        return view('livewire.village-agendas', ['agendas' => $query->paginate(12), 'detail' => $detail, 'canManage' => $this->user()->hasPermission('agenda_desa.manage'), 'villageUsers' => $this->villageUsers(), 'villageOptions' => $this->administrationVillageOptions($scope), 'requiresVillageSelection' => $this->requiresAdministrationVillageSelection()]);
     }
 
     private function validatedForm(): array
     {
         return $this->validate([
-            'form.title' => ['required', 'string', 'max:255'], 'form.description' => ['nullable', 'string', 'max:10000'],
+            'form.village_id' => ['required', 'integer', 'exists:villages,id'], 'form.title' => ['required', 'string', 'max:255'], 'form.description' => ['nullable', 'string', 'max:10000'],
             'form.location' => ['nullable', 'string', 'max:255'], 'form.starts_at' => ['required', 'date'],
             'form.ends_at' => ['nullable', 'date', 'after:form.starts_at'], 'form.responsible_user_id' => ['required', 'integer', 'exists:users,id'],
         ])['form'];
@@ -141,7 +147,14 @@ class VillageAgendas extends Component
 
     private function villageUsers()
     {
-        return User::query()->where('scope_type', 'village')->where('scope_id', $this->user()->scope_id)->where('is_active', true)->orderBy('name')->get();
+        $villageId = (int) ($this->form['village_id'] ?? ($this->user()->scope_type === 'village' ? $this->user()->scope_id : 0));
+
+        return User::query()->where('scope_type', 'village')->where('scope_id', $villageId)->where('is_active', true)->orderBy('name')->get();
+    }
+
+    protected function administrationVillageChanged(?Village $village): void
+    {
+        $this->form['responsible_user_id'] = $village ? $this->villageUsers()->first()?->id ?? '' : '';
     }
 
     private function scopedAgendas()

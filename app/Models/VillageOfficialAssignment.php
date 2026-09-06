@@ -1,0 +1,110 @@
+<?php
+
+namespace App\Models;
+
+use App\Models\Concerns\HasUid;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+
+#[Fillable([
+    'uid', 'village_id', 'position_id', 'resident_id', 'source_type',
+    'official_name', 'position_name', 'niap', 'nip', 'gender', 'birth_place',
+    'birth_date', 'religion', 'rank_grade', 'last_education', 'appointment_type',
+    'appointment_decision_number', 'appointment_decision_date', 'started_at',
+    'dismissal_decision_number', 'dismissal_decision_date', 'ended_at', 'status',
+    'external_reason', 'notes', 'created_by', 'updated_by',
+])]
+class VillageOfficialAssignment extends Model
+{
+    use HasUid;
+
+    public const APPOINTMENT_TYPES = [
+        'DEFINITIVE' => 'Definitif',
+        'PJ' => 'Penjabat (Pj.)',
+        'PLT' => 'Pelaksana Tugas (Plt.)',
+        'PLH' => 'Pelaksana Harian (Plh.)',
+    ];
+
+    public const STATUSES = [
+        'ACTIVE' => 'Aktif',
+        'ENDED' => 'Berakhir',
+    ];
+
+    public const RELIGIONS = [
+        'ISLAM' => 'Islam',
+        'CHRISTIAN' => 'Kristen',
+        'CATHOLIC' => 'Katolik',
+        'HINDU' => 'Hindu',
+        'BUDDHIST' => 'Buddha',
+        'CONFUCIAN' => 'Konghucu',
+        'OTHER' => 'Lainnya',
+    ];
+
+    public const EDUCATIONS = [
+        'NO_SCHOOL' => 'Tidak/Belum Sekolah',
+        'ELEMENTARY' => 'SD/Sederajat',
+        'JUNIOR_HIGH' => 'SMP/Sederajat',
+        'SENIOR_HIGH' => 'SMA/SMK/Sederajat',
+        'DIPLOMA' => 'Diploma',
+        'BACHELOR' => 'S1',
+        'MASTER' => 'S2',
+        'DOCTORATE' => 'S3',
+    ];
+
+    protected function casts(): array
+    {
+        return [
+            'birth_date' => 'date',
+            'appointment_decision_date' => 'date',
+            'started_at' => 'date',
+            'dismissal_decision_date' => 'date',
+            'ended_at' => 'date',
+        ];
+    }
+
+    public function village(): BelongsTo
+    {
+        return $this->belongsTo(Village::class);
+    }
+
+    public function position(): BelongsTo
+    {
+        return $this->belongsTo(Position::class);
+    }
+
+    public function resident(): BelongsTo
+    {
+        return $this->belongsTo(Resident::class)->withTrashed();
+    }
+
+    public function creator(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'created_by');
+    }
+
+    public function updater(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'updated_by');
+    }
+
+    public function appointmentTypeLabel(): string
+    {
+        return self::APPOINTMENT_TYPES[$this->appointment_type] ?? $this->appointment_type;
+    }
+
+    public function statusLabel(): string
+    {
+        return self::STATUSES[$this->status] ?? $this->status;
+    }
+
+    public function religionLabel(): string
+    {
+        return self::RELIGIONS[$this->religion] ?? ($this->religion ?: '—');
+    }
+
+    public function educationLabel(): string
+    {
+        return self::EDUCATIONS[$this->last_education] ?? ($this->last_education ?: '—');
+    }
+}

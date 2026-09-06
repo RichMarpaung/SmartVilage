@@ -3,6 +3,7 @@
 namespace App\Livewire;
 
 use App\Actions\ManageDigitalArchive;
+use App\Livewire\Concerns\InteractsWithAdministrationVillage;
 use App\Models\DigitalArchive;
 use App\Models\User;
 use App\Support\AdministrationScope;
@@ -17,7 +18,7 @@ use Livewire\WithPagination;
 
 class DigitalArchives extends Component
 {
-    use WithFileUploads, WithPagination;
+    use InteractsWithAdministrationVillage, WithFileUploads, WithPagination;
 
     public string $search = '';
 
@@ -70,6 +71,7 @@ class DigitalArchives extends Component
             'description' => '', 'access_level' => 'INTERNAL',
             'retention_until' => now()->addYears(config('administration.default_retention_years'))->toDateString(),
         ];
+        $this->initializeAdministrationVillage();
         $this->documentFile = null;
         $this->formOpen = true;
         $this->resetValidation();
@@ -77,6 +79,7 @@ class DigitalArchives extends Component
 
     public function save(ManageDigitalArchive $archives): void
     {
+        $this->enforceAdministrationVillageScope();
         if (! $this->uploadIsAvailable($this->documentFile)) {
             $this->rejectUnavailableUpload('documentFile');
 
@@ -85,6 +88,7 @@ class DigitalArchives extends Component
 
         try {
             $validated = $this->validate([
+                'form.village_id' => ['required', 'integer', 'exists:villages,id'],
                 'form.title' => ['required', 'string', 'max:255'],
                 'form.category' => ['required', 'in:DECREE,VILLAGE_REGULATION,REPORT,MINUTES,AGREEMENT,OTHER'],
                 'form.document_number' => ['nullable', 'string', 'max:255'],
@@ -95,8 +99,10 @@ class DigitalArchives extends Component
                 'form.retention_until' => ['nullable', 'date'],
                 'documentFile' => ['required', 'file', 'mimes:pdf,jpg,jpeg,png,doc,docx', 'max:20480'],
             ]);
+            $scope = app(AdministrationScope::class);
+            $scope->apply($this->user(), \App\Models\Village::query(), 'villages.id')->findOrFail((int) $validated['form']['village_id']);
             $metadata = UploadedFileMetadata::capture($this->documentFile);
-            $path = $this->documentFile->store("administration/{$this->user()->scope_id}/archives/uploads", 'local');
+            $path = $this->documentFile->store("administration/{$validated['form']['village_id']}/archives/uploads", 'local');
         } catch (FilesystemException) {
             $this->rejectUnavailableUpload('documentFile');
 
@@ -242,6 +248,8 @@ class DigitalArchives extends Component
             'canUpload' => $user->hasPermission('arsip_digital.upload'),
             'canManage' => $user->hasPermission('arsip_digital.manage'),
             'canRetentionReview' => $user->hasPermission('arsip_digital.retention_review'),
+            'villageOptions' => $this->administrationVillageOptions($scope),
+            'requiresVillageSelection' => $this->requiresAdministrationVillageSelection(),
         ]);
     }
 

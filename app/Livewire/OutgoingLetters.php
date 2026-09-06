@@ -3,9 +3,11 @@
 namespace App\Livewire;
 
 use App\Actions\ManageOutgoingLetter;
+use App\Livewire\Concerns\InteractsWithAdministrationVillage;
 use App\Models\OutgoingLetter;
 use App\Models\OutgoingLetterVersion;
 use App\Models\User;
+use App\Models\Village;
 use App\Support\AdministrationScope;
 use App\Support\UploadedFileMetadata;
 use Illuminate\Contracts\View\View;
@@ -16,7 +18,7 @@ use Livewire\WithPagination;
 
 class OutgoingLetters extends Component
 {
-    use WithFileUploads, WithPagination;
+    use InteractsWithAdministrationVillage, WithFileUploads, WithPagination;
 
     public string $search = '';
 
@@ -56,12 +58,13 @@ class OutgoingLetters extends Component
     public function openCreate(): void
     {
         abort_unless($this->user()->hasPermission('surat_keluar.create'), 403);
-        $head = $this->heads()->first();
         $this->form = [
             'recipient_name' => '', 'recipient_institution' => '', 'recipient_address' => '',
             'subject' => '', 'body' => '', 'classification_code' => '',
-            'security_level' => 'NORMAL', 'priority' => 'NORMAL', 'signer_id' => $head?->id ?? '',
+            'security_level' => 'NORMAL', 'priority' => 'NORMAL', 'signer_id' => '',
         ];
+        $this->initializeAdministrationVillage();
+        $this->form['signer_id'] = $this->heads()->first()?->id ?? '';
         $this->documentFile = null;
         $this->formOpen = true;
         $this->resetValidation();
@@ -69,7 +72,9 @@ class OutgoingLetters extends Component
 
     public function save(ManageOutgoingLetter $workflow): void
     {
+        $this->enforceAdministrationVillageScope();
         $validated = $this->validate([
+            'form.village_id' => ['required', 'integer', 'exists:villages,id'],
             'form.recipient_name' => ['required', 'string', 'max:255'],
             'form.recipient_institution' => ['nullable', 'string', 'max:255'],
             'form.recipient_address' => ['nullable', 'string', 'max:2000'],
@@ -79,7 +84,7 @@ class OutgoingLetters extends Component
             'form.security_level' => ['required', 'in:NORMAL,RESTRICTED,CONFIDENTIAL'],
             'form.priority' => ['required', 'in:NORMAL,HIGH,URGENT'],
             'form.signer_id' => ['required', 'integer', 'exists:users,id'],
-            'documentFile' => ['nullable', 'file', 'mimes:pdf,doc,docx', 'max:10240'],
+            'documentFile' => ['nullable', 'file', 'mimes:pdf,doc,docx,jpg,jpeg,png', 'max:10240'],
         ]);
         $letter = $workflow->create($this->user(), $validated['form']);
         if ($this->documentFile) {
@@ -164,7 +169,7 @@ class OutgoingLetters extends Component
     public function uploadVersion(): void
     {
         abort_unless($this->user()->hasPermission('surat_keluar.update'), 403);
-        $this->validate(['documentFile' => ['required', 'file', 'mimes:pdf,doc,docx', 'max:10240']]);
+        $this->validate(['documentFile' => ['required', 'file', 'mimes:pdf,doc,docx,jpg,jpeg,png', 'max:10240']]);
         $letter = $this->detailLetter();
         abort_unless(in_array($letter->status, ['DRAFT', 'REVISION_REQUIRED'], true), 403);
         $this->storeVersion($letter, 'DRAFT');
@@ -188,6 +193,8 @@ class OutgoingLetters extends Component
 
         return view('livewire.outgoing-letters', [
             'letters' => $query->paginate(10), 'detail' => $detail, 'heads' => $this->heads(),
+            'villageOptions' => $this->administrationVillageOptions($scope),
+            'requiresVillageSelection' => $this->requiresAdministrationVillageSelection(),
             'canCreate' => $user->hasPermission('surat_keluar.create'),
             'canUpdate' => $user->hasPermission('surat_keluar.update'),
             'canPrecheck' => $user->hasPermission('surat_keluar.precheck'),
@@ -216,10 +223,15 @@ class OutgoingLetters extends Component
 
     private function heads()
     {
-        $user = $this->user();
+        $villageId = (int) ($this->form['village_id'] ?? ($this->user()->scope_type === 'village' ? $this->user()->scope_id : 0));
 
-        return User::query()->where('scope_type', 'village')->where('scope_id', $user->scope_id)
+        return User::query()->where('scope_type', 'village')->where('scope_id', $villageId)
             ->where('is_active', true)->whereHas('roles', fn ($query) => $query->where('code', 'kepala_desa'))->orderBy('name')->get();
+    }
+
+    protected function administrationVillageChanged(?Village $village): void
+    {
+        $this->form['signer_id'] = $village ? $this->heads()->first()?->id ?? '' : '';
     }
 
     private function scopedLetters()

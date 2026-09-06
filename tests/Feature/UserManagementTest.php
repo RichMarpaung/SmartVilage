@@ -157,6 +157,39 @@ class UserManagementTest extends TestCase
         $this->assertDatabaseHas('user_activity_logs', ['action' => 'ROLE_PERMISSIONS_UPDATED']);
     }
 
+    public function test_village_regulation_permission_from_user_management_includes_required_menu_access(): void
+    {
+        $superAdmin = User::where('username', 'super_admin')->firstOrFail();
+        $serviceOperator = User::where('username', 'operator_pelayanan')->firstOrFail();
+        $role = Role::where('code', 'operator_pelayanan')->firstOrFail();
+        $managePermission = Permission::where('code', 'peraturan_desa.manage')->firstOrFail();
+        $this->actingAs($superAdmin);
+
+        Livewire::test(UserManagement::class, ['section' => 'user_roles'])
+            ->call('openRoleAccess', $role->uid)
+            ->set('selectedPermissions', [(string) $managePermission->id])
+            ->call('saveRoleAccess')
+            ->assertHasNoErrors();
+
+        $this->assertEqualsCanonicalizing([
+            'administrasi_desa.view',
+            'peraturan_desa.manage',
+            'peraturan_desa.view',
+        ], $role->permissions()->pluck('code')->all());
+
+        $this->actingAs($serviceOperator);
+        session([
+            'smart_village_role' => 'village',
+            'smart_village_role_code' => 'operator_pelayanan',
+            'smart_village_user_name' => $serviceOperator->name,
+        ]);
+        Livewire::test(Dashboard::class)
+            ->assertSee('Administrasi Desa')
+            ->assertSee('Buku Peraturan di Desa')
+            ->call('showPage', 'administration_regulations')
+            ->assertSee('Buku Peraturan di Desa');
+    }
+
     public function test_permission_catalog_describes_current_population_and_archive_features(): void
     {
         $superAdmin = User::where('username', 'super_admin')->firstOrFail();

@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Role;
 use App\Models\User;
 use App\Models\Village;
+use App\Support\PermissionCatalog;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -45,7 +46,7 @@ class SmartVillageFoundationTest extends TestCase
         $superAdmin = Role::with('permissions')->where('code', 'super_admin')->firstOrFail();
         $masyarakat = Role::with('permissions')->where('code', 'masyarakat')->firstOrFail();
 
-        $this->assertCount(64, $superAdmin->permissions);
+        $this->assertCount(PermissionCatalog::definitions()->count(), $superAdmin->permissions);
         $this->assertTrue($masyarakat->permissions->contains('code', 'pelayanan_publik.create'));
         $this->assertFalse($masyarakat->permissions->contains('code', 'master_data.manage'));
         $this->assertDatabaseMissing('permissions', ['code' => 'masyarakat.manage']);

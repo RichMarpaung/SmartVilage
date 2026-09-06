@@ -28,6 +28,8 @@ class ManageVillageAnnouncement
         abort_unless($actor->hasPermission('pengumuman.create'), 403);
         $this->ensureScope($actor, $announcement);
         $this->ensureStatus($announcement, ['DRAFT', 'REVISION_REQUIRED']);
+        abort_unless((int) ($payload['village_id'] ?? $announcement->village_id) === (int) $announcement->village_id, 403);
+        unset($payload['village_id']);
         $announcement->update([...$payload, 'status' => 'DRAFT']);
         $this->activity->handle($actor, 'ANNOUNCEMENT_UPDATED', 'Draft pengumuman diperbarui.', $announcement);
 

@@ -53,6 +53,31 @@ class FamilyCardsTest extends TestCase
             ->assertDontSee('7312020101900000');
     }
 
+    public function test_operator_can_temporarily_reveal_identifiers_from_the_family_card_list(): void
+    {
+        $operator = User::query()->where('username', 'operator_desa')->firstOrFail();
+        $card = FamilyCard::query()->where('number', '7312020101900000')->with('head')->firstOrFail();
+        $this->actingAs($operator);
+
+        Livewire::test(FamilyCards::class)
+            ->assertSet('revealedIdentifierUid', null)
+            ->assertSee(SensitiveData::maskIdentifier($card->number))
+            ->assertSee(SensitiveData::maskIdentifier($card->head->nik))
+            ->assertDontSee($card->number)
+            ->assertDontSee($card->head->nik)
+            ->call('toggleIdentifiers', $card->uid)
+            ->assertSet('revealedIdentifierUid', $card->uid)
+            ->assertSee($card->number)
+            ->assertSee($card->head->nik)
+            ->call('toggleIdentifiers', $card->uid)
+            ->assertSet('revealedIdentifierUid', null)
+            ->assertSee(SensitiveData::maskIdentifier($card->number))
+            ->assertDontSee($card->number)
+            ->call('toggleIdentifiers', $card->uid)
+            ->set('search', 'tidak ditemukan')
+            ->assertSet('revealedIdentifierUid', null);
+    }
+
     public function test_operator_can_record_versioned_family_socioeconomic_data(): void
     {
         $operator = User::query()->where('username', 'operator_desa')->firstOrFail();

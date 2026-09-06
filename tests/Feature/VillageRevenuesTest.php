@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Actions\ManageVillageRevenue;
 use App\Livewire\Dashboard;
 use App\Livewire\VillageRevenues;
+use App\Livewire\VillageRevenueTypes;
 use App\Models\FamilyCard;
 use App\Models\User;
 use App\Models\Village;
@@ -77,12 +78,79 @@ class VillageRevenuesTest extends TestCase
 
         Livewire::test(VillageRevenues::class)
             ->assertSee($bill->bill_number)
+            ->assertDontSee('Tambah Jenis Lokal')
             ->call('showBill', $bill->uid)
             ->assertSee('Riwayat Pembayaran')
             ->set('search', 'tidak-cocok')
             ->assertSee($bill->bill_number)
             ->call('export')
             ->assertFileDownloaded('pajak-retribusi-2026.csv');
+    }
+
+    public function test_revenue_types_are_managed_from_master_data_with_lazy_village_search(): void
+    {
+        $this->activate('super_admin');
+        $village = Village::query()->where('name', 'Jampu')->firstOrFail();
+
+        Livewire::test(Dashboard::class)
+            ->assertSee('Jenis Pungutan')
+            ->call('showPage', 'master_revenue_types')
+            ->assertSet('activePage', 'master_revenue_types')
+            ->assertSee('Tambah Jenis Lokal');
+
+        Livewire::test(VillageRevenueTypes::class)
+            ->assertSee('Jenis Pungutan')
+            ->call('openCreate')
+            ->assertSee('Ketik minimal 2 karakter')
+            ->set('villageSearch', 'Jampu')
+            ->assertSee('Kode wilayah '.$village->code)
+            ->call('selectVillage', $village->id)
+            ->assertSet('type.village_id', $village->id)
+            ->assertSet('villageSearch', $village->name)
+            ->set('type.name', 'Retribusi Air Desa')
+            ->set('type.code', 'air desa')
+            ->call('save')
+            ->assertSee('berhasil ditambahkan');
+
+        $this->assertDatabaseHas('village_revenue_types', [
+            'village_id' => $village->id,
+            'code' => 'AIR_DESA',
+            'name' => 'Retribusi Air Desa',
+            'is_system' => false,
+        ]);
+
+        $localType = VillageRevenueType::query()->where('village_id', $village->id)->where('code', 'AIR_DESA')->firstOrFail();
+        Livewire::test(VillageRevenueTypes::class)
+            ->call('openEdit', $localType->uid)
+            ->set('type.name', 'Retribusi Air Bersih')
+            ->call('save')
+            ->assertSee('berhasil diperbarui')
+            ->call('toggleStatus', $localType->uid)
+            ->assertSee('dinonaktifkan');
+
+        $this->assertDatabaseHas('village_revenue_types', ['id' => $localType->id, 'name' => 'Retribusi Air Bersih', 'is_active' => false]);
+    }
+
+    public function test_bill_form_uses_one_autocomplete_for_the_payer(): void
+    {
+        $operator = $this->activate('operator_desa');
+        $card = FamilyCard::query()->where('village_id', $operator->scope_id)->with('head')->firstOrFail();
+
+        Livewire::test(Dashboard::class)
+            ->assertSee('Jenis Pungutan')
+            ->call('showPage', 'master_revenue_types')
+            ->assertSet('activePage', 'master_revenue_types');
+
+        Livewire::test(VillageRevenues::class)
+            ->call('openBillForm')
+            ->assertSee('Wajib Bayar')
+            ->assertDontSee('Cari Penduduk / KK')
+            ->set('subjectSearch', mb_substr($card->head->full_name, 0, 4))
+            ->assertSee($card->head->full_name)
+            ->call('selectSubject', 'FAMILY:'.$card->id)
+            ->assertSet('bill.subject_type', 'FAMILY')
+            ->assertSet('bill.subject_id', $card->id)
+            ->assertSet('subjectSearch', $card->head->full_name);
     }
 
     public function test_revenue_access_is_village_scoped_and_monitoring_admin_is_read_only(): void

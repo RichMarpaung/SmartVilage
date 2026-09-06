@@ -115,12 +115,7 @@
                     </div>
 
                     @if($requiresVillageSelection)
-                        <label class="block">
-                            <span class="mb-2 block text-sm font-bold text-stone-700">Desa</span>
-                            <x-input type="search" wire:model.live.debounce.300ms="villageSearch" placeholder="Cari nama atau kode desa..." class="mb-2" />
-                            <x-select wire:model="form.village_id"><option value="">Pilih desa</option>@foreach($villages as $village)<option value="{{ $village->id }}">{{ $village->name }} · {{ $village->code }}</option>@endforeach</x-select>
-                            @error('form.village_id')<span class="mt-1.5 block text-xs font-semibold text-rose-600">{{ $message }}</span>@enderror
-                        </label>
+                        <div><x-searchable-select label="Desa" search-model="villageSearch" select-action="selectVillage" :options="$villageOptions" :search-value="$villageSearch" :selected-value="data_get($form, 'village_id')" placeholder="Ketik nama atau kode desa..." empty-text="Desa tidak ditemukan dalam cakupan akses Anda." />@error('form.village_id')<span class="mt-1.5 block text-xs font-semibold text-rose-600">{{ $message }}</span>@enderror</div>
                     @endif
 
                     @foreach ([['sender_name','Nama pengirim','text'],['sender_institution','Instansi pengirim','text'],['letter_date','Tanggal surat','date'],['received_date','Tanggal diterima','date'],['subject','Perihal','text'],['classification_code','Kode klasifikasi','text']] as [$name,$label,$type])
@@ -148,7 +143,7 @@
                     </label>
                 </div>
 
-                <footer class="flex flex-col-reverse gap-2 border-t border-stone-100 bg-stone-50/60 p-5 sm:flex-row sm:justify-end sm:px-6">
+                <footer class="flex flex-col-reverse gap-2 border-t border-stone-100 p-5 sm:flex-row sm:justify-end sm:px-6">
                     <x-button variant="secondary" wire:click="$set('formOpen', false)">Batal</x-button>
                     <x-button type="submit"><x-icon name="check" class="h-4 w-4" /> Simpan Surat</x-button>
                 </footer>

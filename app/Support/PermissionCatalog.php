@@ -48,6 +48,31 @@ class PermissionCatalog
                 'description' => 'Ringkasan pekerjaan surat, arsip, agenda, dan pengumuman desa.',
                 'actions' => ['view'],
             ],
+            'peraturan_desa' => [
+                'label' => 'Buku Peraturan di Desa',
+                'description' => 'Buku register Peraturan Desa, Peraturan Bersama Kepala Desa, dan Peraturan Kepala Desa sesuai Permendagri 47 Tahun 2016.',
+                'actions' => ['view', 'manage'],
+            ],
+            'keputusan_kepala_desa' => [
+                'label' => 'Keputusan Kepala Desa',
+                'description' => 'Buku register Keputusan Kepala Desa sesuai Permendagri 47 Tahun 2016.',
+                'actions' => ['view', 'manage'],
+            ],
+            'aparatur_pemerintah_desa' => [
+                'label' => 'Struktur Organisasi & Aparat Pemerintah Desa',
+                'description' => 'Susunan pejabat aktif dan buku riwayat aparat Pemerintah Desa sesuai Permendagri 47 Tahun 2016.',
+                'actions' => ['view', 'manage'],
+            ],
+            'keuangan_desa' => [
+                'label' => 'Keuangan Desa',
+                'description' => 'Akses ke kelompok menu keuangan, aset, dan pertanggungjawaban desa.',
+                'actions' => ['view'],
+            ],
+            'inventaris_desa' => [
+                'label' => 'Inventaris & Kekayaan Desa',
+                'description' => 'Buku inventaris barang dan bangunan milik Pemerintah Desa sesuai Permendagri 47 Tahun 2016.',
+                'actions' => ['view', 'manage'],
+            ],
             'surat_masuk' => [
                 'label' => 'Surat Masuk',
                 'description' => 'Pencatatan, registrasi, dan pengarsipan surat masuk.',
@@ -120,6 +145,33 @@ class PermissionCatalog
                 ]];
             })->all();
         });
+    }
+
+    /**
+     * Return the selected permission codes together with permissions required
+     * to make their menu and actions reachable.
+     *
+     * @param  iterable<string>  $codes
+     * @return array<int, string>
+     */
+    public static function withDependencies(iterable $codes): array
+    {
+        $dependencies = [
+            'peraturan_desa.view' => ['administrasi_desa.view'],
+            'peraturan_desa.manage' => ['administrasi_desa.view', 'peraturan_desa.view'],
+            'keputusan_kepala_desa.view' => ['administrasi_desa.view'],
+            'keputusan_kepala_desa.manage' => ['administrasi_desa.view', 'keputusan_kepala_desa.view'],
+            'aparatur_pemerintah_desa.view' => ['administrasi_desa.view'],
+            'aparatur_pemerintah_desa.manage' => ['administrasi_desa.view', 'aparatur_pemerintah_desa.view'],
+            'inventaris_desa.view' => ['keuangan_desa.view'],
+            'inventaris_desa.manage' => ['keuangan_desa.view', 'inventaris_desa.view'],
+        ];
+
+        return collect($codes)
+            ->flatMap(fn (string $code) => [$code, ...($dependencies[$code] ?? [])])
+            ->unique()
+            ->values()
+            ->all();
     }
 
     public static function module(string $module): array

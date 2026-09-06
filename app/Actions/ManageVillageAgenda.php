@@ -32,6 +32,8 @@ class ManageVillageAgenda
     {
         $this->ensureManage($actor, $agenda);
         $this->ensureStatus($agenda, ['DRAFT']);
+        abort_unless((int) ($payload['village_id'] ?? $agenda->village_id) === (int) $agenda->village_id, 403);
+        unset($payload['village_id']);
         $this->ensureResponsibleUser($agenda->village_id, (int) $payload['responsible_user_id']);
         $before = $agenda->only(['title', 'description', 'location', 'starts_at', 'ends_at', 'responsible_user_id']);
         $agenda->update($payload);

@@ -1,0 +1,438 @@
+<?php
+
+namespace App\Livewire;
+
+use App\Actions\ManageVillageOfficialAssignment;
+use App\Livewire\Concerns\InteractsWithAdministrationVillage;
+use App\Models\Position;
+use App\Models\Resident;
+use App\Models\User;
+use App\Models\Village;
+use App\Models\VillageOfficialAssignment;
+use App\Support\AdministrationScope;
+use Illuminate\Contracts\View\View;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Validation\Rule;
+use Livewire\Component;
+
+class VillageOfficials extends Component
+{
+    use InteractsWithAdministrationVillage;
+
+    public string $mode = 'organization';
+
+    public string $search = '';
+
+    public string $status = '';
+
+    public int $page = 1;
+
+    public string $registerVillageSearch = '';
+
+    public string $selectedRegisterVillageLabel = '';
+
+    public ?int $registerVillageId = null;
+
+    public string $residentSearch = '';
+
+    public string $selectedResidentLabel = '';
+
+    public bool $formOpen = false;
+
+    public ?string $editingUid = null;
+
+    public ?string $detailUid = null;
+
+    public array $form = [];
+
+    public ?string $notice = null;
+
+    public function mount(string $mode = 'organization'): void
+    {
+        abort_unless(in_array($mode, ['organization', 'register'], true), 404);
+        abort_unless($this->user()->hasPermission('aparatur_pemerintah_desa.view'), 403);
+        $this->mode = $mode;
+
+        if ($this->user()->scope_type === 'village') {
+            $village = Village::query()->find($this->user()->scope_id);
+            $this->registerVillageId = $village?->id;
+            $this->registerVillageSearch = $village?->name ?? '';
+            $this->selectedRegisterVillageLabel = $this->registerVillageSearch;
+        }
+    }
+
+    public function updatedSearch(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatedStatus(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatedRegisterVillageSearch(): void
+    {
+        if ($this->registerVillageSearch === $this->selectedRegisterVillageLabel) {
+            return;
+        }
+
+        $this->registerVillageId = null;
+        $this->selectedRegisterVillageLabel = '';
+        $this->detailUid = null;
+        $this->resetPage();
+    }
+
+    public function selectRegisterVillage(int $id, AdministrationScope $scope): void
+    {
+        $village = $scope->apply($this->user(), Village::query(), 'villages.id')->findOrFail($id);
+        $this->registerVillageId = $village->id;
+        $this->registerVillageSearch = $village->name;
+        $this->selectedRegisterVillageLabel = $village->name;
+        $this->detailUid = null;
+        $this->resetPage();
+    }
+
+    public function updatedResidentSearch(): void
+    {
+        if ($this->residentSearch === $this->selectedResidentLabel) {
+            return;
+        }
+
+        $this->form['resident_id'] = '';
+        $this->selectedResidentLabel = '';
+    }
+
+    public function updatedFormSourceType(string $sourceType): void
+    {
+        if ($sourceType === 'RESIDENT') {
+            foreach (['official_name', 'gender', 'birth_place', 'birth_date', 'religion', 'last_education', 'external_reason'] as $field) {
+                $this->form[$field] = '';
+            }
+        } else {
+            $this->form['resident_id'] = '';
+            $this->residentSearch = '';
+            $this->selectedResidentLabel = '';
+        }
+
+        $this->resetValidation();
+    }
+
+    public function selectResident(int $id, AdministrationScope $scope): void
+    {
+        $villageId = (int) ($this->form['village_id'] ?? 0);
+        abort_unless($scope->allowsVillage($this->user(), $villageId), 403);
+        $resident = Resident::query()
+            ->whereKey($id)
+            ->where('village_id', $villageId)
+            ->where('life_status', 'ALIVE')
+            ->firstOrFail();
+
+        $this->form['resident_id'] = $resident->id;
+        $this->residentSearch = $resident->full_name;
+        $this->selectedResidentLabel = $resident->full_name;
+        $this->resetValidation('form.resident_id');
+    }
+
+    public function nextPage(): void
+    {
+        if ($this->page < $this->tableData($this->assignmentQuery())['lastPage']) {
+            $this->page++;
+        }
+    }
+
+    public function previousPage(): void
+    {
+        $this->page = max(1, $this->page - 1);
+    }
+
+    public function openCreate(): void
+    {
+        abort_unless($this->user()->hasPermission('aparatur_pemerintah_desa.manage'), 403);
+        $this->form = $this->emptyForm();
+        $this->initializeAdministrationVillage();
+        $this->residentSearch = '';
+        $this->selectedResidentLabel = '';
+        $this->editingUid = null;
+        $this->detailUid = null;
+        $this->formOpen = true;
+        $this->notice = null;
+        $this->resetValidation();
+    }
+
+    public function openEdit(string $uid): void
+    {
+        abort_unless($this->user()->hasPermission('aparatur_pemerintah_desa.manage'), 403);
+        $assignment = $this->scopedAssignments()->with('resident')->where('uid', $uid)->firstOrFail();
+        $this->editingUid = $assignment->uid;
+        $this->form = [
+            'village_id' => $assignment->village_id,
+            'position_id' => $assignment->position_id,
+            'source_type' => $assignment->source_type,
+            'resident_id' => $assignment->resident_id ?? '',
+            'official_name' => $assignment->source_type === 'EXTERNAL' ? $assignment->official_name : '',
+            'niap' => $assignment->niap ?? '',
+            'nip' => $assignment->nip ?? '',
+            'gender' => $assignment->gender ?? '',
+            'birth_place' => $assignment->birth_place ?? '',
+            'birth_date' => $assignment->birth_date?->format('Y-m-d') ?? '',
+            'religion' => $assignment->religion ?? '',
+            'rank_grade' => $assignment->rank_grade ?? '',
+            'last_education' => $assignment->last_education ?? '',
+            'appointment_type' => $assignment->appointment_type,
+            'appointment_decision_number' => $assignment->appointment_decision_number,
+            'appointment_decision_date' => $assignment->appointment_decision_date->format('Y-m-d'),
+            'started_at' => $assignment->started_at->format('Y-m-d'),
+            'dismissal_decision_number' => $assignment->dismissal_decision_number ?? '',
+            'dismissal_decision_date' => $assignment->dismissal_decision_date?->format('Y-m-d') ?? '',
+            'ended_at' => $assignment->ended_at?->format('Y-m-d') ?? '',
+            'external_reason' => $assignment->external_reason ?? '',
+            'notes' => $assignment->notes ?? '',
+        ];
+        $this->initializeAdministrationVillage((int) $assignment->village_id);
+        $this->residentSearch = $assignment->resident?->full_name ?? '';
+        $this->selectedResidentLabel = $this->residentSearch;
+        $this->detailUid = null;
+        $this->formOpen = true;
+        $this->notice = null;
+        $this->resetValidation();
+    }
+
+    public function save(ManageVillageOfficialAssignment $manager): void
+    {
+        abort_unless($this->user()->hasPermission('aparatur_pemerintah_desa.manage'), 403);
+        $this->enforceAdministrationVillageScope();
+        $payload = $this->validatedForm();
+        $assignment = $this->editingUid
+            ? $manager->update($this->user(), $this->scopedAssignments()->where('uid', $this->editingUid)->firstOrFail(), $payload)
+            : $manager->create($this->user(), $payload);
+
+        $wasEditing = (bool) $this->editingUid;
+        $this->formOpen = false;
+        $this->editingUid = null;
+        $this->detailUid = $assignment->uid;
+        $this->registerVillageId = (int) $assignment->village_id;
+        $this->registerVillageSearch = $assignment->village?->name ?? $this->registerVillageSearch;
+        $this->selectedRegisterVillageLabel = $this->registerVillageSearch;
+        $this->notice = $wasEditing
+            ? 'Data aparat Pemerintah Desa berhasil diperbarui.'
+            : 'Data aparat Pemerintah Desa berhasil ditambahkan.';
+    }
+
+    public function showDetail(string $uid): void
+    {
+        $this->scopedAssignments()->where('uid', $uid)->firstOrFail();
+        $this->detailUid = $uid;
+        $this->notice = null;
+    }
+
+    public function render(AdministrationScope $scope): View
+    {
+        return view('livewire.village-officials', [
+            'table' => $this->tableData($this->assignmentQuery()),
+            'detail' => $this->detailUid
+                ? $this->scopedAssignments()->with(['position.parent', 'resident', 'creator', 'updater'])->where('uid', $this->detailUid)->firstOrFail()
+                : null,
+            'organizationGroups' => $this->organizationGroups(),
+            'positions' => Position::query()->where('is_active', true)
+                ->whereIn('organization_group', ['VILLAGE_GOVERNMENT', 'BPD'])
+                ->orderBy('sort_order')->orderBy('name')->get(),
+            'appointmentTypes' => VillageOfficialAssignment::APPOINTMENT_TYPES,
+            'statusOptions' => VillageOfficialAssignment::STATUSES,
+            'rankGrades' => $this->rankGrades(),
+            'religions' => VillageOfficialAssignment::RELIGIONS,
+            'educations' => VillageOfficialAssignment::EDUCATIONS,
+            'residentOptions' => $this->residentOptions(),
+            'selectedResident' => ($residentId = (int) ($this->form['resident_id'] ?? 0))
+                && $scope->allowsVillage($this->user(), (int) ($this->form['village_id'] ?? 0))
+                ? Resident::query()->whereKey($residentId)->where('village_id', (int) ($this->form['village_id'] ?? 0))->first()
+                : null,
+            'canManage' => $this->user()->hasPermission('aparatur_pemerintah_desa.manage'),
+            'villageOptions' => $this->administrationVillageOptions($scope),
+            'registerVillageOptions' => $this->registerVillageOptions($scope),
+            'requiresVillageSelection' => $this->requiresAdministrationVillageSelection(),
+            'printVillageId' => $this->registerVillageId,
+        ]);
+    }
+
+    protected function administrationVillageChanged(?Village $village): void
+    {
+        $this->form['resident_id'] = '';
+        $this->residentSearch = '';
+        $this->selectedResidentLabel = '';
+    }
+
+    private function validatedForm(): array
+    {
+        $sourceType = (string) ($this->form['source_type'] ?? '');
+        $payload = $this->validate([
+            'form.village_id' => ['required', 'integer', 'exists:villages,id'],
+            'form.position_id' => ['required', 'integer', 'exists:positions,id'],
+            'form.source_type' => ['required', Rule::in(['RESIDENT', 'EXTERNAL'])],
+            'form.resident_id' => ['nullable', 'required_if:form.source_type,RESIDENT', 'integer', 'exists:residents,id'],
+            'form.official_name' => ['nullable', 'required_if:form.source_type,EXTERNAL', 'string', 'max:255'],
+            'form.niap' => ['nullable', 'string', 'max:80'],
+            'form.nip' => ['nullable', 'string', 'max:32'],
+            'form.gender' => ['nullable', Rule::in(['MALE', 'FEMALE'])],
+            'form.birth_place' => ['nullable', 'string', 'max:255'],
+            'form.birth_date' => ['nullable', 'date', 'before_or_equal:today'],
+            'form.religion' => ['nullable', Rule::in(array_keys(VillageOfficialAssignment::RELIGIONS))],
+            'form.rank_grade' => ['nullable', Rule::in(array_keys($this->rankGrades()))],
+            'form.last_education' => ['nullable', Rule::in(array_keys(VillageOfficialAssignment::EDUCATIONS))],
+            'form.appointment_type' => ['required', Rule::in(array_keys(VillageOfficialAssignment::APPOINTMENT_TYPES))],
+            'form.appointment_decision_number' => ['required', 'string', 'max:120'],
+            'form.appointment_decision_date' => ['required', 'date'],
+            'form.started_at' => ['required', 'date', 'after_or_equal:form.appointment_decision_date'],
+            'form.dismissal_decision_number' => ['nullable', 'string', 'max:120', 'required_with:form.dismissal_decision_date,form.ended_at'],
+            'form.dismissal_decision_date' => ['nullable', 'date', 'required_with:form.dismissal_decision_number,form.ended_at'],
+            'form.ended_at' => ['nullable', 'date', 'after_or_equal:form.started_at', 'required_with:form.dismissal_decision_number,form.dismissal_decision_date'],
+            'form.external_reason' => ['nullable', 'required_if:form.source_type,EXTERNAL', 'string', 'max:1000'],
+            'form.notes' => ['nullable', 'string', 'max:5000'],
+        ], [
+            'form.resident_id.required_if' => 'Pilih penduduk yang akan ditempatkan.',
+            'form.official_name.required_if' => 'Nama pejabat eksternal wajib diisi.',
+            'form.external_reason.required_if' => 'Alasan input manual wajib dijelaskan.',
+            'form.*.required_with' => 'Data pemberhentian harus diisi lengkap.',
+        ])['form'];
+
+        if ($sourceType === 'RESIDENT') {
+            foreach (['official_name', 'gender', 'birth_place', 'birth_date', 'religion', 'last_education', 'external_reason'] as $field) {
+                unset($payload[$field]);
+            }
+        }
+
+        return $payload;
+    }
+
+    private function assignmentQuery(): Builder
+    {
+        return $this->scopedAssignments()
+            ->with(['village', 'position.parent', 'resident', 'creator', 'updater'])
+            ->when($this->registerVillageId, fn (Builder $query) => $query->where('village_id', $this->registerVillageId))
+            ->when($this->mode === 'organization', fn (Builder $query) => $query->where('status', 'ACTIVE'))
+            ->when($this->mode === 'register' && $this->status, fn (Builder $query) => $query->where('status', $this->status))
+            ->when($this->search, function (Builder $query): void {
+                $term = '%'.trim($this->search).'%';
+                $query->where(fn (Builder $nested) => $nested
+                    ->where('official_name', 'like', $term)
+                    ->orWhere('position_name', 'like', $term)
+                    ->orWhere('niap', 'like', $term)
+                    ->orWhere('nip', 'like', $term)
+                    ->orWhere('appointment_decision_number', 'like', $term));
+            })
+            ->orderByDesc('status')
+            ->orderByDesc('started_at')
+            ->orderByDesc('id');
+    }
+
+    private function scopedAssignments(): Builder
+    {
+        return app(AdministrationScope::class)->apply(
+            $this->user(), VillageOfficialAssignment::query(), 'village_official_assignments.village_id',
+        );
+    }
+
+    private function tableData(Builder $query): array
+    {
+        $perPage = 12;
+        $total = (clone $query)->count();
+        $lastPage = max(1, (int) ceil($total / $perPage));
+        $this->page = min(max(1, $this->page), $lastPage);
+        $rows = $query->offset(($this->page - 1) * $perPage)->limit($perPage)->get();
+
+        return [
+            'total' => $total, 'page' => $this->page, 'lastPage' => $lastPage,
+            'from' => $total ? (($this->page - 1) * $perPage) + 1 : 0,
+            'to' => min($this->page * $perPage, $total), 'rows' => $rows,
+        ];
+    }
+
+    private function organizationGroups(): array
+    {
+        if ($this->mode !== 'organization' || ! $this->registerVillageId) {
+            return [];
+        }
+
+        $assignments = $this->scopedAssignments()
+            ->with(['position.parent'])
+            ->where('village_id', $this->registerVillageId)
+            ->where('status', 'ACTIVE')
+            ->get()
+            ->sortBy(fn (VillageOfficialAssignment $item) => $item->position?->sort_order ?? 999);
+
+        return [
+            'Pemerintah Desa' => $assignments->filter(fn ($item) => $item->position?->organization_group === 'VILLAGE_GOVERNMENT')->values(),
+            'Badan Permusyawaratan Desa' => $assignments->filter(fn ($item) => $item->position?->organization_group === 'BPD')->values(),
+        ];
+    }
+
+    private function residentOptions(): array
+    {
+        $term = trim($this->residentSearch);
+        $villageId = (int) ($this->form['village_id'] ?? 0);
+        if (! $this->formOpen || ($this->form['source_type'] ?? null) !== 'RESIDENT' || ! $villageId || mb_strlen($term) < 2
+            || ! app(AdministrationScope::class)->allowsVillage($this->user(), $villageId)) {
+            return [];
+        }
+
+        return Resident::query()
+            ->where('village_id', $villageId)
+            ->where('life_status', 'ALIVE')
+            ->where(fn (Builder $query) => $query
+                ->where('full_name', 'like', '%'.$term.'%')
+                ->orWhere('nik', 'like', '%'.$term.'%'))
+            ->orderBy('full_name')->limit(20)->get(['id', 'full_name', 'nik', 'birth_date'])
+            ->map(fn (Resident $resident) => [
+                'value' => $resident->id,
+                'label' => $resident->full_name,
+                'description' => 'NIK '.$resident->nik.($resident->birth_date ? ' · '.$resident->birth_date->format('d/m/Y') : ''),
+            ])->all();
+    }
+
+    private function registerVillageOptions(AdministrationScope $scope): array
+    {
+        $term = trim($this->registerVillageSearch);
+        if (! $this->requiresAdministrationVillageSelection() || mb_strlen($term) < 2) {
+            return [];
+        }
+
+        return $scope->apply($this->user(), Village::query(), 'villages.id')
+            ->where(fn (Builder $query) => $query->where('name', 'like', '%'.$term.'%')->orWhere('code', 'like', '%'.$term.'%'))
+            ->orderBy('name')->limit(20)->get(['id', 'name', 'code'])
+            ->map(fn (Village $village) => [
+                'value' => $village->id, 'label' => $village->name,
+                'description' => 'Kode wilayah '.$village->code,
+            ])->all();
+    }
+
+    private function rankGrades(): array
+    {
+        return collect(['I/a', 'I/b', 'I/c', 'I/d', 'II/a', 'II/b', 'II/c', 'II/d', 'III/a', 'III/b', 'III/c', 'III/d', 'IV/a', 'IV/b', 'IV/c', 'IV/d', 'IV/e'])
+            ->mapWithKeys(fn (string $grade) => [$grade => $grade])->all();
+    }
+
+    private function emptyForm(): array
+    {
+        return [
+            'village_id' => '', 'position_id' => '', 'source_type' => 'RESIDENT', 'resident_id' => '',
+            'official_name' => '', 'niap' => '', 'nip' => '', 'gender' => '', 'birth_place' => '',
+            'birth_date' => '', 'religion' => '', 'rank_grade' => '', 'last_education' => '',
+            'appointment_type' => 'DEFINITIVE', 'appointment_decision_number' => '',
+            'appointment_decision_date' => '', 'started_at' => '', 'dismissal_decision_number' => '',
+            'dismissal_decision_date' => '', 'ended_at' => '', 'external_reason' => '', 'notes' => '',
+        ];
+    }
+
+    private function resetPage(): void
+    {
+        $this->page = 1;
+    }
+
+    private function user(): User
+    {
+        $user = auth()->user();
+        abort_unless($user instanceof User, 401);
+
+        return $user;
+    }
+}

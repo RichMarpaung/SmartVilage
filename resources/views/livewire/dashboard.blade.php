@@ -296,6 +296,8 @@
                     </section>
                 @endif
                 @endif
+                @elseif ($activePage === 'master_revenue_types')
+                    <livewire:village-revenue-types />
                 @elseif ($activePage === 'village_profile')
                     @include('livewire.partials.village-profile')
                 @elseif ($activePage === 'population_residents')
@@ -324,6 +326,12 @@
                     <livewire:population-reconciliations />
                 @elseif ($activePage === 'population_reports')
                     <livewire:population-reports />
+                @elseif ($activePage === 'finance_inventory')
+                    <livewire:village-inventories />
+                @elseif ($activePage === 'administration_organization')
+                    <livewire:village-officials mode="organization" :key="'village-organization'" />
+                @elseif ($activePage === 'administration_officials')
+                    <livewire:village-officials mode="register" :key="'village-official-register'" />
                 @elseif (str_starts_with($activePage, 'administration_'))
                     <livewire:administration-workspace :section="$activePage" :key="'administration-workspace'" />
                 @elseif (in_array($activePage, ['public_service_dashboard', 'public_service_applications', 'public_service_verification', 'public_service_approval', 'public_service_documents']))

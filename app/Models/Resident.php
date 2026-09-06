@@ -86,6 +86,11 @@ class Resident extends Model
         return $this->hasMany(ResidentDocument::class);
     }
 
+    public function officialAssignments(): HasMany
+    {
+        return $this->hasMany(VillageOfficialAssignment::class);
+    }
+
     public function documentApplications(): HasMany
     {
         return $this->hasMany(DocumentApplication::class);

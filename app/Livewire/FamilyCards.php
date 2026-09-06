@@ -19,6 +19,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithFileUploads;
@@ -33,6 +34,9 @@ class FamilyCards extends Component
     public string $statusFilter = '';
 
     public int $page = 1;
+
+    #[Locked]
+    public ?string $revealedIdentifierUid = null;
 
     public bool $formOpen = false;
 
@@ -87,11 +91,13 @@ class FamilyCards extends Component
     public function updatedSearch(): void
     {
         $this->page = 1;
+        $this->revealedIdentifierUid = null;
     }
 
     public function updatedStatusFilter(): void
     {
         $this->page = 1;
+        $this->revealedIdentifierUid = null;
     }
 
     public function updatedFamilyCardFormVillageId(): void
@@ -181,7 +187,14 @@ class FamilyCards extends Component
     public function openDetail(string $uid): void
     {
         $this->findCard($uid);
+        $this->revealedIdentifierUid = null;
         $this->detailUid = $uid;
+    }
+
+    public function toggleIdentifiers(string $uid): void
+    {
+        $this->findCard($uid);
+        $this->revealedIdentifierUid = $this->revealedIdentifierUid === $uid ? null : $uid;
     }
 
     public function closeDetail(): void
@@ -627,12 +640,14 @@ class FamilyCards extends Component
     {
         if ($this->page < $this->tableData()['lastPage']) {
             $this->page++;
+            $this->revealedIdentifierUid = null;
         }
     }
 
     public function previousPage(): void
     {
         $this->page = max(1, $this->page - 1);
+        $this->revealedIdentifierUid = null;
     }
 
     public function render(): View

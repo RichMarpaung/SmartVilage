@@ -43,7 +43,7 @@ class RolePermissionSeeder extends Seeder
         }
 
         Permission::query()
-            ->whereIn('module', ['master_data', 'masyarakat', 'population', 'pelayanan_publik', 'administrasi_desa', 'laporan', 'pengaturan'])
+            ->whereIn('module', ['master_data', 'masyarakat', 'population', 'pelayanan_publik', 'administrasi_desa', 'keputusan_kepala_desa', 'aparatur_pemerintah_desa', 'keuangan_desa', 'inventaris_desa', 'laporan', 'pengaturan'])
             ->whereNotIn('code', $permissions->keys())
             ->delete();
 
@@ -52,8 +52,8 @@ class RolePermissionSeeder extends Seeder
             'admin_kabupaten' => [
                 'master_data.view', 'population.view',
                 'dokumen_penduduk.view', 'dokumen_penduduk.download',
-                'pelayanan_publik.view', 'administrasi_desa.view',
-                'administrasi_dashboard.view', 'laporan_administrasi.view',
+                'pelayanan_publik.view', 'administrasi_desa.view', 'keuangan_desa.view',
+                'administrasi_dashboard.view', 'peraturan_desa.view', 'keputusan_kepala_desa.view', 'aparatur_pemerintah_desa.view', 'inventaris_desa.view', 'laporan_administrasi.view',
                 'laporan_administrasi.export', 'audit_administrasi.view',
                 'pajak_retribusi.view', 'pajak_retribusi.export',
                 'laporan.view', 'laporan.export',
@@ -61,8 +61,8 @@ class RolePermissionSeeder extends Seeder
             'admin_kecamatan' => [
                 'master_data.view', 'population.view',
                 'dokumen_penduduk.view', 'dokumen_penduduk.download',
-                'pelayanan_publik.view', 'administrasi_desa.view',
-                'administrasi_dashboard.view', 'laporan_administrasi.view',
+                'pelayanan_publik.view', 'administrasi_desa.view', 'keuangan_desa.view',
+                'administrasi_dashboard.view', 'peraturan_desa.view', 'keputusan_kepala_desa.view', 'aparatur_pemerintah_desa.view', 'inventaris_desa.view', 'laporan_administrasi.view',
                 'laporan_administrasi.export', 'audit_administrasi.view',
                 'pajak_retribusi.view', 'pajak_retribusi.export',
                 'laporan.view', 'laporan.export',
@@ -72,8 +72,8 @@ class RolePermissionSeeder extends Seeder
                 'dokumen_penduduk.view', 'dokumen_penduduk.process', 'dokumen_penduduk.download',
                 'gis_penduduk.view',
                 'pelayanan_publik.view', 'pelayanan_publik.approve',
-                'administrasi_desa.view',
-                'administrasi_dashboard.view', 'surat_masuk.view',
+                'administrasi_desa.view', 'keuangan_desa.view',
+                'administrasi_dashboard.view', 'peraturan_desa.view', 'keputusan_kepala_desa.view', 'aparatur_pemerintah_desa.view', 'inventaris_desa.view', 'surat_masuk.view',
                 'disposisi.view', 'disposisi.create', 'disposisi.forward', 'disposisi.complete',
                 'surat_keluar.view', 'surat_keluar.approve', 'surat_keluar.sign',
                 'arsip_digital.view', 'arsip_digital.download', 'agenda_desa.view',
@@ -88,7 +88,11 @@ class RolePermissionSeeder extends Seeder
                 'dokumen_penduduk.view', 'dokumen_penduduk.create', 'dokumen_penduduk.process', 'dokumen_penduduk.upload', 'dokumen_penduduk.download',
                 'gis_penduduk.view',
                 'pelayanan_publik.view', 'pelayanan_publik.verify',
-                'administrasi_desa.view', 'administrasi_dashboard.view',
+                'administrasi_desa.view', 'administrasi_dashboard.view', 'keuangan_desa.view',
+                'peraturan_desa.view', 'peraturan_desa.manage',
+                'keputusan_kepala_desa.view', 'keputusan_kepala_desa.manage',
+                'aparatur_pemerintah_desa.view', 'aparatur_pemerintah_desa.manage',
+                'inventaris_desa.view', 'inventaris_desa.manage',
                 'surat_masuk.view', 'surat_masuk.create', 'surat_masuk.update',
                 'surat_masuk.register', 'surat_masuk.archive',
                 'disposisi.view', 'disposisi.create', 'disposisi.forward', 'disposisi.complete',
@@ -108,7 +112,11 @@ class RolePermissionSeeder extends Seeder
             'kaur_tata_usaha' => [
                 'master_data.view',
                 'dokumen_penduduk.view', 'dokumen_penduduk.create', 'dokumen_penduduk.process', 'dokumen_penduduk.upload', 'dokumen_penduduk.download',
-                'administrasi_desa.view', 'administrasi_dashboard.view',
+                'administrasi_desa.view', 'administrasi_dashboard.view', 'keuangan_desa.view',
+                'peraturan_desa.view', 'peraturan_desa.manage',
+                'keputusan_kepala_desa.view', 'keputusan_kepala_desa.manage',
+                'aparatur_pemerintah_desa.view', 'aparatur_pemerintah_desa.manage',
+                'inventaris_desa.view', 'inventaris_desa.manage',
                 'surat_masuk.view', 'surat_masuk.create', 'surat_masuk.update',
                 'surat_masuk.register', 'surat_masuk.archive',
                 'disposisi.view', 'disposisi.forward', 'disposisi.complete',
@@ -136,8 +144,12 @@ class RolePermissionSeeder extends Seeder
                 'dokumen_penduduk.view', 'dokumen_penduduk.create', 'dokumen_penduduk.process', 'dokumen_penduduk.upload', 'dokumen_penduduk.download',
                 'gis_penduduk.view', 'gis_penduduk.manage',
                 'pelayanan_publik.view', 'pelayanan_publik.create', 'pelayanan_publik.update',
-                'administrasi_desa.view',
+                'administrasi_desa.view', 'keuangan_desa.view',
                 'administrasi_dashboard.view',
+                'peraturan_desa.view', 'peraturan_desa.manage',
+                'keputusan_kepala_desa.view', 'keputusan_kepala_desa.manage',
+                'aparatur_pemerintah_desa.view', 'aparatur_pemerintah_desa.manage',
+                'inventaris_desa.view', 'inventaris_desa.manage',
                 'surat_masuk.view', 'surat_masuk.create', 'surat_masuk.update', 'surat_masuk.register',
                 'disposisi.view', 'disposisi.complete',
                 'surat_keluar.view', 'surat_keluar.create', 'surat_keluar.update', 'surat_keluar.distribute',

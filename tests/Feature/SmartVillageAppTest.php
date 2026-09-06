@@ -255,7 +255,9 @@ class SmartVillageAppTest extends TestCase
             ->assertSee('Administrasi Desa')
             ->assertSee('Surat Masuk & Disposisi')
             ->assertDontSee('Surat Menyurat')
-            ->assertDontSee('Master')
+            ->assertSee('Master')
+            ->assertSee('Jenis Pungutan')
+            ->assertDontSee('Data Provinsi')
             ->call('showPage', 'village_profile')
             ->assertSet('activePage', 'village_profile')
             ->assertSee('Hierarki Wilayah')
@@ -267,7 +269,8 @@ class SmartVillageAppTest extends TestCase
 
         Livewire::test(Dashboard::class)
             ->call('showPage', 'master')
-            ->assertNotFound();
+            ->assertSet('activePage', 'master_revenue_types')
+            ->assertSee('Jenis Pungutan');
     }
 
     public function test_government_affairs_dashboard_only_exposes_verification_workflow(): void

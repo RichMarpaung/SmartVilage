@@ -50,6 +50,53 @@ class ManageVillageRevenue
         return $type;
     }
 
+    public function updateType(User $actor, VillageRevenueType $type, array $data): VillageRevenueType
+    {
+        $this->authorize($actor, 'pajak_retribusi.manage');
+        abort_if($type->is_system || ! $type->village_id, 403, 'Jenis pungutan bawaan tidak dapat diubah.');
+        $this->authorizeVillage($actor, (int) $type->village_id);
+
+        $villageId = (int) $data['village_id'];
+        $this->authorizeVillage($actor, $villageId);
+        $code = Str::of($data['code'])->ascii()->upper()->replaceMatches('/[^A-Z0-9]+/', '_')->trim('_')->toString();
+        $duplicate = VillageRevenueType::query()
+            ->whereKeyNot($type->getKey())
+            ->where(fn ($query) => $query->whereNull('village_id')->orWhere('village_id', $villageId))
+            ->where('code', $code)
+            ->exists();
+
+        if ($code === '' || $duplicate) {
+            throw ValidationException::withMessages(['type.code' => 'Kode jenis pungutan sudah digunakan atau tidak valid.']);
+        }
+
+        $before = $type->toArray();
+        $type->update([
+            'village_id' => $villageId,
+            'code' => $code,
+            'name' => $data['name'],
+            'category' => $data['category'],
+            'billing_cycle' => $data['billing_cycle'],
+            'object_number_label' => $data['object_number_label'] ?? null,
+            'description' => $data['description'] ?? null,
+        ]);
+        $this->activity->handle($actor, 'village_revenue.type_updated', 'Memperbarui jenis pajak/retribusi '.$type->name.'.', $type, $before, $type->fresh()->toArray(), $villageId);
+
+        return $type->fresh();
+    }
+
+    public function toggleTypeStatus(User $actor, VillageRevenueType $type): VillageRevenueType
+    {
+        $this->authorize($actor, 'pajak_retribusi.manage');
+        abort_if($type->is_system || ! $type->village_id, 403, 'Jenis pungutan bawaan tidak dapat dinonaktifkan.');
+        $this->authorizeVillage($actor, (int) $type->village_id);
+
+        $before = $type->toArray();
+        $type->update(['is_active' => ! $type->is_active]);
+        $this->activity->handle($actor, 'village_revenue.type_status_updated', ($type->is_active ? 'Mengaktifkan' : 'Menonaktifkan').' jenis pajak/retribusi '.$type->name.'.', $type, $before, $type->fresh()->toArray(), (int) $type->village_id);
+
+        return $type->fresh();
+    }
+
     public function createBill(User $actor, array $data): VillageRevenueBill
     {
         $this->authorize($actor, 'pajak_retribusi.manage');

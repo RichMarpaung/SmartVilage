@@ -20,8 +20,6 @@ class VillageRevenues extends Component
 {
     use WithFileUploads, WithPagination;
 
-    public string $tab = 'bills';
-
     public string $search = '';
 
     public string $status = '';
@@ -32,19 +30,19 @@ class VillageRevenues extends Component
 
     public string $subjectSearch = '';
 
+    public string $selectedSubjectValue = '';
+
+    public string $selectedSubjectLabel = '';
+
     public ?string $detailUid = null;
 
     public bool $billFormOpen = false;
 
     public bool $paymentFormOpen = false;
 
-    public bool $typeFormOpen = false;
-
     public array $bill = [];
 
     public array $payment = [];
-
-    public array $type = [];
 
     public $paymentProof;
 
@@ -56,7 +54,6 @@ class VillageRevenues extends Component
         $this->year = (string) now()->year;
         $this->resetBillForm();
         $this->resetPaymentForm();
-        $this->resetTypeForm();
     }
 
     public function updatedSearch(): void
@@ -77,6 +74,17 @@ class VillageRevenues extends Component
     public function updatedYear(): void
     {
         $this->resetPage();
+    }
+
+    public function updatedSubjectSearch(): void
+    {
+        if ($this->subjectSearch === $this->selectedSubjectLabel) {
+            return;
+        }
+
+        $this->bill['subject_id'] = '';
+        $this->selectedSubjectValue = '';
+        $this->selectedSubjectLabel = '';
     }
 
     public function showBill(string $uid): void
@@ -145,26 +153,6 @@ class VillageRevenues extends Component
         $this->resetPaymentForm();
     }
 
-    public function openTypeForm(): void
-    {
-        abort_unless($this->user()->hasPermission('pajak_retribusi.manage'), 403);
-        $this->resetTypeForm();
-        $this->typeFormOpen = true;
-    }
-
-    public function saveType(ManageVillageRevenue $manager, AdministrationScope $scope): void
-    {
-        $validated = $this->validate([
-            'type.village_id' => ['required', 'integer'], 'type.code' => ['required', 'string', 'max:64'],
-            'type.name' => ['required', 'string', 'max:255'], 'type.category' => ['required', 'in:TAX,LEVY'],
-            'type.billing_cycle' => ['required', 'in:ONCE,MONTHLY,QUARTERLY,ANNUAL'],
-            'type.object_number_label' => ['nullable', 'string', 'max:64'], 'type.description' => ['nullable', 'string', 'max:1000'],
-        ])['type'];
-        $created = $manager->createType($this->user(), $validated);
-        $this->typeFormOpen = false;
-        $this->notice = 'Jenis pungutan '.$created->name.' berhasil ditambahkan.';
-    }
-
     public function export(AdministrationScope $scope)
     {
         abort_unless($this->user()->hasPermission('pajak_retribusi.export'), 403);
@@ -187,14 +175,14 @@ class VillageRevenues extends Component
         $summaryQuery = clone $query;
         $bills = $query->with(['revenueType', 'payments'])->latest()->paginate(12);
         $all = $summaryQuery->with('payments')->get();
-        $villages = $scope->apply($this->user(), Village::query(), 'villages.id')->orderBy('name')->get();
+        $scopedVillageIds = $scope->apply($this->user(), Village::query(), 'villages.id')->select('villages.id');
 
         return view('livewire.village-revenues', [
             'bills' => $bills,
             'summary' => ['count' => $all->count(), 'billed' => $all->sum('amount_due'), 'paid' => $all->sum(fn ($item) => $item->paidAmount()), 'outstanding' => $all->sum(fn ($item) => $item->outstandingAmount()), 'overdue' => $all->whereNotIn('status', ['PAID', 'CANCELLED'])->filter(fn ($item) => $item->due_date->isPast())->count()],
             'detail' => $this->detailUid ? $this->findBill($this->detailUid)->load(['revenueType', 'payments.receiver']) : null,
-            'types' => VillageRevenueType::query()->where('is_active', true)->where(fn ($query) => $query->whereNull('village_id')->orWhereIn('village_id', $villages->pluck('id')))->orderBy('category')->orderBy('name')->get(),
-            'subjectOptions' => $this->subjectOptions($scope), 'villages' => $villages,
+            'types' => VillageRevenueType::query()->where('is_active', true)->where(fn ($query) => $query->whereNull('village_id')->orWhereIn('village_id', clone $scopedVillageIds))->orderBy('category')->orderBy('name')->get(),
+            'subjectOptions' => $this->subjectOptions($scope),
             'canManage' => $this->user()->hasPermission('pajak_retribusi.manage'), 'canPay' => $this->user()->hasPermission('pajak_retribusi.payment'), 'canExport' => $this->user()->hasPermission('pajak_retribusi.export'),
         ]);
     }
@@ -221,34 +209,49 @@ class VillageRevenues extends Component
             return [];
         }
         $term = trim($this->subjectSearch);
-        $residents = $scope->apply($this->user(), Resident::query())->when($term, fn (Builder $q) => $q->where(fn (Builder $n) => $n->where('full_name', 'like', '%'.$term.'%')->orWhere('nik', 'like', '%'.$term.'%')))->orderBy('full_name')->limit(20)->get()->map(fn ($r) => ['value' => 'RESIDENT:'.$r->id, 'label' => $r->full_name.' · NIK '.$r->nik])->all();
-        $cards = $scope->apply($this->user(), FamilyCard::query())->with('head')->when($term, fn (Builder $q) => $q->where(fn (Builder $n) => $n->where('number', 'like', '%'.$term.'%')->orWhereHas('head', fn (Builder $h) => $h->where('full_name', 'like', '%'.$term.'%'))))->orderBy('number')->limit(20)->get()->map(fn ($c) => ['value' => 'FAMILY:'.$c->id, 'label' => 'KK '.$c->number.($c->head ? ' · '.$c->head->full_name : '')])->all();
+        if (mb_strlen($term) < 2) {
+            return [];
+        }
+
+        $residents = $scope->apply($this->user(), Resident::query())->where(fn (Builder $n) => $n->where('full_name', 'like', '%'.$term.'%')->orWhere('nik', 'like', '%'.$term.'%'))->orderBy('full_name')->limit(20)->get()->map(fn ($r) => ['value' => 'RESIDENT:'.$r->id, 'label' => $r->full_name, 'description' => 'Penduduk · NIK '.$r->nik])->all();
+        $cards = $scope->apply($this->user(), FamilyCard::query())->with('head')->where(fn (Builder $n) => $n->where('number', 'like', '%'.$term.'%')->orWhereHas('head', fn (Builder $h) => $h->where('full_name', 'like', '%'.$term.'%')))->orderBy('number')->limit(20)->get()->map(fn ($c) => ['value' => 'FAMILY:'.$c->id, 'label' => $c->head?->full_name ?: 'Kartu Keluarga', 'description' => 'Keluarga · Nomor KK '.$c->number])->all();
 
         return [...$residents, ...$cards];
     }
 
-    public function selectSubject(string $value): void
+    public function selectSubject(string $value, AdministrationScope $scope): void
     {
         [$type, $id] = explode(':', $value, 2);
+        abort_unless(in_array($type, ['RESIDENT', 'FAMILY'], true) && ctype_digit($id), 422);
+
+        if ($type === 'RESIDENT') {
+            $subject = $scope->apply($this->user(), Resident::query())->findOrFail((int) $id);
+            $label = $subject->full_name;
+        } else {
+            $subject = $scope->apply($this->user(), FamilyCard::query())->with('head')->findOrFail((int) $id);
+            $label = $subject->head?->full_name ?: 'KK '.$subject->number;
+        }
+
         $this->bill['subject_type'] = $type;
         $this->bill['subject_id'] = (int) $id;
+        $this->selectedSubjectValue = $value;
+        $this->selectedSubjectLabel = $label;
+        $this->subjectSearch = $label;
+        $this->resetValidation('bill.subject_id');
     }
 
     private function resetBillForm(): void
     {
         $this->bill = ['revenue_type_id' => '', 'subject_type' => 'FAMILY', 'subject_id' => '', 'object_number' => '', 'tax_year' => now()->year, 'period' => '', 'amount_due' => '', 'due_date' => now()->endOfMonth()->toDateString(), 'notes' => ''];
         $this->subjectSearch = '';
+        $this->selectedSubjectValue = '';
+        $this->selectedSubjectLabel = '';
     }
 
     private function resetPaymentForm(): void
     {
         $this->payment = ['paid_at' => now()->toDateString(), 'amount' => '', 'payment_method' => 'CASH', 'reference_number' => '', 'notes' => ''];
         $this->paymentProof = null;
-    }
-
-    private function resetTypeForm(): void
-    {
-        $this->type = ['village_id' => $this->user()->scope_type === 'village' ? $this->user()->scope_id : '', 'code' => '', 'name' => '', 'category' => 'LEVY', 'billing_cycle' => 'MONTHLY', 'object_number_label' => '', 'description' => ''];
     }
 
     private function user(): User

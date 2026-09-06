@@ -3,11 +3,11 @@
 namespace App\Livewire;
 
 use App\Actions\ManageIncomingLetter;
+use App\Livewire\Concerns\InteractsWithAdministrationVillage;
 use App\Models\IncomingLetter;
 use App\Models\IncomingLetterAttachment;
 use App\Models\LetterDisposition;
 use App\Models\User;
-use App\Models\Village;
 use App\Support\AdministrationScope;
 use App\Support\UploadedFileMetadata;
 use Illuminate\Contracts\View\View;
@@ -18,13 +18,11 @@ use Livewire\WithPagination;
 
 class IncomingLetters extends Component
 {
-    use WithFileUploads, WithPagination;
+    use InteractsWithAdministrationVillage, WithFileUploads, WithPagination;
 
     public string $search = '';
 
     public string $status = '';
-
-    public string $villageSearch = '';
 
     public bool $formOpen = false;
 
@@ -59,14 +57,13 @@ class IncomingLetters extends Component
     {
         abort_unless($this->user()->hasPermission('surat_masuk.create'), 403);
         $this->form = [
-            'village_id' => $this->user()->scope_type === 'village' ? $this->user()->scope_id : '',
             'sender_name' => '', 'sender_institution' => '',
             'letter_date' => now()->toDateString(), 'received_date' => now()->toDateString(),
             'subject' => '', 'summary' => '', 'classification_code' => '',
             'security_level' => 'NORMAL', 'priority' => 'NORMAL',
         ];
         $this->attachment = null;
-        $this->villageSearch = '';
+        $this->initializeAdministrationVillage();
         $this->formOpen = true;
         $this->resetValidation();
     }
@@ -177,18 +174,6 @@ class IncomingLetters extends Component
             ->when($this->status, fn ($builder) => $builder->where('status', $this->status))
             ->latest('received_date');
         $detail = $this->detailUid ? (clone $query)->where('uid', $this->detailUid)->firstOrFail() : null;
-        $villages = collect();
-        if ($user->scope_type !== 'village') {
-            $villages = $scope->apply($user, Village::query(), 'villages.id')
-                ->when($this->villageSearch, function ($builder): void {
-                    $term = '%'.$this->villageSearch.'%';
-                    $builder->where(fn ($nested) => $nested->where('name', 'like', $term)->orWhere('code', 'like', $term));
-                })
-                ->orderBy('name')
-                ->limit(50)
-                ->get(['id', 'name', 'code']);
-        }
-
         return view('livewire.incoming-letters', [
             'letters' => $query->paginate(10),
             'detail' => $detail,
@@ -200,8 +185,8 @@ class IncomingLetters extends Component
             'canRegister' => $user->hasPermission('surat_masuk.register'),
             'canDisposition' => $user->hasPermission('disposisi.create'),
             'canArchive' => $user->hasPermission('surat_masuk.archive'),
-            'villages' => $villages,
-            'requiresVillageSelection' => $user->scope_type !== 'village',
+            'villageOptions' => $this->administrationVillageOptions($scope),
+            'requiresVillageSelection' => $this->requiresAdministrationVillageSelection(),
         ]);
     }
 

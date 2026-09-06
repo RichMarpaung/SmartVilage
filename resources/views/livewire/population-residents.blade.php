@@ -301,7 +301,7 @@
                         </section>
                         </div>
                     </div>
-                    <div class="relative z-30 flex shrink-0 flex-wrap justify-end gap-3 border-t border-stone-100 bg-white px-5 py-4 shadow-[0_-12px_24px_-18px_rgba(28,25,23,0.28)]">
+                    <div class="relative z-20 flex shrink-0 flex-wrap justify-end gap-3 border-t border-stone-100 bg-white px-5 py-4">
                         <x-button variant="secondary" wire:click="closeForm">Batal</x-button>
                         <x-button type="submit" wire:loading.attr="disabled" wire:target="save,photo">{{ $editingUid ? 'Ajukan Perubahan' : 'Ajukan Verifikasi' }}</x-button>
                     </div>

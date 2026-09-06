@@ -293,7 +293,13 @@ class UserManagement extends Component
         abort_if($role->code === 'super_admin', 422);
         $validated = $this->validate(['selectedPermissions' => ['array'], 'selectedPermissions.*' => ['integer', Rule::exists('permissions', 'id')]]);
         $before = $role->permissions->pluck('code')->sort()->values()->all();
-        $role->permissions()->sync($validated['selectedPermissions']);
+        $selectedCodes = Permission::query()
+            ->whereIn('id', $validated['selectedPermissions'])
+            ->pluck('code');
+        $permissionIds = Permission::query()
+            ->whereIn('code', PermissionCatalog::withDependencies($selectedCodes))
+            ->pluck('id');
+        $role->permissions()->sync($permissionIds);
         $after = $role->fresh('permissions')->permissions->pluck('code')->sort()->values()->all();
         $activity->handle($this->currentUser(), 'ROLE_PERMISSIONS_UPDATED', 'Hak akses role '.$role->name.' diperbarui.', null, ['permissions' => $before], ['permissions' => $after]);
         $this->closeRoleAccess();

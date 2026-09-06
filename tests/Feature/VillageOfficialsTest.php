@@ -1,0 +1,216 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Livewire\Dashboard;
+use App\Livewire\VillageOfficials;
+use App\Models\Permission;
+use App\Models\Position;
+use App\Models\Resident;
+use App\Models\User;
+use App\Models\Village;
+use App\Models\VillageOfficialAssignment;
+use App\Support\PermissionCatalog;
+use Database\Seeders\DatabaseSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Livewire\Livewire;
+use Tests\TestCase;
+
+class VillageOfficialsTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->seed(DatabaseSeeder::class);
+    }
+
+    public function test_operator_can_select_resident_and_create_active_official_assignment(): void
+    {
+        $operator = $this->activate('operator_desa');
+        $resident = Resident::query()->where('village_id', $operator->scope_id)->where('life_status', 'ALIVE')->firstOrFail();
+        $position = Position::query()->where('code', 'kasi_pelayanan')->firstOrFail();
+
+        Livewire::test(VillageOfficials::class, ['mode' => 'organization'])
+            ->call('openCreate')
+            ->set('residentSearch', mb_substr($resident->full_name, 0, 3))
+            ->assertSee($resident->full_name)
+            ->call('selectResident', $resident->id)
+            ->set('form.position_id', $position->id)
+            ->set('form.appointment_type', 'PLT')
+            ->set('form.appointment_decision_number', '141/12/SK/2026')
+            ->set('form.appointment_decision_date', '2026-09-01')
+            ->set('form.started_at', '2026-09-02')
+            ->call('save')
+            ->assertHasNoErrors()
+            ->assertSee('Data aparat Pemerintah Desa berhasil ditambahkan.')
+            ->assertSee('Pelaksana Tugas (Plt.)')
+            ->assertSee('Tutup detail');
+
+        $this->assertDatabaseHas('village_official_assignments', [
+            'village_id' => $operator->scope_id,
+            'resident_id' => $resident->id,
+            'position_id' => $position->id,
+            'official_name' => $resident->full_name,
+            'position_name' => 'Kasi Pelayanan',
+            'appointment_type' => 'PLT',
+            'status' => 'ACTIVE',
+        ]);
+        $this->assertDatabaseHas('user_activity_logs', [
+            'actor_id' => $operator->id,
+            'action' => 'VILLAGE_OFFICIAL_ASSIGNMENT_CREATED',
+        ]);
+    }
+
+    public function test_external_official_requires_manual_entry_reason(): void
+    {
+        $this->activate('operator_desa');
+        $position = Position::query()->where('code', 'kepala_desa')->firstOrFail();
+
+        Livewire::test(VillageOfficials::class)
+            ->call('openCreate')
+            ->set('form.source_type', 'EXTERNAL')
+            ->set('form.position_id', $position->id)
+            ->set('form.official_name', 'Penjabat dari Kecamatan')
+            ->set('form.appointment_type', 'PJ')
+            ->set('form.appointment_decision_number', '800/1/2026')
+            ->set('form.appointment_decision_date', '2026-09-01')
+            ->set('form.started_at', '2026-09-01')
+            ->call('save')
+            ->assertHasErrors(['form.external_reason'])
+            ->set('form.external_reason', 'Ditugaskan oleh pemerintah kabupaten dan tidak terdaftar sebagai penduduk desa.')
+            ->call('save')
+            ->assertHasNoErrors();
+
+        $this->assertDatabaseHas('village_official_assignments', [
+            'resident_id' => null,
+            'source_type' => 'EXTERNAL',
+            'appointment_type' => 'PJ',
+        ]);
+    }
+
+    public function test_single_holder_position_cannot_have_two_active_officials(): void
+    {
+        $operator = $this->activate('operator_desa');
+        $resident = Resident::query()->where('village_id', $operator->scope_id)->where('life_status', 'ALIVE')->firstOrFail();
+        $position = Position::query()->where('code', 'sekretaris_desa')->firstOrFail();
+
+        foreach (range(0, 1) as $index) {
+            $component = Livewire::test(VillageOfficials::class)
+                ->call('openCreate')
+                ->call('selectResident', $resident->id)
+                ->set('form.position_id', $position->id)
+                ->set('form.appointment_decision_number', 'SK-'.($index + 1))
+                ->set('form.appointment_decision_date', '2026-09-01')
+                ->set('form.started_at', '2026-09-01')
+                ->call('save');
+        }
+
+        $component->assertHasErrors(['form.position_id']);
+        $this->assertSame(1, VillageOfficialAssignment::query()->where('position_id', $position->id)->count());
+    }
+
+    public function test_ending_assignment_updates_structure_but_preserves_register_history(): void
+    {
+        $operator = $this->activate('operator_desa');
+        $resident = Resident::query()->where('village_id', $operator->scope_id)->where('life_status', 'ALIVE')->firstOrFail();
+        $position = Position::query()->where('code', 'kaur_keuangan')->firstOrFail();
+        $assignment = $this->createAssignment($operator, $resident, $position);
+
+        Livewire::test(VillageOfficials::class, ['mode' => 'organization'])->assertSee($resident->full_name);
+
+        Livewire::test(VillageOfficials::class, ['mode' => 'register'])
+            ->call('openEdit', $assignment->uid)
+            ->set('form.dismissal_decision_number', 'SK-BERHENTI/1/2026')
+            ->set('form.dismissal_decision_date', '2026-09-05')
+            ->set('form.ended_at', '2026-09-05')
+            ->call('save')
+            ->assertHasNoErrors()
+            ->assertSee('Berakhir');
+
+        Livewire::test(VillageOfficials::class, ['mode' => 'organization'])->assertDontSee($resident->full_name);
+        Livewire::test(VillageOfficials::class, ['mode' => 'register'])->assertSee($resident->full_name);
+    }
+
+    public function test_book_print_menu_permissions_and_dependencies_are_available(): void
+    {
+        $operator = $this->activate('operator_desa');
+        $resident = Resident::query()->where('village_id', $operator->scope_id)->where('life_status', 'ALIVE')->firstOrFail();
+        $assignment = $this->createAssignment($operator, $resident, Position::query()->where('code', 'kepala_desa')->firstOrFail());
+
+        Livewire::test(Dashboard::class)
+            ->assertSee('Struktur Organisasi')
+            ->assertSee('Aparat Pemerintah Desa')
+            ->call('showPage', 'administration_organization')
+            ->assertSee($assignment->official_name)
+            ->call('showPage', 'administration_officials')
+            ->assertSee('Cetak Buku');
+
+        $this->assertEqualsCanonicalizing([
+            'administrasi_desa.view', 'aparatur_pemerintah_desa.view', 'aparatur_pemerintah_desa.manage',
+        ], PermissionCatalog::withDependencies(['aparatur_pemerintah_desa.manage']));
+        $this->assertDatabaseHas('permissions', ['code' => 'aparatur_pemerintah_desa.view']);
+
+        $response = $this->get(route('village-officials.print'));
+        $response->assertOk()->assertHeader('content-type', 'application/pdf');
+        $this->assertStringStartsWith('%PDF', $response->getContent());
+        $html = view('village-officials.print', [
+            'village' => Village::findOrFail($operator->scope_id),
+            'officials' => VillageOfficialAssignment::all(),
+            'head' => $assignment,
+            'secretary' => null,
+        ])->render();
+        $this->assertStringContainsString('BUKU APARAT PEMERINTAH DESA', $html);
+        $this->assertStringNotContainsString('A.4', $html);
+    }
+
+    public function test_view_permission_does_not_grant_manage_permission(): void
+    {
+        $head = $this->activate('kepala_desa');
+        $this->assertTrue($head->hasPermission('aparatur_pemerintah_desa.view'));
+        $this->assertFalse($head->hasPermission('aparatur_pemerintah_desa.manage'));
+        Livewire::test(VillageOfficials::class)->assertDontSee('Tambah Pejabat');
+
+        $permission = Permission::query()->where('code', 'aparatur_pemerintah_desa.view')->firstOrFail();
+        $head->roles()->where('code', 'kepala_desa')->firstOrFail()->permissions()->detach($permission->id);
+        Livewire::test(Dashboard::class)->assertDontSee('Struktur Organisasi');
+    }
+
+    private function createAssignment(User $actor, Resident $resident, Position $position): VillageOfficialAssignment
+    {
+        return VillageOfficialAssignment::query()->create([
+            'village_id' => $actor->scope_id,
+            'position_id' => $position->id,
+            'resident_id' => $resident->id,
+            'source_type' => 'RESIDENT',
+            'official_name' => $resident->full_name,
+            'position_name' => $position->name,
+            'gender' => $resident->gender,
+            'birth_place' => $resident->birth_place,
+            'birth_date' => $resident->birth_date,
+            'religion' => $resident->religion,
+            'last_education' => $resident->education,
+            'appointment_type' => 'DEFINITIVE',
+            'appointment_decision_number' => 'SK/TEST/2026',
+            'appointment_decision_date' => '2026-09-01',
+            'started_at' => '2026-09-01',
+            'status' => 'ACTIVE',
+            'created_by' => $actor->id,
+            'updated_by' => $actor->id,
+        ]);
+    }
+
+    private function activate(string $username): User
+    {
+        $user = User::query()->where('username', $username)->firstOrFail();
+        $this->actingAs($user);
+        session([
+            'smart_village_role' => in_array($username, ['super_admin', 'admin_kabupaten', 'admin_kecamatan'], true) ? str_replace('_', '-', $username) : 'village',
+            'smart_village_role_code' => $username,
+            'smart_village_user_name' => $user->name,
+        ]);
+
+        return $user;
+    }
+}

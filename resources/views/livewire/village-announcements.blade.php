@@ -16,6 +16,7 @@
                 </header>
 
                 <div class="grid max-h-[65vh] gap-5 overflow-y-auto p-5 sm:grid-cols-2 sm:p-6">
+                    @if($requiresVillageSelection && !$editingUid)<div class="sm:col-span-2"><x-searchable-select label="Desa" search-model="villageSearch" select-action="selectVillage" :options="$villageOptions" :search-value="$villageSearch" :selected-value="data_get($form, 'village_id')" placeholder="Ketik nama atau kode desa..." empty-text="Desa tidak ditemukan dalam cakupan akses Anda." />@error('form.village_id')<span class="mt-1.5 block text-xs font-semibold text-rose-600">{{ $message }}</span>@enderror</div>@elseif($requiresVillageSelection)<label class="block sm:col-span-2"><span class="mb-2 block text-sm font-bold text-stone-700">Desa</span><x-input :value="$selectedVillageLabel" disabled /></label>@endif
                     <label class="block sm:col-span-2">
                         <span class="mb-2 block text-sm font-bold text-stone-700">Judul</span>
                         <x-input wire:model="form.title" placeholder="Masukkan judul pengumuman" />
@@ -50,7 +51,7 @@
                     </label>
                 </div>
 
-                <footer class="flex flex-col-reverse gap-2 border-t border-stone-100 bg-stone-50/60 p-5 sm:flex-row sm:justify-end sm:px-6">
+                <footer class="flex flex-col-reverse gap-2 border-t border-stone-100 p-5 sm:flex-row sm:justify-end sm:px-6">
                     <x-button variant="secondary" wire:click="$set('formOpen', false)">Batal</x-button>
                     <x-button type="submit"><x-icon name="check" class="h-4 w-4" /> Simpan Draft</x-button>
                 </footer>

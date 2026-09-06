@@ -8,6 +8,7 @@
     'placeholder' => 'Ketik untuk mencari...',
     'minimumCharacters' => 2,
     'emptyText' => 'Data tidak ditemukan.',
+    'optionIcon' => 'map',
 ])
 
 <div x-data="{ open: false }" @click.outside="open = false" class="relative">
@@ -46,7 +47,7 @@
                             @click="open = false"
                             class="flex w-full cursor-pointer items-start gap-3 rounded-xl px-3 py-2.5 text-left transition hover:bg-emerald-50">
                         <span class="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-emerald-50 text-emerald-600">
-                            <x-icon name="map" class="h-4 w-4" />
+                            <x-icon :name="$optionIcon" class="h-4 w-4" />
                         </span>
                         <span class="min-w-0 flex-1">
                             <span class="block text-sm font-bold text-stone-800">{{ $option['label'] }}</span>

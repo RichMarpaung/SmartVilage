@@ -3,6 +3,7 @@
 namespace App\Livewire;
 
 use App\Actions\ManageVillageAnnouncement;
+use App\Livewire\Concerns\InteractsWithAdministrationVillage;
 use App\Models\User;
 use App\Models\VillageAnnouncement;
 use App\Support\AdministrationScope;
@@ -13,7 +14,7 @@ use Livewire\WithPagination;
 
 class VillageAnnouncements extends Component
 {
-    use WithPagination;
+    use InteractsWithAdministrationVillage, WithPagination;
 
     public string $search = '';
 
@@ -47,13 +48,15 @@ class VillageAnnouncements extends Component
     {
         abort_unless($this->user()->hasPermission('pengumuman.create'), 403);
         $this->form = ['title' => '', 'content' => '', 'audience' => 'INTERNAL', 'starts_at' => LocalTime::now()->format('Y-m-d\TH:i'), 'ends_at' => LocalTime::now()->addWeek()->format('Y-m-d\TH:i')];
+        $this->initializeAdministrationVillage();
         $this->editingUid = null;
         $this->formOpen = true;
     }
 
     public function save(ManageVillageAnnouncement $workflow): void
     {
-        $payload = $this->validate(['form.title' => ['required', 'string', 'max:255'], 'form.content' => ['required', 'string', 'max:30000'], 'form.audience' => ['required', 'in:INTERNAL,PUBLIC'], 'form.starts_at' => ['nullable', 'date'], 'form.ends_at' => ['nullable', 'date', 'after:form.starts_at']])['form'];
+        $this->enforceAdministrationVillageScope();
+        $payload = $this->validate(['form.village_id' => ['required', 'integer', 'exists:villages,id'], 'form.title' => ['required', 'string', 'max:255'], 'form.content' => ['required', 'string', 'max:30000'], 'form.audience' => ['required', 'in:INTERNAL,PUBLIC'], 'form.starts_at' => ['nullable', 'date'], 'form.ends_at' => ['nullable', 'date', 'after:form.starts_at']])['form'];
         $payload['starts_at'] = LocalTime::fromInput($payload['starts_at'] ?? null);
         $payload['ends_at'] = LocalTime::fromInput($payload['ends_at'] ?? null);
         $announcement = $this->editingUid
@@ -75,6 +78,7 @@ class VillageAnnouncements extends Component
             'title' => $announcement->title, 'content' => $announcement->content, 'audience' => $announcement->audience,
             'starts_at' => LocalTime::input($announcement->starts_at), 'ends_at' => LocalTime::input($announcement->ends_at),
         ];
+        $this->initializeAdministrationVillage((int) $announcement->village_id);
         $this->formOpen = true;
     }
 
@@ -119,7 +123,7 @@ class VillageAnnouncements extends Component
             ->when($this->status, fn ($builder) => $builder->where('status', $this->status))->latest();
         $detail = $this->detailUid ? (clone $query)->where('uid', $this->detailUid)->firstOrFail() : null;
 
-        return view('livewire.village-announcements', ['announcements' => $query->paginate(12), 'detail' => $detail, 'canCreate' => $user->hasPermission('pengumuman.create'), 'canReview' => $user->hasPermission('pengumuman.review'), 'canPublish' => $user->hasPermission('pengumuman.publish')]);
+        return view('livewire.village-announcements', ['announcements' => $query->paginate(12), 'detail' => $detail, 'canCreate' => $user->hasPermission('pengumuman.create'), 'canReview' => $user->hasPermission('pengumuman.review'), 'canPublish' => $user->hasPermission('pengumuman.publish'), 'villageOptions' => $this->administrationVillageOptions($scope), 'requiresVillageSelection' => $this->requiresAdministrationVillageSelection()]);
     }
 
     private function scopedAnnouncements()
