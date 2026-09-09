@@ -18,6 +18,7 @@ class ManageOutgoingLetter
         private readonly AdministrationScope $scope,
         private readonly RecordUserActivity $activity,
         private readonly ManageDigitalArchive $archives,
+        private readonly ManageGeneralAdministrationRegister $registers,
     ) {}
 
     public function create(User $actor, array $payload): OutgoingLetter
@@ -203,6 +204,7 @@ class ManageOutgoingLetter
                 'distributed_by' => $actor->id,
                 'distributed_at' => now(),
             ]);
+            $this->registers->registerDistribution($letter, $distribution);
             $letter->update(['status' => 'DISTRIBUTED']);
             $this->activity->handle($actor, 'OUTGOING_LETTER_DISTRIBUTED', 'Distribusi surat keluar dicatat.', $letter, after: $distribution->toArray());
 
@@ -210,16 +212,16 @@ class ManageOutgoingLetter
         });
     }
 
-    public function archive(User $actor, OutgoingLetter $letter): void
+    public function archive(User $actor, OutgoingLetter $letter, ?int $folderId = null): void
     {
         abort_unless($actor->hasPermission('surat_keluar.archive'), 403);
         $this->ensureAccess($actor, $letter);
 
-        DB::transaction(function () use ($actor, $letter): void {
+        DB::transaction(function () use ($actor, $letter, $folderId): void {
             $letter = OutgoingLetter::query()->lockForUpdate()->findOrFail($letter->id);
             $this->ensureStatus($letter, ['DISTRIBUTED'], 'Surat harus didistribusikan sebelum diarsipkan.');
             $letter->update(['status' => 'ARCHIVED', 'archived_by' => $actor->id, 'archived_at' => now()]);
-            $this->archives->archiveOutgoingLetter($actor, $letter);
+            $this->archives->archiveOutgoingLetter($actor, $letter, $folderId);
             $this->activity->handle($actor, 'OUTGOING_LETTER_ARCHIVED', 'Surat keluar diarsipkan.', $letter);
         });
     }

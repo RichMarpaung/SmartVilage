@@ -106,7 +106,11 @@ class ManageMovementRegistration
             }
             $registration->update(['status' => $requiresHeadApproval ? 'VERIFIED' : 'APPROVED', 'approval_required' => $requiresHeadApproval,
                 'approval_reason' => $requiresHeadApproval ? trim((string) $reason) : null, 'verified_by' => $reviewer->id, 'verified_at' => now(),
+                'approved_by' => $requiresHeadApproval ? null : $reviewer->id, 'approved_at' => $requiresHeadApproval ? null : now(),
                 'reviewed_by' => $requiresHeadApproval ? null : $reviewer->id, 'reviewed_at' => $requiresHeadApproval ? null : now(), 'review_note' => null]);
+            if (! $requiresHeadApproval) {
+                app(RecordPopulationRegisterEvent::class)->handle($reviewer, $registration->fresh());
+            }
             $this->audit($reviewer, 'population.movement.verify', 'Pengajuan perpindahan diverifikasi desa.', $registration);
         });
     }
@@ -119,6 +123,7 @@ class ManageMovementRegistration
             $registration = MovementRegistration::query()->lockForUpdate()->findOrFail($registration->id);
             $this->ensureVerified($registration);
             $registration->update(['status' => 'APPROVED', 'approved_by' => $approver->id, 'approved_at' => now(), 'reviewed_by' => $approver->id, 'reviewed_at' => now(), 'review_note' => null]);
+            app(RecordPopulationRegisterEvent::class)->handle($approver, $registration->fresh());
             $this->audit($approver, 'population.movement.approve', 'Pengajuan perpindahan disetujui sebagai surat desa.', $registration);
         });
     }

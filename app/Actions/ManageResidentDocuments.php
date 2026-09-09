@@ -38,6 +38,7 @@ class ManageResidentDocuments
         abort_unless($actor->hasPermission('dokumen_penduduk.create'), 403);
         abort_unless($this->scope->allowsResident($actor, $resident), 403);
         abort_if($actor->isCitizen() && $actor->resident_id !== $resident->id, 403);
+        throw_unless(in_array($data['document_type'] ?? null, DocumentApplication::TYPES, true), ValidationException::withMessages(['document_type' => 'Jenis pengajuan dokumen tidak valid.']));
 
         $application = DB::transaction(function () use ($actor, $resident, $data): DocumentApplication {
             $application = DocumentApplication::query()->create([
@@ -103,22 +104,37 @@ class ManageResidentDocuments
     {
         abort_unless($actor->hasPermission('dokumen_penduduk.upload'), 403);
         abort_unless($this->scope->allowsResident($actor, $resident), 403);
+        throw_unless(in_array($data['type'] ?? null, ResidentDocument::TYPES, true), ValidationException::withMessages(['type' => 'Jenis dokumen penduduk tidak valid. Kartu Keluarga dikelola pada modul Kartu Keluarga.']));
 
-        $document = ResidentDocument::query()->firstOrCreate(
-            ['resident_id' => $resident->id, 'type' => $data['type'], 'status' => 'ACTIVE'],
-            ['village_id' => $resident->village_id, 'created_by' => $actor->id, 'source_type' => 'DOCUMENT'],
-        );
-        $versionNumber = ((int) $document->versions()->max('version_number')) + 1;
-        $extension = strtolower($file->getClientOriginalExtension() ?: 'bin');
-        $path = "population/{$resident->village_id}/documents/{$document->uid}/".Str::ulid().".{$extension}";
-        Storage::disk('local')->putFileAs(dirname($path), $file, basename($path));
+        $path = null;
+        $versionNumber = 0;
 
         try {
-            DB::transaction(function () use ($actor, $document, $file, $data, $path, $versionNumber): void {
+            $document = DB::transaction(function () use ($actor, $resident, $file, $data, &$path, &$versionNumber): ResidentDocument {
+                // Penguncian penduduk juga menserialkan pembuatan dokumen pertama,
+                // saat baris ResidentDocument yang bisa dikunci belum tersedia.
+                $lockedResident = Resident::query()->lockForUpdate()->findOrFail($resident->id);
+                abort_unless($this->scope->allowsResident($actor, $lockedResident), 403);
+
+                $document = ResidentDocument::query()->firstOrCreate(
+                    ['resident_id' => $lockedResident->id, 'type' => $data['type'], 'status' => 'ACTIVE'],
+                    ['village_id' => $lockedResident->village_id, 'created_by' => $actor->id, 'source_type' => 'DOCUMENT'],
+                );
+                $document = ResidentDocument::query()->lockForUpdate()->findOrFail($document->id);
+                $versionNumber = ((int) $document->versions()->max('version_number')) + 1;
+                $extension = strtolower($file->getClientOriginalExtension() ?: 'bin');
+                $path = "population/{$lockedResident->village_id}/documents/{$document->uid}/".Str::ulid().".{$extension}";
+                Storage::disk('local')->putFileAs(dirname($path), $file, basename($path));
+
                 $document->versions()->update(['is_current' => false]);
+                $hasReferencePlace = ! empty($data['issued_regency_id']);
+                $hasManualPlace = ! empty($data['issued_place_manual']);
                 $document->update([
                     'document_number' => $data['document_number'] ?? $document->document_number,
                     'issued_on' => $data['issued_on'] ?? $document->issued_on,
+                    'issued_regency_id' => $hasReferencePlace ? $data['issued_regency_id'] : ($hasManualPlace ? null : $document->issued_regency_id),
+                    'issued_place_manual' => $hasReferencePlace ? null : ($hasManualPlace ? $data['issued_place_manual'] : $document->issued_place_manual),
+                    'issued_place_manual_reason' => $hasReferencePlace ? null : ($hasManualPlace ? $data['issued_place_manual_reason'] : $document->issued_place_manual_reason),
                     'expires_on' => $data['expires_on'] ?? $document->expires_on,
                     'source_reference' => $data['source_reference'] ?? $document->source_reference,
                 ]);
@@ -135,13 +151,18 @@ class ManageResidentDocuments
                     'uploaded_by' => $actor->id,
                     'notes' => $data['notes'] ?? null,
                 ]);
+
+                return $document;
             });
         } catch (Throwable $exception) {
-            Storage::disk('local')->delete($path);
+            if ($path) {
+                Storage::disk('local')->delete($path);
+            }
             throw $exception;
         }
 
-        $this->activity->handle($actor, 'RESIDENT_DOCUMENT_VERSION_UPLOADED', 'Versi dokumen resmi penduduk ditambahkan.', $document, after: ['type' => $document->type, 'version' => $versionNumber, 'checksum' => hash('sha256', (string) $document->id.$versionNumber)]);
+        $currentVersion = $document->versions()->where('version_number', $versionNumber)->firstOrFail();
+        $this->activity->handle($actor, 'RESIDENT_DOCUMENT_VERSION_UPLOADED', 'Versi dokumen resmi penduduk ditambahkan.', $document, after: ['type' => $document->type, 'version' => $versionNumber, 'checksum' => $currentVersion->checksum]);
 
         return $document->fresh('versions');
     }

@@ -29,7 +29,7 @@
                 <div class="mt-3 flex flex-wrap gap-2 text-[.68rem] font-bold">
                     <span class="rounded-lg bg-emerald-50 px-2 py-1 text-emerald-700">{{ $log->actor?->name ?: 'Sistem' }}</span>
                     <span class="rounded-lg bg-sky-50 px-2 py-1 text-sky-700">{{ str($log->active_role_code)->replace('_',' ')->headline() }}</span>
-                    <span class="rounded-lg bg-stone-100 px-2 py-1 text-stone-600">{{ $log->village?->name ?: 'Lintas wilayah' }}</span>
+                    <span class="rounded-lg bg-stone-100 px-2 py-1 text-stone-600">{{ $log->village?->name ?: ($log->district ? 'Kecamatan '.$log->district->name : ($log->regency ? ($log->regency->type ?: 'Kabupaten').' '.$log->regency->name : 'Lintas wilayah')) }}</span>
                     @if($log->subject_type)<span class="rounded-lg bg-violet-50 px-2 py-1 text-violet-700">{{ class_basename($log->subject_type) }} #{{ $log->subject_id }}</span>@endif
                 </div>
                 @if($log->before_payload || $log->after_payload)

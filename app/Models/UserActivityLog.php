@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 
-#[Fillable(['uid', 'actor_id', 'subject_user_id', 'subject_type', 'subject_id', 'village_id', 'active_role_code', 'correlation_id', 'action', 'description', 'before_payload', 'after_payload', 'ip_address', 'user_agent', 'occurred_at'])]
+#[Fillable(['uid', 'actor_id', 'subject_user_id', 'subject_type', 'subject_id', 'village_id', 'district_id', 'regency_id', 'active_role_code', 'correlation_id', 'action', 'description', 'before_payload', 'after_payload', 'ip_address', 'user_agent', 'occurred_at'])]
 class UserActivityLog extends Model
 {
     use HasUid;
@@ -42,5 +42,15 @@ class UserActivityLog extends Model
     public function village(): BelongsTo
     {
         return $this->belongsTo(Village::class);
+    }
+
+    public function district(): BelongsTo
+    {
+        return $this->belongsTo(District::class);
+    }
+
+    public function regency(): BelongsTo
+    {
+        return $this->belongsTo(Regency::class);
     }
 }

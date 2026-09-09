@@ -24,4 +24,9 @@ class Regency extends Model
     {
         return $this->hasMany(District::class);
     }
+
+    public function agendas(): HasMany
+    {
+        return $this->hasMany(VillageAgenda::class);
+    }
 }

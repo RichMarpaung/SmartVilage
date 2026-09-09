@@ -2,6 +2,7 @@
 
 namespace App\Livewire;
 
+use App\Actions\ManageArchiveFolders;
 use App\Actions\ManageOutgoingLetter;
 use App\Livewire\Concerns\InteractsWithAdministrationVillage;
 use App\Models\OutgoingLetter;
@@ -37,6 +38,8 @@ class OutgoingLetters extends Component
     public string $reviewNote = '';
 
     public array $distributionForm = ['channel' => 'HAND_DELIVERY', 'destination' => '', 'notes' => ''];
+
+    public string $archiveFolderId = '';
 
     public ?string $notice = null;
 
@@ -97,10 +100,17 @@ class OutgoingLetters extends Component
 
     public function showDetail(string $uid): void
     {
-        $this->scopedLetters()->where('uid', $uid)->firstOrFail();
+        $letter = $this->scopedLetters()->where('uid', $uid)->firstOrFail();
         $this->detailUid = $uid;
+        $this->archiveFolderId = (string) app(ManageArchiveFolders::class)
+            ->defaultFolder($letter->village_id, 'OUTGOING_LETTER')->id;
         $this->notice = null;
         $this->reviewNote = '';
+        $this->distributionForm = [
+            'channel' => 'HAND_DELIVERY',
+            'destination' => $letter->recipient_institution ?: $letter->recipient_name,
+            'notes' => '',
+        ];
     }
 
     public function submit(ManageOutgoingLetter $workflow): void
@@ -162,7 +172,8 @@ class OutgoingLetters extends Component
 
     public function archive(ManageOutgoingLetter $workflow): void
     {
-        $workflow->archive($this->user(), $this->detailLetter());
+        $this->validate(['archiveFolderId' => ['required', 'integer', 'exists:archive_folders,id']]);
+        $workflow->archive($this->user(), $this->detailLetter(), (int) $this->archiveFolderId);
         $this->notice = 'Surat keluar berhasil diarsipkan.';
     }
 
@@ -204,6 +215,7 @@ class OutgoingLetters extends Component
             'canNumber' => $user->hasPermission('surat_keluar.number'),
             'canDistribute' => $user->hasPermission('surat_keluar.distribute'),
             'canArchive' => $user->hasPermission('surat_keluar.archive'),
+            'archiveFolderOptions' => $detail ? app(ManageArchiveFolders::class)->options($detail->village_id) : [],
         ]);
     }
 

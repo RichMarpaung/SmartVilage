@@ -13,17 +13,17 @@ use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 #[Fillable([
-    'uid', 'nik', 'family_card_number', 'full_name', 'photo_path', 'gender', 'blood_type',
+    'uid', 'nik', 'family_card_number', 'family_card_id', 'full_name', 'nickname', 'photo_path', 'gender', 'blood_type',
     'birth_place', 'birth_date', 'religion', 'citizenship', 'marital_status', 'marriage_registration_status',
-    'family_relationship', 'occupation', 'education', 'has_disability',
-    'disability_description', 'current_address', 'previous_address', 'village_id',
+    'family_relationship', 'occupation', 'education', 'literacy_code',
+    'current_address', 'previous_address', 'village_id',
     'hamlet_id', 'neighborhood_unit_id', 'resident_status', 'stay_status', 'residing_since',
     'contact_phone', 'contact_email', 'father_name', 'father_nik',
     'mother_name', 'mother_nik', 'has_birth_certificate', 'birth_certificate_number',
     'has_marriage_certificate', 'marriage_certificate_number', 'marriage_date',
     'has_divorce_certificate', 'divorce_certificate_number', 'divorce_date',
     'passport_number', 'passport_expiry_date', 'residence_permit_type',
-    'residence_permit_number', 'residence_permit_expiry_date', 'life_status',
+    'residence_permit_number', 'residence_permit_expiry_date', 'life_status', 'notes',
     'verification_status', 'verified_at', 'verified_by', 'source_type', 'source_reference',
     'source_updated_at', 'archived_by',
 ])]
@@ -32,6 +32,28 @@ class Resident extends Model
     use HasFactory;
     use HasUid;
     use SoftDeletes;
+
+    protected static function booted(): void
+    {
+        static::saving(function (Resident $resident): void {
+            if ($resident->family_card_id) {
+                $card = FamilyCard::query()->find($resident->family_card_id);
+                if ($card && (int) $card->village_id === (int) $resident->village_id) {
+                    $resident->family_card_number = $card->number;
+
+                    return;
+                }
+                $resident->family_card_id = null;
+            }
+
+            if ($resident->family_card_number && $resident->village_id) {
+                $resident->family_card_id = FamilyCard::query()
+                    ->where('number', $resident->family_card_number)
+                    ->where('village_id', $resident->village_id)
+                    ->value('id');
+            }
+        });
+    }
 
     protected function casts(): array
     {
@@ -86,6 +108,12 @@ class Resident extends Model
         return $this->hasMany(ResidentDocument::class);
     }
 
+    public function activeKtpDocument(): HasOne
+    {
+        return $this->hasOne(ResidentDocument::class)
+            ->where('type', 'KTP_EL')->where('status', 'ACTIVE')->latestOfMany();
+    }
+
     public function officialAssignments(): HasMany
     {
         return $this->hasMany(VillageOfficialAssignment::class);
@@ -123,7 +151,7 @@ class Resident extends Model
 
     public function familyCard(): BelongsTo
     {
-        return $this->belongsTo(FamilyCard::class, 'family_card_number', 'number');
+        return $this->belongsTo(FamilyCard::class);
     }
 
     public function verifier(): BelongsTo

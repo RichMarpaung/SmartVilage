@@ -7,15 +7,20 @@ use App\Livewire\Dashboard;
 use App\Livewire\SpecialPopulationData;
 use App\Models\FamilyCard;
 use App\Models\FamilySocioeconomicProfile;
+use App\Models\NeighborhoodUnit;
 use App\Models\Resident;
+use App\Models\Role;
 use App\Models\SpecialPopulationRecord;
 use App\Models\User;
+use App\Models\Village;
+use App\Support\PopulationScope;
 use App\Support\SensitiveData;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\TestCase;
 
 class SpecialPopulationDataTest extends TestCase
@@ -141,7 +146,7 @@ class SpecialPopulationDataTest extends TestCase
 
         $workflow->verify($reviewer, $physical);
         $workflow->approve($head, $physical);
-        $this->assertTrue($resident->fresh()->has_disability);
+        $this->assertTrue($resident->specialPopulationRecords()->where('category', 'DISABILITY')->where('status', 'APPROVED')->exists());
     }
 
     public function test_elderly_eligibility_is_derived_from_birth_date(): void
@@ -187,6 +192,75 @@ class SpecialPopulationDataTest extends TestCase
         } catch (ValidationException $exception) {
             $this->assertSame('Penduduk belum memenuhi batas usia lansia.', $exception->validator->errors()->first('form.resident_id'));
         }
+    }
+
+    public function test_workflow_action_rejects_an_actor_without_mutation_permission(): void
+    {
+        $monitor = User::query()->where('username', 'admin_kecamatan')->firstOrFail();
+        $resident = Resident::query()->where('nik', '7312020101900001')->firstOrFail();
+
+        try {
+            app(ManageSpecialPopulationRecord::class)->submit($monitor, $this->payload([
+                'resident_id' => $resident->id,
+            ]));
+            $this->fail('Aktor tanpa izin population.create seharusnya ditolak oleh action.');
+        } catch (HttpException $exception) {
+            $this->assertSame(403, $exception->getStatusCode());
+        }
+
+        $this->assertDatabaseCount('special_population_records', 0);
+    }
+
+    public function test_workflow_action_rejects_a_resident_outside_the_actor_village(): void
+    {
+        $operator = User::query()->where('username', 'operator_desa')->firstOrFail();
+        $resident = Resident::query()->where('nik', '7312020101900001')->firstOrFail();
+        $otherVillage = Village::query()->whereKeyNot($resident->village_id)->firstOrFail();
+        $operator->update(['scope_type' => 'village', 'scope_id' => $otherVillage->id]);
+
+        try {
+            app(ManageSpecialPopulationRecord::class)->submit($operator->fresh(), $this->payload([
+                'resident_id' => $resident->id,
+            ]));
+            $this->fail('Penduduk di luar cakupan desa aktor seharusnya ditolak oleh action.');
+        } catch (HttpException $exception) {
+            $this->assertSame(403, $exception->getStatusCode());
+        }
+
+        $this->assertDatabaseCount('special_population_records', 0);
+    }
+
+    public function test_rt_population_scope_does_not_expand_to_the_whole_village(): void
+    {
+        $resident = Resident::query()->whereNotNull('neighborhood_unit_id')->firstOrFail();
+        $unit = $resident->neighborhoodUnit()->firstOrFail();
+        $otherUnit = NeighborhoodUnit::create([
+            'hamlet_id' => $unit->hamlet_id,
+            'community_unit_id' => $unit->community_unit_id,
+            'rt' => '97',
+            'rw' => $unit->rw,
+            'is_active' => true,
+        ]);
+        $otherResident = $this->cloneResident($resident, '7306010101000097', 'Warga RT Lain', '1990-01-01');
+        $otherResident->update(['neighborhood_unit_id' => $otherUnit->id]);
+        $rtUser = User::create([
+            'name' => 'Ketua RT Scope',
+            'email' => 'ketua-rt-scope@example.test',
+            'username' => 'ketua_rt_scope',
+            'password' => 'Password123!',
+            'scope_type' => 'neighborhood_unit',
+            'scope_id' => $unit->id,
+            'is_active' => true,
+        ]);
+        $rtUser->roles()->attach(Role::where('code', 'ketua_rt')->value('id'));
+        $rtUser->useActiveRole('ketua_rt');
+        $scope = app(PopulationScope::class);
+
+        $this->assertTrue($scope->allowsResident($rtUser, $resident));
+        $this->assertFalse($scope->allowsResident($rtUser, $otherResident->fresh()));
+        $visibleIds = $scope->applyResidents($rtUser, Resident::query())->pluck('id');
+        $this->assertTrue($visibleIds->contains($resident->id));
+        $this->assertFalse($visibleIds->contains($otherResident->id));
     }
 
     private function payload(array $overrides): array

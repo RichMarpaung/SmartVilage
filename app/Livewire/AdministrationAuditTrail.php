@@ -2,10 +2,13 @@
 
 namespace App\Livewire;
 
+use App\Models\District;
 use App\Models\User;
 use App\Models\UserActivityLog;
+use App\Models\Village;
 use App\Support\AdministrationScope;
 use Illuminate\Contracts\View\View;
+use Illuminate\Database\Eloquent\Builder;
 use Livewire\Component;
 use Livewire\WithPagination;
 
@@ -39,8 +42,8 @@ class AdministrationAuditTrail extends Component
 
     public function render(AdministrationScope $scope): View
     {
-        $base = $scope->apply($this->user(), UserActivityLog::query(), 'user_activity_logs.village_id');
-        $query = (clone $base)->with(['actor', 'village', 'subject'])
+        $base = $this->visibleLogs($scope);
+        $query = (clone $base)->with(['actor', 'village', 'district', 'regency', 'subject'])
             ->whereBetween('occurred_at', [$this->start.' 00:00:00', $this->end.' 23:59:59'])
             ->when($this->action, fn ($builder) => $builder->where('action', $this->action))
             ->when($this->actorId, fn ($builder) => $builder->where('actor_id', $this->actorId))
@@ -52,6 +55,25 @@ class AdministrationAuditTrail extends Component
             'actions' => (clone $base)->whereNotNull('action')->distinct()->orderBy('action')->pluck('action'),
             'actors' => User::query()->whereIn('id', (clone $base)->select('actor_id'))->orderBy('name')->get(),
         ]);
+    }
+
+    private function visibleLogs(AdministrationScope $scope): Builder
+    {
+        $user = $this->user();
+        if ($user->activeRoleCode() === 'super_admin') {
+            return UserActivityLog::query();
+        }
+        $villageIds = $scope->apply($user, Village::query(), 'villages.id')->select('villages.id');
+        if ($user->scope_type === 'regency' && $user->scope_id) {
+            $districtIds = District::query()->where('regency_id', $user->scope_id)->select('id');
+
+            return UserActivityLog::query()->where(fn (Builder $query) => $query->whereIn('village_id', $villageIds)->orWhereIn('district_id', $districtIds)->orWhere('regency_id', $user->scope_id));
+        }
+        if ($user->scope_type === 'district' && $user->scope_id) {
+            return UserActivityLog::query()->where(fn (Builder $query) => $query->whereIn('village_id', $villageIds)->orWhere('district_id', $user->scope_id));
+        }
+
+        return $scope->apply($user, UserActivityLog::query(), 'user_activity_logs.village_id');
     }
 
     private function user(): User

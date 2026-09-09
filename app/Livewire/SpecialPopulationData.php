@@ -9,6 +9,7 @@ use App\Models\Resident;
 use App\Models\SpecialPopulationRecord;
 use App\Models\User;
 use App\Models\Village;
+use App\Support\PopulationScope;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Validation\Rule;
@@ -219,7 +220,7 @@ class SpecialPopulationData extends Component
     public function delete(string $uid, ManageSpecialPopulationRecord $workflow): void
     {
         $this->authorizePermission('population.delete');
-        $workflow->archive($this->findRecord($uid));
+        $workflow->archive($this->user(), $this->findRecord($uid));
         $this->notice = 'Pengajuan data khusus berhasil dihapus.';
         $this->error = null;
         $this->flash++;
@@ -432,22 +433,21 @@ class SpecialPopulationData extends Component
 
     private function scopedRecords(): Builder
     {
-        $villageIds = $this->scopedVillages()->select('villages.id');
+        $user = $this->user();
 
         return SpecialPopulationRecord::query()
             ->where('category', $this->category)
-            ->where(function (Builder $query) use ($villageIds): void {
-                $query->whereHas('resident', fn (Builder $query) => $query->whereIn('village_id', clone $villageIds))
-                    ->orWhereHas('familyCard', fn (Builder $query) => $query->whereIn('village_id', clone $villageIds));
+            ->where(function (Builder $query) use ($user): void {
+                $query->whereHas('resident', fn (Builder $resident) => app(PopulationScope::class)->applyResidents($user, $resident))
+                    ->orWhereHas('familyCard', fn (Builder $card) => app(PopulationScope::class)->applyFamilyCards($user, $card));
             });
     }
 
     private function eligibleResidents(): Builder
     {
-        $query = Resident::query()
+        $query = app(PopulationScope::class)->applyResidents($this->user(), Resident::query())
             ->where('verification_status', 'VERIFIED')
-            ->where('life_status', 'ALIVE')
-            ->whereIn('village_id', $this->scopedVillages()->select('villages.id'));
+            ->where('life_status', 'ALIVE');
 
         if ($this->category === 'ELDERLY') {
             $query->whereDate('birth_date', '<=', today()->subYears(config('population.elderly_minimum_age')));
@@ -458,7 +458,7 @@ class SpecialPopulationData extends Component
 
     private function scopedFamilyCards(): Builder
     {
-        return FamilyCard::query()->whereIn('village_id', $this->scopedVillages()->select('villages.id'));
+        return app(PopulationScope::class)->applyFamilyCards($this->user(), FamilyCard::query());
     }
 
     private function scopedVillages(): Builder

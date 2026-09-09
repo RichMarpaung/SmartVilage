@@ -2,6 +2,9 @@
 
 namespace App\Actions;
 
+use App\Models\CommunityUnit;
+use App\Models\Hamlet;
+use App\Models\NeighborhoodUnit;
 use App\Models\Position;
 use App\Models\Resident;
 use App\Models\User;
@@ -13,7 +16,7 @@ use Illuminate\Validation\ValidationException;
 class ManageVillageOfficialAssignment
 {
     private const AUDIT_FIELDS = [
-        'village_id', 'position_id', 'resident_id', 'source_type', 'official_name',
+        'village_id', 'position_id', 'hamlet_id', 'community_unit_id', 'neighborhood_unit_id', 'village_organization_id', 'resident_id', 'source_type', 'official_name',
         'position_name', 'niap', 'nip', 'gender', 'birth_place', 'birth_date',
         'religion', 'rank_grade', 'last_education', 'appointment_type',
         'appointment_decision_number', 'appointment_decision_date', 'started_at',
@@ -24,11 +27,12 @@ class ManageVillageOfficialAssignment
     public function __construct(
         private readonly AdministrationScope $scope,
         private readonly RecordUserActivity $activity,
+        private readonly ManageOfficialAccess $officialAccess,
     ) {}
 
     public function create(User $actor, array $payload): VillageOfficialAssignment
     {
-        abort_unless($actor->hasPermission('aparatur_pemerintah_desa.manage'), 403);
+        abort_unless($actor->hasPermission('pemerintah_desa.manage') || $actor->hasPermission('aparatur_pemerintah_desa.manage'), 403);
         $villageId = (int) ($payload['village_id'] ?? $actor->scope_id);
         abort_unless($this->scope->allowsVillage($actor, $villageId), 403);
         $payload = $this->prepare($payload, $villageId);
@@ -57,7 +61,7 @@ class ManageVillageOfficialAssignment
     public function update(User $actor, VillageOfficialAssignment $assignment, array $payload): VillageOfficialAssignment
     {
         abort_unless(
-            $actor->hasPermission('aparatur_pemerintah_desa.manage')
+            ($actor->hasPermission('pemerintah_desa.manage') || $actor->hasPermission('aparatur_pemerintah_desa.manage'))
             && $this->scope->allowsVillage($actor, (int) $assignment->village_id),
             403,
         );
@@ -69,6 +73,9 @@ class ManageVillageOfficialAssignment
             $before = $assignment->only(self::AUDIT_FIELDS);
             $assignment->update([...$payload, 'updated_by' => $actor->id]);
             $fresh = $assignment->fresh();
+            if ($fresh->status === 'ENDED') {
+                $this->officialAccess->revoke($actor, $fresh);
+            }
             $this->activity->handle(
                 $actor,
                 'VILLAGE_OFFICIAL_ASSIGNMENT_UPDATED',
@@ -94,6 +101,24 @@ class ManageVillageOfficialAssignment
         $payload['village_id'] = $villageId;
         $payload['position_name'] = $position->name;
         $payload['status'] = blank($payload['ended_at'] ?? null) ? 'ACTIVE' : 'ENDED';
+
+        $target = match ($position->code) {
+            'kepala_dusun' => ['hamlet_id', Hamlet::class],
+            'ketua_rw' => ['community_unit_id', CommunityUnit::class],
+            'ketua_rt' => ['neighborhood_unit_id', NeighborhoodUnit::class],
+            default => null,
+        };
+        foreach (['hamlet_id', 'community_unit_id', 'neighborhood_unit_id'] as $field) {
+            if (! $target || $field !== $target[0]) {
+                $payload[$field] = null;
+            }
+        }
+        if ($target) {
+            [$field, $model] = $target;
+            $record = $model::query()->findOrFail($payload[$field]);
+            $targetVillageId = $record instanceof Hamlet ? $record->village_id : $record->hamlet->village_id;
+            abort_unless((int) $targetVillageId === $villageId, 422);
+        }
 
         if (($payload['source_type'] ?? null) === 'RESIDENT') {
             $resident = Resident::withTrashed()
@@ -130,14 +155,15 @@ class ManageVillageOfficialAssignment
         }
 
         $position = Position::query()->findOrFail($payload['position_id']);
-        if ($position->allows_multiple_holders) {
-            return;
-        }
-
         $occupied = VillageOfficialAssignment::query()
             ->where('village_id', $payload['village_id'])
             ->where('position_id', $position->id)
             ->where('status', 'ACTIVE')
+            ->when($position->allows_multiple_holders, function ($query) use ($position, $payload) {
+                $targetField = ['kepala_dusun' => 'hamlet_id', 'ketua_rw' => 'community_unit_id', 'ketua_rt' => 'neighborhood_unit_id'][$position->code] ?? null;
+
+                return $targetField ? $query->where($targetField, $payload[$targetField]) : $query->whereRaw('1 = 0');
+            })
             ->when($ignoreId, fn ($query) => $query->whereKeyNot($ignoreId))
             ->exists();
 

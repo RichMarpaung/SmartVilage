@@ -92,14 +92,13 @@ class ProcessArchiveOcr implements ShouldQueue
         if (is_resource($stream)) {
             fclose($stream);
         }
-        $archive->versions()->update(['is_current' => false]);
         DigitalArchiveVersion::query()->create([
             'digital_archive_id' => $archive->id, 'version_number' => $next,
             'variant_type' => 'OCR_SEARCHABLE', 'disk' => 'local', 'path' => $target,
             'original_name' => pathinfo($source->original_name, PATHINFO_FILENAME).'-searchable.pdf',
             'mime_type' => 'application/pdf', 'size_bytes' => Storage::disk('local')->size($target),
             'checksum' => hash_file('sha256', Storage::disk('local')->path($target)),
-            'is_current' => true, 'uploaded_by' => $source->uploaded_by,
+            'is_current' => false, 'uploaded_by' => $source->uploaded_by,
         ]);
 
         @unlink($temporaryPath);

@@ -1,5 +1,5 @@
-<div class="space-y-6">
-    <section class="rounded-[1.7rem] border border-white/80 bg-white/90 p-5 shadow-lg shadow-emerald-950/5 sm:p-6">
+<div>
+    <section class="overflow-hidden rounded-[1.7rem] border border-white/80 bg-white/90 p-5 shadow-lg shadow-emerald-950/5 sm:p-6">
         <div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
             <div>
                 <p class="text-xs font-bold uppercase tracking-[0.18em] text-emerald-600">Administrasi Desa</p>
@@ -15,7 +15,8 @@
             <div class="mt-4 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-800">{{ $notice }}</div>
         @endif
 
-        <div class="mt-5 grid gap-3 sm:grid-cols-[1fr_14rem]">
+        <x-filter.bar class="mt-5"><x-filter.summary :total="$letters->total()" :from="$letters->firstItem() ?? 0" :to="$letters->lastItem() ?? 0" noun="surat masuk" /></x-filter.bar>
+        <x-filter.bar>
             <x-filter.search wire:model.live.debounce.300ms="search" placeholder="Cari nomor, pengirim, atau perihal..." label="Cari surat masuk" loading-target="search" />
             <x-filter.select wire:model.live="status" label="Filter status surat masuk">
                 <option value="">Semua status</option>
@@ -23,16 +24,16 @@
                     <option value="{{ $value }}">{{ $label }}</option>
                 @endforeach
             </x-filter.select>
-        </div>
+        </x-filter.bar>
 
-        <div class="mt-5 overflow-x-auto rounded-2xl border border-stone-100">
+        <div class="mt-5 overflow-x-auto border-t border-stone-100">
             <table class="min-w-full divide-y divide-stone-100 text-sm">
                 <thead class="bg-stone-50 text-left text-xs font-bold uppercase tracking-wide text-stone-500">
-                    <tr><th class="px-4 py-3">Agenda</th><th class="px-4 py-3">Surat/Pengirim</th><th class="px-4 py-3">Perihal</th><th class="px-4 py-3">Status</th><th class="px-4 py-3"></th></tr>
+                    <tr><th class="px-4 py-3">Agenda</th><th class="px-4 py-3">Surat/Pengirim</th><th class="px-4 py-3">Perihal</th><th class="px-4 py-3">Status</th><th class="px-4 py-3 text-right">Aksi</th></tr>
                 </thead>
                 <tbody class="divide-y divide-stone-100 bg-white">
                     @forelse ($letters as $letter)
-                        <tr wire:key="incoming-{{ $letter->uid }}" class="hover:bg-emerald-50/30">
+                        <tr wire:key="incoming-{{ $letter->uid }}" class="odd:bg-stone-50/30 hover:bg-emerald-50/50">
                             <td class="whitespace-nowrap px-4 py-3 font-semibold text-stone-800">{{ $letter->agenda_number ?: 'Belum terbit' }}<div class="mt-1 text-xs font-normal text-stone-400">{{ $letter->received_date->translatedFormat('d M Y') }}</div></td>
                             <td class="px-4 py-3"><div class="font-semibold text-stone-800">{{ $letter->letter_number }}</div><div class="mt-1 text-xs text-stone-500">{{ $letter->sender_name }}</div></td>
                             <td class="max-w-xs px-4 py-3 text-stone-600">{{ $letter->subject }}</td>
@@ -40,21 +41,21 @@
                             <td class="px-4 py-3 text-right"><x-button variant="ghost" size="sm" wire:click="showDetail('{{ $letter->uid }}')">Detail</x-button></td>
                         </tr>
                     @empty
-                        <tr><td colspan="5" class="px-4 py-10 text-center text-stone-400">Belum ada surat masuk.</td></tr>
+                        <tr><td colspan="5" class="px-5 py-16"><div class="mx-auto flex max-w-sm flex-col items-center text-center"><span class="grid h-16 w-16 place-items-center rounded-3xl bg-emerald-50 text-emerald-500"><x-icon name="file" class="h-7 w-7" /></span><p class="mt-4 font-bold text-stone-800">Belum ada surat masuk</p><p class="mt-1 text-sm text-stone-500">Catat surat yang diterima agar dapat diregistrasi dan didisposisikan.</p>@if($canCreate)<x-button wire:click="openCreate" class="mt-5">Catat Surat Masuk</x-button>@endif</div></td></tr>
                     @endforelse
                 </tbody>
             </table>
         </div>
-        <div class="mt-4">{{ $letters->links() }}</div>
+        <div class="flex flex-wrap items-center justify-between gap-3 border-t border-stone-100 pt-4"><p class="text-sm text-stone-500">Halaman {{ $letters->currentPage() }} dari {{ $letters->lastPage() }}</p><div class="flex gap-2"><x-button variant="secondary" size="sm" wire:click="previousPage" :disabled="$letters->onFirstPage()">Sebelumnya</x-button><x-button variant="secondary" size="sm" wire:click="nextPage" :disabled="!$letters->hasMorePages()">Berikutnya</x-button></div></div>
     </section>
 
     @if ($detail)
-        <section class="rounded-[1.7rem] border border-white/80 bg-white/90 p-5 shadow-lg shadow-emerald-950/5 sm:p-6">
+        <x-modal maxWidth="max-w-5xl"><div class="max-h-[85vh] overflow-y-auto p-5 sm:p-6">
             <div class="flex flex-wrap items-start justify-between gap-3">
                 <div><div class="flex flex-wrap items-center gap-2"><p class="text-xs font-bold uppercase tracking-wide text-stone-400">Detail surat</p><x-workflow-status :status="$detail->status" context="incoming_letter" /></div><h3 class="mt-1 text-xl font-bold text-stone-900">{{ $detail->subject }}</h3><p class="mt-1 text-sm text-stone-500">{{ $detail->letter_number }} · {{ $detail->sender_name }}</p></div>
                 <div class="flex flex-wrap gap-2">
                     @if ($canRegister && $detail->status === 'RECEIVED')<x-button size="sm" wire:click="register">Terbitkan Nomor Agenda</x-button>@endif
-                    @if ($canArchive && $detail->status === 'COMPLETED')<x-button variant="secondary" size="sm" wire:click="archive">Arsipkan</x-button>@endif
+                    @if ($canArchive && $detail->status === 'COMPLETED')<div class="flex flex-wrap items-center gap-2"><x-select wire:model="archiveFolderId" class="min-w-52"><option value="">Pilih folder arsip</option>@foreach($archiveFolderOptions as $folderOption)<option value="{{ $folderOption['id'] }}">{{ $folderOption['label'] }}</option>@endforeach</x-select><x-button variant="secondary" size="sm" wire:click="archive">Arsipkan</x-button></div>@endif
                 </div>
             </div>
             <dl class="mt-5 grid gap-4 rounded-2xl bg-stone-50 p-4 text-sm sm:grid-cols-2 lg:grid-cols-4">
@@ -70,8 +71,8 @@
 
             @if ($canDisposition && in_array($detail->status, ['REGISTERED', 'DISPOSITIONED', 'IN_PROGRESS'], true))
                 <form wire:submit="createDisposition" class="mt-6 grid gap-3 rounded-2xl border border-emerald-100 bg-emerald-50/40 p-4 lg:grid-cols-4">
-                    <select wire:model="dispositionForm.recipient_id" class="rounded-xl border-stone-200 text-sm"><option value="">Tujuan disposisi</option>@foreach ($recipients as $recipient)<option value="{{ $recipient->id }}">{{ $recipient->name }}</option>@endforeach</select>
-                    <input wire:model="dispositionForm.instruction" class="rounded-xl border-stone-200 text-sm lg:col-span-2" placeholder="Instruksi disposisi">
+                    <x-select wire:model="dispositionForm.recipient_id"><option value="">Tujuan disposisi</option>@foreach ($recipients as $recipient)<option value="{{ $recipient->id }}">{{ $recipient->name }}</option>@endforeach</x-select>
+                    <x-input wire:model="dispositionForm.instruction" class="lg:col-span-2" placeholder="Instruksi disposisi" />
                     <x-button type="submit" size="sm">Buat Disposisi</x-button>
                     @error('dispositionForm.recipient_id')<p class="text-xs text-rose-600">{{ $message }}</p>@enderror
                     @error('dispositionForm.instruction')<p class="text-xs text-rose-600 lg:col-span-2">{{ $message }}</p>@enderror
@@ -86,14 +87,14 @@
                         @if ($disposition->to_user_id === auth()->id() && in_array($disposition->status, ['PENDING', 'READ'], true) && auth()->user()->hasPermission('disposisi.complete'))
                             <x-button size="sm" wire:click="startDisposition('{{ $disposition->uid }}')" class="mt-3">Mulai Proses</x-button>
                         @elseif ($disposition->to_user_id === auth()->id() && $disposition->status === 'IN_PROGRESS' && auth()->user()->hasPermission('disposisi.complete'))
-                            <div class="mt-3 flex gap-2"><input wire:model="completionNote" class="min-w-0 flex-1 rounded-xl border-stone-200 text-sm" placeholder="Catatan penyelesaian"><x-button size="sm" wire:click="completeDisposition('{{ $disposition->uid }}')">Selesaikan</x-button></div>
+                            <div class="mt-3 flex gap-2"><x-input wire:model="completionNote" class="min-w-0 flex-1" placeholder="Catatan penyelesaian" /><x-button size="sm" wire:click="completeDisposition('{{ $disposition->uid }}')">Selesaikan</x-button></div>
                         @endif
                     </article>
                 @empty
                     <p class="rounded-2xl bg-stone-50 px-4 py-6 text-center text-sm text-stone-400">Belum ada disposisi.</p>
                 @endforelse
             </div>
-        </section>
+            <div class="mt-6 flex justify-end"><x-button variant="secondary" wire:click="$set('detailUid',null)">Tutup</x-button></div></div></x-modal>
     @endif
 
     @if ($formOpen)

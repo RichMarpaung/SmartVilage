@@ -21,6 +21,7 @@ class ManageIncomingLetter
         private readonly AdministrationScope $scope,
         private readonly RecordUserActivity $activity,
         private readonly ManageDigitalArchive $archives,
+        private readonly ManageGeneralAdministrationRegister $registers,
     ) {}
 
     public function create(User $actor, array $payload): IncomingLetter
@@ -123,6 +124,7 @@ class ManageIncomingLetter
                 'registered_by' => $actor->id,
                 'registered_at' => now(),
             ]);
+            $this->registers->registerIncoming($letter);
             $this->activity->handle($actor, 'INCOMING_LETTER_REGISTERED', 'Surat masuk diberi nomor agenda.', $letter);
 
             return $letter->fresh();
@@ -243,16 +245,16 @@ class ManageIncomingLetter
         });
     }
 
-    public function archive(User $actor, IncomingLetter $letter): void
+    public function archive(User $actor, IncomingLetter $letter, ?int $folderId = null): void
     {
         abort_unless($actor->hasPermission('surat_masuk.archive'), 403);
         $this->ensureAccess($actor, $letter);
 
-        DB::transaction(function () use ($actor, $letter): void {
+        DB::transaction(function () use ($actor, $letter, $folderId): void {
             $letter = IncomingLetter::query()->lockForUpdate()->findOrFail($letter->id);
             $this->ensureStatus($letter, ['COMPLETED'], 'Hanya surat yang selesai yang dapat diarsipkan.');
             $letter->update(['status' => 'ARCHIVED', 'archived_by' => $actor->id, 'archived_at' => now()]);
-            $this->archives->archiveIncomingLetter($actor, $letter);
+            $this->archives->archiveIncomingLetter($actor, $letter, $folderId);
             $this->activity->handle($actor, 'INCOMING_LETTER_ARCHIVED', 'Surat masuk diarsipkan.', $letter);
         });
     }

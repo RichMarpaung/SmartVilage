@@ -4,8 +4,10 @@ namespace App\Livewire;
 
 use App\Actions\RecordUserActivity;
 use App\Actions\RevokeUserSessions;
+use App\Models\CommunityUnit;
 use App\Models\District;
 use App\Models\LoginAudit;
+use App\Models\NeighborhoodUnit;
 use App\Models\Permission;
 use App\Models\Regency;
 use App\Models\Resident;
@@ -45,6 +47,8 @@ class UserManagement extends Component
     public string $scopeRegencyId = '';
 
     public string $scopeDistrictId = '';
+
+    public string $scopeVillageId = '';
 
     public ?string $roleAccessUid = null;
 
@@ -106,6 +110,7 @@ class UserManagement extends Component
         $this->userForm['scope_id'] = '';
         $this->scopeRegencyId = '';
         $this->scopeDistrictId = '';
+        $this->scopeVillageId = '';
 
         $this->syncScopeHierarchyFromResident();
     }
@@ -113,10 +118,17 @@ class UserManagement extends Component
     public function updatedScopeRegencyId(): void
     {
         $this->scopeDistrictId = '';
+        $this->scopeVillageId = '';
         $this->userForm['scope_id'] = '';
     }
 
     public function updatedScopeDistrictId(): void
+    {
+        $this->scopeVillageId = '';
+        $this->userForm['scope_id'] = '';
+    }
+
+    public function updatedScopeVillageId(): void
     {
         $this->userForm['scope_id'] = '';
     }
@@ -296,6 +308,11 @@ class UserManagement extends Component
         $selectedCodes = Permission::query()
             ->whereIn('id', $validated['selectedPermissions'])
             ->pluck('code');
+        if (in_array($role->code, ['ketua_rt', 'ketua_rw'], true) && $selectedCodes->contains(fn (string $code) => str_starts_with($code, 'administrasi_penduduk.'))) {
+            throw ValidationException::withMessages([
+                'selectedPermissions' => 'Buku Administrasi Penduduk memuat register satu desa penuh dan tidak dapat diberikan kepada role RT/RW.',
+            ]);
+        }
         $permissionIds = Permission::query()
             ->whereIn('code', PermissionCatalog::withDependencies($selectedCodes))
             ->pluck('id');
@@ -330,6 +347,8 @@ class UserManagement extends Component
             'regencyOptions' => Regency::query()->orderBy('name')->pluck('name', 'id')->all(),
             'districtOptions' => $this->scopeRegencyId ? District::query()->where('regency_id', $this->scopeRegencyId)->orderBy('name')->pluck('name', 'id')->all() : [],
             'villageOptions' => $this->scopeDistrictId ? Village::query()->where('district_id', $this->scopeDistrictId)->orderBy('name')->pluck('name', 'id')->all() : [],
+            'communityUnitOptions' => $this->scopeVillageId ? CommunityUnit::query()->whereHas('hamlet', fn (Builder $query) => $query->where('village_id', $this->scopeVillageId))->with('hamlet')->orderBy('number')->get()->mapWithKeys(fn (CommunityUnit $unit) => [$unit->id => 'RW '.$unit->number.' · '.$unit->hamlet?->name])->all() : [],
+            'neighborhoodUnitOptions' => $this->scopeVillageId ? NeighborhoodUnit::query()->whereHas('hamlet', fn (Builder $query) => $query->where('village_id', $this->scopeVillageId))->with(['hamlet', 'communityUnit'])->orderBy('rt')->get()->mapWithKeys(fn (NeighborhoodUnit $unit) => [$unit->id => 'RT '.$unit->rt.' / RW '.($unit->communityUnit?->number ?? $unit->rw).' · '.$unit->hamlet?->name])->all() : [],
             'scopeType' => $this->scopeTypeForRole($this->userForm['role_code'] ?? ''),
             'permissionModules' => PermissionCatalog::modules(),
         ]);
@@ -395,14 +414,14 @@ class UserManagement extends Component
     private function scopeDefinition(?string $type): array
     {
         return match ($type) {
-            'village' => [Village::class, 'Desa'], 'district' => [District::class, 'Kecamatan'], 'regency' => [Regency::class, 'Kabupaten'], default => [null, null]
+            'neighborhood_unit' => [NeighborhoodUnit::class, 'RT'], 'community_unit' => [CommunityUnit::class, 'RW'], 'village' => [Village::class, 'Desa'], 'district' => [District::class, 'Kecamatan'], 'regency' => [Regency::class, 'Kabupaten'], default => [null, null]
         };
     }
 
     private function scopeTypeForRole(string $role): ?string
     {
         return match ($role) {
-            'admin_kabupaten' => 'regency', 'admin_kecamatan' => 'district', 'kepala_desa', 'sekretaris_desa', 'kaur_tata_usaha', 'kasi_pemerintahan', 'operator_desa', 'petugas_loket', 'operator_pelayanan' => 'village', default => null
+            'admin_kabupaten' => 'regency', 'admin_kecamatan' => 'district', 'ketua_rw' => 'community_unit', 'ketua_rt' => 'neighborhood_unit', 'kepala_desa', 'sekretaris_desa', 'kaur_tata_usaha', 'kaur_keuangan', 'kasi_pemerintahan', 'operator_desa', 'petugas_loket', 'operator_pelayanan' => 'village', default => null
         };
     }
 
@@ -410,6 +429,7 @@ class UserManagement extends Component
     {
         $this->scopeRegencyId = '';
         $this->scopeDistrictId = '';
+        $this->scopeVillageId = '';
 
         if (! $type || ! $id) {
             return;
@@ -428,7 +448,18 @@ class UserManagement extends Component
             return;
         }
 
+        if (in_array($type, ['community_unit', 'neighborhood_unit'], true)) {
+            $unit = $type === 'community_unit' ? CommunityUnit::query()->with('hamlet.village.district')->find($id) : NeighborhoodUnit::query()->with('hamlet.village.district')->find($id);
+            $village = $unit?->hamlet?->village;
+            $this->scopeVillageId = (string) ($village?->id ?? '');
+            $this->scopeDistrictId = (string) ($village?->district_id ?? '');
+            $this->scopeRegencyId = (string) ($village?->district?->regency_id ?? '');
+
+            return;
+        }
+
         $village = Village::query()->with('district')->find($id);
+        $this->scopeVillageId = (string) ($village?->id ?? '');
         $this->scopeDistrictId = (string) ($village?->district_id ?? '');
         $this->scopeRegencyId = (string) ($village?->district?->regency_id ?? '');
     }
@@ -446,11 +477,13 @@ class UserManagement extends Component
         $type = $this->scopeTypeForRole($this->userForm['role_code'] ?? '');
         $this->scopeRegencyId = (string) ($resident->village->district?->regency_id ?? '');
         $this->scopeDistrictId = (string) ($resident->village->district_id ?? '');
+        $this->scopeVillageId = (string) $resident->village_id;
 
         $this->userForm['scope_id'] = match ($type) {
             'regency' => $this->scopeRegencyId,
             'district' => $this->scopeDistrictId,
             'village' => (string) $resident->village_id,
+            'community_unit', 'neighborhood_unit' => '',
             default => '',
         };
     }
@@ -459,11 +492,27 @@ class UserManagement extends Component
     {
         $labels = [];
 
-        foreach (['regency', 'district', 'village'] as $type) {
+        foreach (['regency', 'district', 'village', 'community_unit', 'neighborhood_unit'] as $type) {
             [$model] = $this->scopeDefinition($type);
             $ids = collect($users)->where('scope_type', $type)->pluck('scope_id')->filter()->unique();
 
             if ($ids->isEmpty()) {
+                continue;
+            }
+
+            if ($type === 'community_unit') {
+                foreach (CommunityUnit::query()->with('hamlet')->whereKey($ids->all())->get() as $unit) {
+                    $labels[$type.':'.$unit->id] = 'RW '.$unit->number.' · '.$unit->hamlet?->name;
+                }
+
+                continue;
+            }
+
+            if ($type === 'neighborhood_unit') {
+                foreach (NeighborhoodUnit::query()->with(['hamlet', 'communityUnit'])->whereKey($ids->all())->get() as $unit) {
+                    $labels[$type.':'.$unit->id] = 'RT '.$unit->rt.' / RW '.($unit->communityUnit?->number ?? $unit->rw).' · '.$unit->hamlet?->name;
+                }
+
                 continue;
             }
 

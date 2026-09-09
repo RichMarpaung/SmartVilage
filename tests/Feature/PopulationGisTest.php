@@ -33,7 +33,11 @@ class PopulationGisTest extends TestCase
         $this->assertSame(2, $card->locations()->count());
         $this->assertSame(1, $card->locations()->where('is_current', true)->count());
         $this->assertDatabaseHas('user_activity_logs', ['action' => 'FAMILY_CARD_LOCATION_RECORDED']);
-        Livewire::test(PopulationGis::class)->assertSee('Titik rumah tidak pernah ditampilkan');
+        Livewire::test(PopulationGis::class)
+            ->assertSee('Titik hanya dapat dilihat petugas berizin dan tidak dipublikasikan.')
+            ->assertSee('Status lokasi')
+            ->call('openForm', $card->uid)
+            ->assertSee('Peta dasar berasal dari OpenStreetMap');
     }
 
     public function test_role_without_gis_permission_cannot_record_coordinates(): void

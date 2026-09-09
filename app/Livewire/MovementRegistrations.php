@@ -3,7 +3,9 @@
 namespace App\Livewire;
 
 use App\Actions\ManageMovementRegistration;
+use App\Models\Hamlet;
 use App\Models\MovementRegistration;
+use App\Models\NeighborhoodUnit;
 use App\Models\Resident;
 use App\Models\User;
 use App\Models\Village;
@@ -54,6 +56,11 @@ class MovementRegistrations extends Component
     public ?string $error = null;
 
     public int $flash = 0;
+
+    public function updatedMovementFormLocalHamletId(): void
+    {
+        $this->movementForm['local_neighborhood_unit_id'] = '';
+    }
 
     public function mount(): void
     {
@@ -127,11 +134,16 @@ class MovementRegistrations extends Component
             'nik' => $registration->nik,
             'family_card_number' => $registration->family_card_number ?? '',
             'full_name' => $registration->full_name,
+            'nickname' => $registration->nickname ?? '',
             'gender' => $registration->gender,
+            'citizenship' => $registration->citizenship,
+            'family_relationship' => $registration->family_relationship,
             'birth_place' => $registration->birth_place ?? '',
             'birth_date' => $registration->birth_date?->format('Y-m-d') ?? '',
             'origin_village_id' => (string) $registration->origin_village_id,
             'destination_village_id' => (string) $registration->destination_village_id,
+            'local_hamlet_id' => (string) ($registration->local_hamlet_id ?? ''),
+            'local_neighborhood_unit_id' => (string) ($registration->local_neighborhood_unit_id ?? ''),
             'origin_address' => $registration->origin_address,
             'destination_address' => $registration->destination_address,
             'movement_date' => $registration->movement_date->format('Y-m-d'),
@@ -170,11 +182,16 @@ class MovementRegistrations extends Component
             'nik' => $resident->nik,
             'family_card_number' => $resident->family_card_number,
             'full_name' => $resident->full_name,
+            'nickname' => $resident->nickname ?? '',
             'gender' => $resident->gender,
+            'citizenship' => $resident->citizenship,
+            'family_relationship' => $resident->family_relationship,
             'birth_place' => $resident->birth_place,
             'birth_date' => $resident->birth_date?->format('Y-m-d') ?? '',
             'origin_village_id' => (string) $resident->village_id,
             'origin_address' => $resident->current_address,
+            'local_hamlet_id' => (string) ($resident->hamlet_id ?? ''),
+            'local_neighborhood_unit_id' => (string) ($resident->neighborhood_unit_id ?? ''),
         ];
         $this->syncResidentSearch($resident);
         $this->syncVillageSearch('origin', $resident->village);
@@ -184,6 +201,10 @@ class MovementRegistrations extends Component
     {
         $village = $this->villageSearchQuery('origin')->with('district.regency.province')->findOrFail($id);
         $this->movementForm['origin_village_id'] = (string) $village->id;
+        if (($this->movementForm['movement_type'] ?? null) === 'DEPARTURE') {
+            $this->movementForm['local_hamlet_id'] = '';
+            $this->movementForm['local_neighborhood_unit_id'] = '';
+        }
         $this->syncVillageSearch('origin', $village);
     }
 
@@ -191,6 +212,10 @@ class MovementRegistrations extends Component
     {
         $village = $this->villageSearchQuery('destination')->with('district.regency.province')->findOrFail($id);
         $this->movementForm['destination_village_id'] = (string) $village->id;
+        if (($this->movementForm['movement_type'] ?? null) === 'ARRIVAL') {
+            $this->movementForm['local_hamlet_id'] = '';
+            $this->movementForm['local_neighborhood_unit_id'] = '';
+        }
         $this->syncVillageSearch('destination', $village);
     }
 
@@ -307,6 +332,8 @@ class MovementRegistrations extends Component
             'canVerify' => $this->canVerify(),
             'canApprove' => $this->canApprove(),
             'isCitizen' => $this->isCitizen(),
+            'localHamlets' => $this->localHamlets(),
+            'localNeighborhoods' => $this->localNeighborhoods(),
         ]);
     }
 
@@ -318,10 +345,15 @@ class MovementRegistrations extends Component
             'movementForm.resident_id' => ['nullable', 'required_if:movementForm.movement_type,DEPARTURE', 'integer', 'exists:residents,id'],
             'movementForm.nik' => ['required', 'digits:16'], 'movementForm.family_card_number' => ['nullable', 'digits:16'],
             'movementForm.full_name' => ['required', 'string', 'min:2', 'max:255'],
+            'movementForm.nickname' => ['nullable', 'string', 'max:255'],
             'movementForm.gender' => ['required', Rule::in(['MALE', 'FEMALE'])],
+            'movementForm.citizenship' => ['required', Rule::in(['INDONESIAN_CITIZEN', 'FOREIGN_CITIZEN'])],
+            'movementForm.family_relationship' => ['required', Rule::in(['HEAD', 'HUSBAND', 'WIFE', 'CHILD', 'ADOPTED_CHILD', 'DOMESTIC_HELPER', 'CHILD_IN_LAW', 'GRANDCHILD', 'PARENT', 'PARENT_IN_LAW', 'RELATIVE', 'OTHER'])],
             'movementForm.birth_place' => ['nullable', 'string', 'max:255'], 'movementForm.birth_date' => ['nullable', 'date', 'before_or_equal:today'],
             'movementForm.origin_village_id' => ['required', 'integer', 'different:movementForm.destination_village_id', 'exists:villages,id'],
             'movementForm.destination_village_id' => ['required', 'integer', 'different:movementForm.origin_village_id', 'exists:villages,id'],
+            'movementForm.local_hamlet_id' => ['required', 'integer', 'exists:hamlets,id'],
+            'movementForm.local_neighborhood_unit_id' => ['nullable', 'integer', 'exists:neighborhood_units,id'],
             'movementForm.origin_address' => ['required', 'string', 'min:5', 'max:1000'],
             'movementForm.destination_address' => ['required', 'string', 'min:5', 'max:1000'],
             'movementForm.movement_date' => ['required', 'date'], 'movementForm.movement_reason' => ['required', 'string', 'max:255'],
@@ -334,8 +366,8 @@ class MovementRegistrations extends Component
 
     private function defaultForm(string $type): array
     {
-        return ['movement_type' => $type, 'resident_id' => '', 'nik' => '', 'family_card_number' => '', 'full_name' => '', 'gender' => '',
-            'birth_place' => '', 'birth_date' => '', 'origin_village_id' => '', 'destination_village_id' => '', 'origin_address' => '',
+        return ['movement_type' => $type, 'resident_id' => '', 'nik' => '', 'family_card_number' => '', 'full_name' => '', 'nickname' => '', 'gender' => '', 'citizenship' => 'INDONESIAN_CITIZEN', 'family_relationship' => 'OTHER',
+            'birth_place' => '', 'birth_date' => '', 'origin_village_id' => '', 'destination_village_id' => '', 'local_hamlet_id' => '', 'local_neighborhood_unit_id' => '', 'origin_address' => '',
             'destination_address' => '', 'movement_date' => now()->format('Y-m-d'), 'movement_reason' => '', 'movement_classification' => 'INDIVIDUAL',
             'family_members_count' => 1, 'reporter_name' => $this->user()->name, 'reporter_nik' => '', 'reporter_relationship' => 'SELF'];
     }
@@ -361,6 +393,28 @@ class MovementRegistrations extends Component
         if (! $this->scopedVillages()->whereKey($localId)->exists()) {
             throw ValidationException::withMessages(['movementForm' => 'Wilayah desa setempat tidak sesuai dengan cakupan pengguna.']);
         }
+        if (! Hamlet::query()->whereKey($payload['local_hamlet_id'])->where('village_id', $localId)->exists()) {
+            throw ValidationException::withMessages(['movementForm.local_hamlet_id' => 'Dusun tidak termasuk dalam desa setempat.']);
+        }
+        if (($payload['local_neighborhood_unit_id'] ?? null) && ! NeighborhoodUnit::query()->whereKey($payload['local_neighborhood_unit_id'])->where('hamlet_id', $payload['local_hamlet_id'])->exists()) {
+            throw ValidationException::withMessages(['movementForm.local_neighborhood_unit_id' => 'RT/RW tidak termasuk dalam dusun yang dipilih.']);
+        }
+    }
+
+    private function localHamlets(): array
+    {
+        $localId = ($this->movementForm['movement_type'] ?? 'DEPARTURE') === 'ARRIVAL'
+            ? ($this->movementForm['destination_village_id'] ?? null)
+            : ($this->movementForm['origin_village_id'] ?? null);
+
+        return $localId ? Hamlet::query()->where('village_id', $localId)->orderBy('name')->pluck('name', 'id')->all() : [];
+    }
+
+    private function localNeighborhoods(): array
+    {
+        $hamletId = $this->movementForm['local_hamlet_id'] ?? null;
+
+        return $hamletId ? NeighborhoodUnit::query()->where('hamlet_id', $hamletId)->orderBy('rw')->orderBy('rt')->get()->mapWithKeys(fn ($unit) => [$unit->id => "RT {$unit->rt} / RW {$unit->rw}"])->all() : [];
     }
 
     private function tableData(): array

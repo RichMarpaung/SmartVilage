@@ -187,6 +187,63 @@ class FamilyCardsTest extends TestCase
             ->assertSet('page', 1);
     }
 
+    public function test_family_card_detail_is_a_url_addressable_page_with_tabs(): void
+    {
+        $operator = User::query()->where('username', 'operator_desa')->firstOrFail();
+        $card = FamilyCard::query()->where('number', '7312020101900000')->firstOrFail();
+        $this->actingAs($operator);
+
+        Livewire::withQueryParams([
+            'family' => $card->uid,
+            'family-tab' => 'identity',
+        ])->test(FamilyCards::class)
+            ->assertSet('detailUid', $card->uid)
+            ->assertSet('detailTab', 'identity')
+            ->assertSee('Kembali ke Kartu Keluarga')
+            ->assertSee('Alamat administratif dan titik koordinat privat keluarga.')
+            ->assertDontSee('Total Kartu Keluarga')
+            ->call('selectDetailTab', 'members')
+            ->assertSet('detailTab', 'members')
+            ->assertSee('Penduduk yang terhubung dengan nomor KK ini.')
+            ->call('closeDetail')
+            ->assertSet('detailUid', null)
+            ->assertSet('detailTab', 'summary')
+            ->assertSee('Total Kartu Keluarga');
+    }
+
+    public function test_operator_can_record_a_leaflet_location_from_family_card_detail(): void
+    {
+        $operator = User::query()->where('username', 'operator_desa')->firstOrFail();
+        $card = FamilyCard::query()->where('number', '7312020101900000')->firstOrFail();
+        $this->actingAs($operator);
+
+        Livewire::test(FamilyCards::class)
+            ->call('openDetail', $card->uid)
+            ->call('selectDetailTab', 'identity')
+            ->assertSee('Titik rumah belum tercatat')
+            ->call('openLocationForm')
+            ->assertSet('locationFormOpen', true)
+            ->assertSee('Peta dasar berasal dari OpenStreetMap')
+            ->set('locationForm.latitude', '-5.1476650')
+            ->set('locationForm.longitude', '119.4327320')
+            ->set('locationForm.accuracy_meters', '8')
+            ->call('saveLocation')
+            ->assertHasErrors(['locationForm.privacy_consent_reference' => 'required'])
+            ->set('locationForm.privacy_consent_reference', 'CONSENT-KK-001')
+            ->call('saveLocation')
+            ->assertHasNoErrors()
+            ->assertSet('locationFormOpen', false)
+            ->assertSet('detailTab', 'identity')
+            ->assertSee('Titik aktif')
+            ->assertSee('CONSENT-KK-001');
+
+        $this->assertDatabaseHas('family_card_locations', [
+            'family_card_id' => $card->id,
+            'privacy_consent_reference' => 'CONSENT-KK-001',
+            'is_current' => true,
+        ]);
+    }
+
     public function test_family_card_with_members_cannot_be_deleted_and_has_no_print_action(): void
     {
         $operator = User::query()->where('username', 'operator_desa')->firstOrFail();

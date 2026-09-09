@@ -26,10 +26,13 @@ class AuthenticatePortalUser
                 'kepala_desa',
                 'sekretaris_desa',
                 'kaur_tata_usaha',
+                'kaur_keuangan',
                 'kasi_pemerintahan',
                 'operator_desa',
                 'petugas_loket',
                 'operator_pelayanan',
+                'ketua_rt',
+                'ketua_rw',
             ],
         ],
         'district' => [

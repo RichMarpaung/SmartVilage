@@ -124,6 +124,7 @@ class CitizenPortalTest extends TestCase
         $other = $citizen->resident->replicate();
         $other->uid = null;
         $other->nik = '7306010101800099';
+        $other->family_card_id = null;
         $other->family_card_number = '7306010101800090';
         $other->full_name = 'Penduduk Keluarga Lain';
         $other->save();

@@ -24,4 +24,9 @@ class District extends Model
     {
         return $this->hasMany(Village::class);
     }
+
+    public function agendas(): HasMany
+    {
+        return $this->hasMany(VillageAgenda::class);
+    }
 }

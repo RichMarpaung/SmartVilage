@@ -44,6 +44,7 @@ class AdministrationFormsAuditTest extends TestCase
     public function test_super_admin_can_select_a_village_with_autocomplete_and_save_every_administration_form(): void
     {
         $village = Village::query()->where('name', 'Jampu')->firstOrFail();
+        $responsible = User::query()->where('scope_type', 'village')->where('scope_id', $village->id)->where('is_active', true)->firstOrFail();
 
         Livewire::test(IncomingLetters::class)
             ->call('openCreate')
@@ -83,10 +84,11 @@ class AdministrationFormsAuditTest extends TestCase
 
         Livewire::test(VillageAgendas::class)
             ->call('openCreate')
-            ->set('villageSearch', 'Jampu')
-            ->call('selectVillage', $village->id)
+            ->set('ownerSearch', 'Jampu')
+            ->call('selectOwner', $village->id)
             ->set('form.title', 'Rapat Administrasi Desa')
             ->set('form.starts_at', now()->addDay()->format('Y-m-d\TH:i'))
+            ->set('form.responsible_user_id', $responsible->id)
             ->call('save')
             ->assertHasNoErrors()
             ->assertSee('Draft agenda berhasil dibuat.');

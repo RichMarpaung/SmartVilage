@@ -2,8 +2,12 @@
 
 namespace App\Livewire;
 
+use App\Actions\ManageOfficialAccess;
 use App\Actions\ManageVillageOfficialAssignment;
 use App\Livewire\Concerns\InteractsWithAdministrationVillage;
+use App\Models\CommunityUnit;
+use App\Models\Hamlet;
+use App\Models\NeighborhoodUnit;
 use App\Models\Position;
 use App\Models\Resident;
 use App\Models\User;
@@ -13,6 +17,7 @@ use App\Support\AdministrationScope;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Livewire\Component;
 
 class VillageOfficials extends Component
@@ -50,7 +55,7 @@ class VillageOfficials extends Component
     public function mount(string $mode = 'organization'): void
     {
         abort_unless(in_array($mode, ['organization', 'register'], true), 404);
-        abort_unless($this->user()->hasPermission('aparatur_pemerintah_desa.view'), 403);
+        abort_unless($this->canViewOfficials(), 403);
         $this->mode = $mode;
 
         if ($this->user()->scope_type === 'village') {
@@ -148,7 +153,7 @@ class VillageOfficials extends Component
 
     public function openCreate(): void
     {
-        abort_unless($this->user()->hasPermission('aparatur_pemerintah_desa.manage'), 403);
+        abort_unless($this->canManageOfficials(), 403);
         $this->form = $this->emptyForm();
         $this->initializeAdministrationVillage();
         $this->residentSearch = '';
@@ -162,12 +167,15 @@ class VillageOfficials extends Component
 
     public function openEdit(string $uid): void
     {
-        abort_unless($this->user()->hasPermission('aparatur_pemerintah_desa.manage'), 403);
+        abort_unless($this->canManageOfficials(), 403);
         $assignment = $this->scopedAssignments()->with('resident')->where('uid', $uid)->firstOrFail();
         $this->editingUid = $assignment->uid;
         $this->form = [
             'village_id' => $assignment->village_id,
             'position_id' => $assignment->position_id,
+            'hamlet_id' => $assignment->hamlet_id ?? '',
+            'community_unit_id' => $assignment->community_unit_id ?? '',
+            'neighborhood_unit_id' => $assignment->neighborhood_unit_id ?? '',
             'source_type' => $assignment->source_type,
             'resident_id' => $assignment->resident_id ?? '',
             'official_name' => $assignment->source_type === 'EXTERNAL' ? $assignment->official_name : '',
@@ -200,7 +208,7 @@ class VillageOfficials extends Component
 
     public function save(ManageVillageOfficialAssignment $manager): void
     {
-        abort_unless($this->user()->hasPermission('aparatur_pemerintah_desa.manage'), 403);
+        abort_unless($this->canManageOfficials(), 403);
         $this->enforceAdministrationVillageScope();
         $payload = $this->validatedForm();
         $assignment = $this->editingUid
@@ -226,17 +234,32 @@ class VillageOfficials extends Component
         $this->notice = null;
     }
 
+    public function activateAccess(string $uid, ManageOfficialAccess $access): void
+    {
+        $access->grant($this->user(), $this->scopedAssignments()->with('position')->where('uid', $uid)->firstOrFail());
+        $this->notice = 'Akses akun sesuai jabatan berhasil diaktifkan.';
+    }
+
+    public function revokeAccess(string $uid, ManageOfficialAccess $access): void
+    {
+        $access->revoke($this->user(), $this->scopedAssignments()->where('uid', $uid)->firstOrFail());
+        $this->notice = 'Akses yang berasal dari jabatan ini berhasil dicabut.';
+    }
+
     public function render(AdministrationScope $scope): View
     {
         return view('livewire.village-officials', [
             'table' => $this->tableData($this->assignmentQuery()),
             'detail' => $this->detailUid
-                ? $this->scopedAssignments()->with(['position.parent', 'resident', 'creator', 'updater'])->where('uid', $this->detailUid)->firstOrFail()
+                ? $this->scopedAssignments()->with(['position.parent', 'resident.user', 'creator', 'updater', 'accessGrants'])->where('uid', $this->detailUid)->firstOrFail()
                 : null,
             'organizationGroups' => $this->organizationGroups(),
             'positions' => Position::query()->where('is_active', true)
                 ->whereIn('organization_group', ['VILLAGE_GOVERNMENT', 'BPD'])
                 ->orderBy('sort_order')->orderBy('name')->get(),
+            'hamletOptions' => Hamlet::query()->where('village_id', (int) ($this->form['village_id'] ?? 0))->where('is_active', true)->orderBy('name')->get(),
+            'communityUnitOptions' => CommunityUnit::query()->whereHas('hamlet', fn (Builder $query) => $query->where('village_id', (int) ($this->form['village_id'] ?? 0)))->with('hamlet')->where('is_active', true)->orderBy('number')->get(),
+            'neighborhoodUnitOptions' => NeighborhoodUnit::query()->whereHas('hamlet', fn (Builder $query) => $query->where('village_id', (int) ($this->form['village_id'] ?? 0)))->with(['hamlet', 'communityUnit'])->where('is_active', true)->orderBy('rt')->get(),
             'appointmentTypes' => VillageOfficialAssignment::APPOINTMENT_TYPES,
             'statusOptions' => VillageOfficialAssignment::STATUSES,
             'rankGrades' => $this->rankGrades(),
@@ -247,7 +270,7 @@ class VillageOfficials extends Component
                 && $scope->allowsVillage($this->user(), (int) ($this->form['village_id'] ?? 0))
                 ? Resident::query()->whereKey($residentId)->where('village_id', (int) ($this->form['village_id'] ?? 0))->first()
                 : null,
-            'canManage' => $this->user()->hasPermission('aparatur_pemerintah_desa.manage'),
+            'canManage' => $this->canManageOfficials(),
             'villageOptions' => $this->administrationVillageOptions($scope),
             'registerVillageOptions' => $this->registerVillageOptions($scope),
             'requiresVillageSelection' => $this->requiresAdministrationVillageSelection(),
@@ -268,6 +291,9 @@ class VillageOfficials extends Component
         $payload = $this->validate([
             'form.village_id' => ['required', 'integer', 'exists:villages,id'],
             'form.position_id' => ['required', 'integer', 'exists:positions,id'],
+            'form.hamlet_id' => ['nullable', 'integer', 'exists:hamlets,id'],
+            'form.community_unit_id' => ['nullable', 'integer', 'exists:community_units,id'],
+            'form.neighborhood_unit_id' => ['nullable', 'integer', 'exists:neighborhood_units,id'],
             'form.source_type' => ['required', Rule::in(['RESIDENT', 'EXTERNAL'])],
             'form.resident_id' => ['nullable', 'required_if:form.source_type,RESIDENT', 'integer', 'exists:residents,id'],
             'form.official_name' => ['nullable', 'required_if:form.source_type,EXTERNAL', 'string', 'max:255'],
@@ -294,6 +320,12 @@ class VillageOfficials extends Component
             'form.external_reason.required_if' => 'Alasan input manual wajib dijelaskan.',
             'form.*.required_with' => 'Data pemberhentian harus diisi lengkap.',
         ])['form'];
+
+        $positionCode = Position::query()->whereKey($payload['position_id'])->value('code');
+        $requiredTarget = ['kepala_dusun' => 'hamlet_id', 'ketua_rw' => 'community_unit_id', 'ketua_rt' => 'neighborhood_unit_id'][$positionCode] ?? null;
+        if ($requiredTarget && blank($payload[$requiredTarget] ?? null)) {
+            throw ValidationException::withMessages(['form.'.$requiredTarget => 'Wilayah jabatan wajib dipilih.']);
+        }
 
         if ($sourceType === 'RESIDENT') {
             foreach (['official_name', 'gender', 'birth_place', 'birth_date', 'religion', 'last_education', 'external_reason'] as $field) {
@@ -414,7 +446,7 @@ class VillageOfficials extends Component
     private function emptyForm(): array
     {
         return [
-            'village_id' => '', 'position_id' => '', 'source_type' => 'RESIDENT', 'resident_id' => '',
+            'village_id' => '', 'position_id' => '', 'hamlet_id' => '', 'community_unit_id' => '', 'neighborhood_unit_id' => '', 'source_type' => 'RESIDENT', 'resident_id' => '',
             'official_name' => '', 'niap' => '', 'nip' => '', 'gender' => '', 'birth_place' => '',
             'birth_date' => '', 'religion' => '', 'rank_grade' => '', 'last_education' => '',
             'appointment_type' => 'DEFINITIVE', 'appointment_decision_number' => '',
@@ -434,5 +466,15 @@ class VillageOfficials extends Component
         abort_unless($user instanceof User, 401);
 
         return $user;
+    }
+
+    private function canViewOfficials(): bool
+    {
+        return $this->user()->hasPermission('pemerintah_desa.view') || $this->user()->hasPermission('aparatur_pemerintah_desa.view');
+    }
+
+    private function canManageOfficials(): bool
+    {
+        return $this->user()->hasPermission('pemerintah_desa.manage') || $this->user()->hasPermission('aparatur_pemerintah_desa.manage');
     }
 }

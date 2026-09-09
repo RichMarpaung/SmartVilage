@@ -112,6 +112,7 @@ class BirthRegistrations extends Component
             'child_nik' => $registration->child_nik,
             'child_name' => $registration->child_name,
             'gender' => $registration->gender,
+            'citizenship' => $registration->citizenship,
             'birth_place' => $registration->birth_place,
             'birth_date' => $registration->birth_date->format('Y-m-d'),
             'birth_time' => $registration->birth_time ? substr($registration->birth_time, 0, 5) : '',
@@ -269,6 +270,7 @@ class BirthRegistrations extends Component
             'canApprove' => $this->canApprove(),
             'isCitizen' => $this->isCitizen(),
             'genderOptions' => ['MALE' => 'Laki-laki', 'FEMALE' => 'Perempuan'],
+            'citizenshipOptions' => ['INDONESIAN_CITIZEN' => 'WNI', 'FOREIGN_CITIZEN' => 'WNA'],
             'birthTypeOptions' => ['SINGLE' => 'Tunggal', 'TWIN' => 'Kembar 2', 'TRIPLET' => 'Kembar 3', 'MULTIPLE' => 'Kembar lebih dari 3'],
             'religionOptions' => ['ISLAM' => 'Islam', 'PROTESTANT' => 'Kristen', 'CATHOLIC' => 'Katolik', 'HINDU' => 'Hindu', 'BUDDHIST' => 'Buddha', 'CONFUCIAN' => 'Khonghucu', 'BELIEF' => 'Kepercayaan'],
         ]);
@@ -282,6 +284,7 @@ class BirthRegistrations extends Component
             'birthForm.father_name' => ['nullable', 'string', 'min:2', 'max:255'], 'birthForm.father_nik' => ['nullable', 'digits:16', 'required_with:birthForm.father_resident_id'],
             'birthForm.child_nik' => ['nullable', 'digits:16', Rule::unique('birth_registrations', 'child_nik')->ignore($registration?->id), Rule::unique('residents', 'nik')],
             'birthForm.child_name' => ['required', 'string', 'min:2', 'max:255'], 'birthForm.gender' => ['required', Rule::in(['MALE', 'FEMALE'])],
+            'birthForm.citizenship' => ['required', Rule::in(['INDONESIAN_CITIZEN', 'FOREIGN_CITIZEN'])],
             'birthForm.birth_place' => ['required', 'string', 'max:255'], 'birthForm.birth_date' => ['required', 'date', 'before_or_equal:today'],
             'birthForm.birth_time' => ['nullable', 'date_format:H:i'], 'birthForm.birth_order' => ['required', 'integer', 'min:1', 'max:20'],
             'birthForm.birth_type' => ['required', Rule::in(['SINGLE', 'TWIN', 'TRIPLET', 'MULTIPLE'])],
@@ -305,7 +308,7 @@ class BirthRegistrations extends Component
 
     private function defaultForm(): array
     {
-        return ['family_card_id' => '', 'mother_resident_id' => '', 'father_resident_id' => '', 'mother_name' => '', 'mother_nik' => '', 'father_name' => '', 'father_nik' => '', 'child_nik' => '', 'child_name' => '', 'gender' => '',
+        return ['family_card_id' => '', 'mother_resident_id' => '', 'father_resident_id' => '', 'mother_name' => '', 'mother_nik' => '', 'father_name' => '', 'father_nik' => '', 'child_nik' => '', 'child_name' => '', 'gender' => '', 'citizenship' => 'INDONESIAN_CITIZEN',
             'birth_place' => '', 'birth_date' => '', 'birth_time' => '', 'birth_order' => 1, 'birth_type' => 'SINGLE', 'weight_grams' => '', 'length_cm' => '',
             'birth_attendant' => '', 'birth_facility' => '', 'religion' => 'ISLAM', 'reporter_name' => $this->user()->name,
             'reporter_relationship' => 'FAMILY', 'birth_certificate_number' => '', 'birth_certificate_date' => ''];

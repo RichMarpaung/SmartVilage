@@ -14,6 +14,7 @@ class AdministrationWorkspace extends Component
     public function render(): View
     {
         $component = [
+            'administration_general_books' => 'general-administration-books',
             'administration_regulations' => 'village-regulations',
             'administration_head_decisions' => 'village-head-decisions',
             'administration_incoming' => 'incoming-letters',

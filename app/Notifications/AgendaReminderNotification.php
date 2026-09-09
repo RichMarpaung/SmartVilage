@@ -19,6 +19,8 @@ class AgendaReminderNotification extends Notification
 
     public function toArray(object $notifiable): array
     {
-        return ['type' => 'AGENDA_REMINDER', 'agenda_uid' => $this->agenda->uid, 'title' => $this->agenda->title, 'starts_at' => $this->agenda->starts_at?->toIso8601String(), 'location' => $this->agenda->location, 'message' => 'Agenda desa akan segera dimulai.'];
+        $this->agenda->loadMissing(['village', 'district', 'regency']);
+
+        return ['type' => 'AGENDA_REMINDER', 'agenda_uid' => $this->agenda->uid, 'agenda_type' => $this->agenda->agenda_type, 'title' => $this->agenda->title, 'owner' => $this->agenda->ownerLabel(), 'starts_at' => $this->agenda->starts_at?->toIso8601String(), 'location' => $this->agenda->location, 'message' => $this->agenda->typeLabel().' dari '.$this->agenda->ownerLabel().' akan segera dimulai.'];
     }
 }

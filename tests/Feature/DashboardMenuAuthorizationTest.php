@@ -51,7 +51,7 @@ class DashboardMenuAuthorizationTest extends TestCase
     {
         $this->activate('operator_desa', 'village');
 
-        Livewire::test(Dashboard::class)
+        $component = Livewire::test(Dashboard::class)
             ->assertSee('Pelayanan Publik')
             ->assertSee('Permohonan')
             ->assertDontSee('Semua Permohonan')
@@ -61,6 +61,14 @@ class DashboardMenuAuthorizationTest extends TestCase
             ->assertDontSee('Pengajuan Surat Kelahiran')
             ->assertDontSee('Pengajuan Surat Kematian')
             ->assertDontSee('Mutasi Penduduk');
+
+        $items = collect($component->get('config')['menus'])
+            ->flatMap(fn (array $menu) => collect([$menu])->merge($menu['children'] ?? []));
+
+        $this->assertSame(1, $items->where('key', 'population_inbox')->count());
+        $this->assertSame(1, $items->where('key', 'population_documents')->count());
+        $this->assertSame(0, $items->whereIn('key', ['master_hamlets', 'master_neighborhoods'])->count());
+        $this->assertSame(1, $items->where('key', 'administration_regions')->count());
 
         Livewire::test(Dashboard::class)
             ->call('showPage', 'population_mutations')

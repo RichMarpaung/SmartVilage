@@ -10,8 +10,8 @@ use Illuminate\Database\Eloquent\Relations\MorphOne;
 
 #[Fillable([
     'uid', 'registration_number', 'movement_type', 'resident_id', 'nik',
-    'family_card_number', 'full_name', 'gender', 'birth_place', 'birth_date',
-    'origin_village_id', 'destination_village_id', 'origin_address',
+    'family_card_number', 'full_name', 'nickname', 'gender', 'citizenship', 'family_relationship', 'birth_place', 'birth_date',
+    'origin_village_id', 'destination_village_id', 'local_hamlet_id', 'local_neighborhood_unit_id', 'origin_address',
     'destination_address', 'movement_date', 'movement_reason',
     'movement_classification', 'family_members_count', 'reporter_name',
     'reporter_nik', 'reporter_relationship', 'status', 'submitted_by',
@@ -47,6 +47,16 @@ class MovementRegistration extends Model
     public function destinationVillage(): BelongsTo
     {
         return $this->belongsTo(Village::class, 'destination_village_id');
+    }
+
+    public function localHamlet(): BelongsTo
+    {
+        return $this->belongsTo(Hamlet::class, 'local_hamlet_id');
+    }
+
+    public function localNeighborhoodUnit(): BelongsTo
+    {
+        return $this->belongsTo(NeighborhoodUnit::class, 'local_neighborhood_unit_id');
     }
 
     public function submitter(): BelongsTo

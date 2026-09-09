@@ -11,7 +11,7 @@ use Illuminate\Database\Eloquent\Relations\MorphOne;
 #[Fillable([
     'uid', 'registration_number', 'family_card_id', 'child_resident_id',
     'mother_resident_id', 'father_resident_id', 'mother_name', 'mother_nik',
-    'father_name', 'father_nik', 'child_nik', 'child_name', 'gender',
+    'father_name', 'father_nik', 'child_nik', 'child_name', 'gender', 'citizenship',
     'birth_place', 'birth_date', 'birth_time', 'birth_order', 'birth_type',
     'weight_grams', 'length_cm', 'birth_attendant', 'birth_facility', 'religion',
     'reporter_name', 'reporter_relationship', 'birth_certificate_number',

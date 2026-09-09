@@ -23,6 +23,11 @@ class PermissionCatalog
                 'description' => 'Data penduduk, kartu keluarga, data dasar keluarga, kesehatan, kelahiran, kematian, perpindahan, data khusus, DPT, statistik, dan laporan penduduk.',
                 'actions' => ['view', 'create', 'update', 'delete', 'verify', 'approve'],
             ],
+            'administrasi_penduduk' => [
+                'label' => 'Buku Administrasi Penduduk',
+                'description' => 'Lima buku administrasi penduduk, register tamu, rekap bulanan, dan cetak sesuai Permendagri 47 Tahun 2016.',
+                'actions' => ['view', 'manage', 'finalize', 'export'],
+            ],
             'dokumen_penduduk' => [
                 'label' => 'Dokumen Penduduk',
                 'description' => 'Pengajuan manual, pemrosesan Dukcapil, versi dokumen resmi, dan unduhan privat.',
@@ -48,6 +53,26 @@ class PermissionCatalog
                 'description' => 'Ringkasan pekerjaan surat, arsip, agenda, dan pengumuman desa.',
                 'actions' => ['view'],
             ],
+            'profil_desa' => [
+                'label' => 'Profil Desa',
+                'description' => 'Profil resmi desa dengan alur draf, pengajuan, dan persetujuan Kepala Desa.',
+                'actions' => ['view', 'manage', 'submit', 'approve', 'export'],
+            ],
+            'wilayah_administrasi' => [
+                'label' => 'Wilayah Administrasi',
+                'description' => 'Dusun, RW, RT, area alamat, batas wilayah, dan polygon GIS desa.',
+                'actions' => ['view', 'manage', 'export'],
+            ],
+            'pemerintah_desa' => [
+                'label' => 'Pemerintah Desa',
+                'description' => 'Struktur organisasi, perangkat desa, BPD, dan riwayat jabatan.',
+                'actions' => ['view', 'manage'],
+            ],
+            'lembaga_desa' => [
+                'label' => 'Lembaga & Unit Desa',
+                'description' => 'LPM, PKK, Karang Taruna, Linmas, Posyandu, dan BUMDes.',
+                'actions' => ['view', 'manage'],
+            ],
             'peraturan_desa' => [
                 'label' => 'Buku Peraturan di Desa',
                 'description' => 'Buku register Peraturan Desa, Peraturan Bersama Kepala Desa, dan Peraturan Kepala Desa sesuai Permendagri 47 Tahun 2016.',
@@ -68,9 +93,64 @@ class PermissionCatalog
                 'description' => 'Akses ke kelompok menu keuangan, aset, dan pertanggungjawaban desa.',
                 'actions' => ['view'],
             ],
+            'apbdes' => [
+                'label' => 'APBDes & Ringkasan',
+                'description' => 'Anggaran pendapatan dan belanja desa beserta ringkasan realisasinya.',
+                'actions' => ['view', 'manage', 'submit', 'approve', 'export'],
+            ],
+            'pendapatan_keuangan' => [
+                'label' => 'Penerimaan Desa',
+                'description' => 'Pencatatan dan posting penerimaan kas desa.',
+                'actions' => ['view', 'manage', 'post', 'export'],
+            ],
+            'pengeluaran_keuangan' => [
+                'label' => 'Pengeluaran Desa',
+                'description' => 'Pencatatan, persetujuan, dan posting pengeluaran kas desa.',
+                'actions' => ['view', 'manage', 'approve', 'post', 'export'],
+            ],
+            'kas_desa' => [
+                'label' => 'Buku Kas Umum',
+                'description' => 'Buku kas yang terbentuk otomatis dari transaksi keuangan yang sudah diposting.',
+                'actions' => ['view', 'manage', 'export'],
+            ],
+            'laporan_keuangan' => [
+                'label' => 'Laporan Keuangan Desa',
+                'description' => 'Laporan APBDes, realisasi, penerimaan, pengeluaran, dan Buku Kas Umum.',
+                'actions' => ['view', 'export'],
+            ],
             'inventaris_desa' => [
                 'label' => 'Inventaris & Kekayaan Desa',
                 'description' => 'Buku inventaris barang dan bangunan milik Pemerintah Desa sesuai Permendagri 47 Tahun 2016.',
+                'actions' => ['view', 'manage'],
+            ],
+            'tanah_kas_desa' => [
+                'label' => 'Tanah Kas Desa',
+                'description' => 'Buku register tanah kas dan kekayaan tanah milik Pemerintah Desa sesuai Permendagri 47 Tahun 2016.',
+                'actions' => ['view', 'manage'],
+            ],
+            'tanah_di_desa' => [
+                'label' => 'Buku Tanah di Desa',
+                'description' => 'Register seluruh bidang tanah dan pemegang hak dalam wilayah desa sesuai Permendagri 47 Tahun 2016.',
+                'actions' => ['view', 'manage'],
+            ],
+            'buku_agenda' => [
+                'label' => 'Buku Agenda',
+                'description' => 'Register gabungan surat masuk dan surat keluar sesuai Permendagri 47 Tahun 2016.',
+                'actions' => ['view', 'export'],
+            ],
+            'buku_ekspedisi' => [
+                'label' => 'Buku Ekspedisi',
+                'description' => 'Register setiap pengiriman surat keluar sesuai Permendagri 47 Tahun 2016.',
+                'actions' => ['view', 'export'],
+            ],
+            'buku_lembaran_berita' => [
+                'label' => 'Buku Lembaran Desa dan Berita Desa',
+                'description' => 'Register pengundangan peraturan dalam Lembaran Desa dan Berita Desa.',
+                'actions' => ['view', 'export'],
+            ],
+            'gis_wilayah' => [
+                'label' => 'Wilayah & Peta Desa',
+                'description' => 'Pemetaan manual batas Desa, Dusun, dan RT/RW menggunakan GIS berbasis Leaflet.',
                 'actions' => ['view', 'manage'],
             ],
             'surat_masuk' => [
@@ -100,8 +180,8 @@ class PermissionCatalog
             ],
             'agenda_desa' => [
                 'label' => 'Agenda Desa',
-                'description' => 'Melihat dan mengelola agenda kegiatan desa.',
-                'actions' => ['view', 'manage'],
+                'description' => 'Agenda desa serta agenda Kecamatan dan Kabupaten yang berlaku pada wilayah turunannya.',
+                'actions' => ['view', 'manage', 'manage_district', 'manage_regency'],
             ],
             'pengumuman' => [
                 'label' => 'Pengumuman',
@@ -157,6 +237,21 @@ class PermissionCatalog
     public static function withDependencies(iterable $codes): array
     {
         $dependencies = [
+            'administrasi_penduduk.manage' => ['administrasi_penduduk.view'],
+            'administrasi_penduduk.finalize' => ['administrasi_penduduk.view'],
+            'administrasi_penduduk.export' => ['administrasi_penduduk.view'],
+            'profil_desa.view' => ['administrasi_desa.view'],
+            'profil_desa.manage' => ['administrasi_desa.view', 'profil_desa.view'],
+            'profil_desa.submit' => ['administrasi_desa.view', 'profil_desa.view'],
+            'profil_desa.approve' => ['administrasi_desa.view', 'profil_desa.view'],
+            'profil_desa.export' => ['administrasi_desa.view', 'profil_desa.view'],
+            'wilayah_administrasi.view' => ['administrasi_desa.view'],
+            'wilayah_administrasi.manage' => ['administrasi_desa.view', 'wilayah_administrasi.view'],
+            'wilayah_administrasi.export' => ['administrasi_desa.view', 'wilayah_administrasi.view'],
+            'pemerintah_desa.view' => ['administrasi_desa.view'],
+            'pemerintah_desa.manage' => ['administrasi_desa.view', 'pemerintah_desa.view'],
+            'lembaga_desa.view' => ['administrasi_desa.view'],
+            'lembaga_desa.manage' => ['administrasi_desa.view', 'lembaga_desa.view'],
             'peraturan_desa.view' => ['administrasi_desa.view'],
             'peraturan_desa.manage' => ['administrasi_desa.view', 'peraturan_desa.view'],
             'keputusan_kepala_desa.view' => ['administrasi_desa.view'],
@@ -165,6 +260,41 @@ class PermissionCatalog
             'aparatur_pemerintah_desa.manage' => ['administrasi_desa.view', 'aparatur_pemerintah_desa.view'],
             'inventaris_desa.view' => ['keuangan_desa.view'],
             'inventaris_desa.manage' => ['keuangan_desa.view', 'inventaris_desa.view'],
+            'tanah_kas_desa.view' => ['keuangan_desa.view'],
+            'tanah_kas_desa.manage' => ['keuangan_desa.view', 'tanah_kas_desa.view'],
+            'apbdes.view' => ['keuangan_desa.view'],
+            'apbdes.manage' => ['keuangan_desa.view', 'apbdes.view'],
+            'apbdes.submit' => ['keuangan_desa.view', 'apbdes.view'],
+            'apbdes.approve' => ['keuangan_desa.view', 'apbdes.view'],
+            'apbdes.export' => ['keuangan_desa.view', 'apbdes.view'],
+            'pendapatan_keuangan.view' => ['keuangan_desa.view'],
+            'pendapatan_keuangan.manage' => ['keuangan_desa.view', 'pendapatan_keuangan.view'],
+            'pendapatan_keuangan.post' => ['keuangan_desa.view', 'pendapatan_keuangan.view'],
+            'pendapatan_keuangan.export' => ['keuangan_desa.view', 'pendapatan_keuangan.view'],
+            'pengeluaran_keuangan.view' => ['keuangan_desa.view'],
+            'pengeluaran_keuangan.manage' => ['keuangan_desa.view', 'pengeluaran_keuangan.view'],
+            'pengeluaran_keuangan.approve' => ['keuangan_desa.view', 'pengeluaran_keuangan.view'],
+            'pengeluaran_keuangan.post' => ['keuangan_desa.view', 'pengeluaran_keuangan.view'],
+            'pengeluaran_keuangan.export' => ['keuangan_desa.view', 'pengeluaran_keuangan.view'],
+            'kas_desa.view' => ['keuangan_desa.view'],
+            'kas_desa.manage' => ['keuangan_desa.view', 'kas_desa.view'],
+            'kas_desa.export' => ['keuangan_desa.view', 'kas_desa.view'],
+            'laporan_keuangan.view' => ['keuangan_desa.view'],
+            'laporan_keuangan.export' => ['keuangan_desa.view', 'laporan_keuangan.view'],
+            'tanah_di_desa.view' => ['administrasi_desa.view'],
+            'tanah_di_desa.manage' => ['administrasi_desa.view', 'tanah_di_desa.view'],
+            'buku_agenda.view' => ['administrasi_desa.view'],
+            'buku_agenda.export' => ['administrasi_desa.view', 'buku_agenda.view'],
+            'buku_ekspedisi.view' => ['administrasi_desa.view'],
+            'buku_ekspedisi.export' => ['administrasi_desa.view', 'buku_ekspedisi.view'],
+            'buku_lembaran_berita.view' => ['administrasi_desa.view'],
+            'buku_lembaran_berita.export' => ['administrasi_desa.view', 'buku_lembaran_berita.view'],
+            'gis_wilayah.view' => ['administrasi_desa.view'],
+            'gis_wilayah.manage' => ['administrasi_desa.view', 'gis_wilayah.view'],
+            'agenda_desa.view' => ['administrasi_desa.view'],
+            'agenda_desa.manage' => ['administrasi_desa.view', 'agenda_desa.view'],
+            'agenda_desa.manage_district' => ['administrasi_desa.view', 'agenda_desa.view'],
+            'agenda_desa.manage_regency' => ['administrasi_desa.view', 'agenda_desa.view'],
         ];
 
         return collect($codes)
@@ -207,8 +337,13 @@ class PermissionCatalog
             'download' => 'Unduh',
             'retention_review' => 'Putuskan Retensi',
             'publish' => 'Terbitkan',
+            'submit' => 'Ajukan',
             'payment' => 'Catat Pembayaran',
             'process' => 'Proses',
+            'finalize' => 'Finalisasi',
+            'post' => 'Posting',
+            'manage_district' => 'Kelola Agenda Kecamatan',
+            'manage_regency' => 'Kelola Agenda Kabupaten',
         ][$action] ?? str($action)->replace('_', ' ')->title()->toString();
     }
 }

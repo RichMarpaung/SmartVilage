@@ -3,6 +3,7 @@
 namespace App\Livewire;
 
 use App\Actions\ManagePopulationChange;
+use App\Actions\RecordFamilyCardLocation;
 use App\Models\FamilyCard;
 use App\Models\FamilyCardDocument;
 use App\Models\FamilySocioeconomicProfile;
@@ -13,6 +14,7 @@ use App\Models\Resident;
 use App\Models\User;
 use App\Models\Village;
 use App\Support\PopulationData;
+use App\Support\PopulationScope;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
@@ -42,7 +44,11 @@ class FamilyCards extends Component
 
     public ?string $editingUid = null;
 
+    #[Url(as: 'family', history: true, except: null)]
     public ?string $detailUid = null;
+
+    #[Url(as: 'family-tab', except: 'summary')]
+    public string $detailTab = 'summary';
 
     public array $familyCardForm = [];
 
@@ -82,9 +88,16 @@ class FamilyCards extends Component
 
     public array $socioeconomicForm = [];
 
+    public bool $locationFormOpen = false;
+
+    public array $locationForm = ['latitude' => '', 'longitude' => '', 'accuracy_meters' => '', 'privacy_consent_reference' => '', 'notes' => ''];
+
     public function mount(): void
     {
         abort_unless($this->user()->hasPermission('population.view'), 403);
+        if (! $this->detailUid || ! in_array($this->detailTab, ['summary', 'identity', 'members', 'socioeconomic', 'documents', 'history'], true)) {
+            $this->detailTab = 'summary';
+        }
         $this->familyCardForm = $this->defaultForm();
     }
 
@@ -189,6 +202,13 @@ class FamilyCards extends Component
         $this->findCard($uid);
         $this->revealedIdentifierUid = null;
         $this->detailUid = $uid;
+        $this->detailTab = 'summary';
+    }
+
+    public function selectDetailTab(string $tab): void
+    {
+        abort_unless($this->detailUid && in_array($tab, ['summary', 'identity', 'members', 'socioeconomic', 'documents', 'history'], true), 404);
+        $this->detailTab = $tab;
     }
 
     public function toggleIdentifiers(string $uid): void
@@ -200,10 +220,55 @@ class FamilyCards extends Component
     public function closeDetail(): void
     {
         $this->detailUid = null;
+        $this->detailTab = 'summary';
         $this->closeMemberModal();
         $this->closeDocumentModal();
         $this->closeSplitModal();
         $this->closeSocioeconomicProfile();
+        $this->closeLocationForm();
+    }
+
+    public function openLocationForm(): void
+    {
+        abort_unless($this->detailUid && $this->user()->hasPermission('gis_penduduk.manage'), 403);
+        $card = $this->findCard($this->detailUid);
+        $current = $card->locations()->where('is_current', true)->first();
+        $this->locationForm = [
+            'latitude' => $current?->latitude ?? '',
+            'longitude' => $current?->longitude ?? '',
+            'accuracy_meters' => $current?->accuracy_meters ?? '',
+            'privacy_consent_reference' => '',
+            'notes' => '',
+        ];
+        $this->locationFormOpen = true;
+        $this->detailTab = 'identity';
+        $this->resetValidation();
+    }
+
+    public function closeLocationForm(): void
+    {
+        $this->locationFormOpen = false;
+        $this->locationForm = ['latitude' => '', 'longitude' => '', 'accuracy_meters' => '', 'privacy_consent_reference' => '', 'notes' => ''];
+        $this->resetValidation();
+    }
+
+    public function saveLocation(RecordFamilyCardLocation $recorder): void
+    {
+        abort_unless($this->detailUid, 404);
+        $validated = $this->validate([
+            'locationForm.latitude' => ['required', 'numeric', 'between:-90,90'],
+            'locationForm.longitude' => ['required', 'numeric', 'between:-180,180'],
+            'locationForm.accuracy_meters' => ['nullable', 'integer', 'min:1', 'max:100000'],
+            'locationForm.privacy_consent_reference' => ['required', 'string', 'max:255'],
+            'locationForm.notes' => ['nullable', 'string', 'max:2000'],
+        ])['locationForm'];
+
+        $recorder->handle($this->user(), $this->findCard($this->detailUid), $validated);
+        $this->closeLocationForm();
+        $this->detailTab = 'identity';
+        $this->notice = 'Koordinat rumah berhasil disimpan dan riwayat sebelumnya tetap dipertahankan.';
+        $this->error = null;
+        $this->flash++;
     }
 
     public function openSocioeconomicProfile(): void
@@ -254,6 +319,7 @@ class FamilyCards extends Component
         $this->error = null;
         $this->flash++;
         $this->closeSocioeconomicProfile();
+        $this->detailTab = 'socioeconomic';
     }
 
     public function openSplit(): void
@@ -349,6 +415,7 @@ class FamilyCards extends Component
             foreach ($members as $member) {
                 $member->update([
                     'family_card_number' => $newCard->number,
+                    'family_card_id' => $newCard->id,
                     'family_relationship' => $member->id === $headId ? 'HEAD' : ($member->family_relationship === 'HEAD' ? 'OTHER' : $member->family_relationship),
                     'current_address' => $newCard->address,
                     'village_id' => $newCard->village_id,
@@ -427,13 +494,14 @@ class FamilyCards extends Component
         $this->error = null;
         $this->flash++;
         $this->closeDocumentModal();
+        $this->detailTab = 'documents';
     }
 
     public function verifyDocument(string $uid): void
     {
         abort_unless($this->user()->hasPermission('population.verify'), 403);
         $document = FamilyCardDocument::query()
-            ->whereHas('familyCard', fn (Builder $query) => $this->applyScope($query))
+            ->whereHas('familyCard', fn (Builder $query) => app(PopulationScope::class)->applyFamilyCards($this->user(), $query))
             ->where('uid', $uid)
             ->where('verification_status', 'PENDING')
             ->firstOrFail();
@@ -445,6 +513,7 @@ class FamilyCards extends Component
         $this->notice = 'Dokumen resmi telah diverifikasi dan tersedia untuk dilihat.';
         $this->error = null;
         $this->flash++;
+        $this->detailTab = 'documents';
     }
 
     public function openAddMember(): void
@@ -510,6 +579,7 @@ class FamilyCards extends Component
                 ...array_fill_keys(PopulationData::FIELDS, null),
                 ...$validated,
                 'family_card_number' => $card->number,
+                'family_card_id' => $card->id,
                 'current_address' => $card->address,
                 'village_id' => $card->village_id,
                 'hamlet_id' => $card->hamlet_id,
@@ -517,7 +587,6 @@ class FamilyCards extends Component
                 'citizenship' => 'INDONESIAN_CITIZEN',
                 'resident_status' => 'PERMANENT',
                 'life_status' => 'ALIVE',
-                'has_disability' => false,
                 'has_birth_certificate' => false,
                 'has_marriage_certificate' => false,
                 'has_divorce_certificate' => false,
@@ -537,6 +606,7 @@ class FamilyCards extends Component
                 ->firstOrFail();
             $payload = PopulationData::fromModel($resident);
             $payload['family_card_number'] = $card->number;
+            $payload['family_card_id'] = $card->id;
             $payload['family_relationship'] = $validated['memberForm']['family_relationship'];
             $payload['current_address'] = $card->address;
             $payload['village_id'] = $card->village_id;
@@ -554,6 +624,7 @@ class FamilyCards extends Component
             $targetCard = $this->findCard($validated['target_card_uid']);
             $payload = PopulationData::fromModel($resident);
             $payload['family_card_number'] = $targetCard->number;
+            $payload['family_card_id'] = $targetCard->id;
             $payload['family_relationship'] = $validated['family_relationship'];
             $payload['current_address'] = $targetCard->address;
             $payload['village_id'] = $targetCard->village_id;
@@ -569,6 +640,7 @@ class FamilyCards extends Component
         $this->error = null;
         $this->flash++;
         $this->closeMemberModal();
+        $this->detailTab = 'members';
     }
 
     public function save(ManagePopulationChange $changes): void
@@ -652,10 +724,12 @@ class FamilyCards extends Component
 
     public function render(): View
     {
+        $detailCard = $this->detailCard();
+
         return view('livewire.family-cards', [
-            'table' => $this->tableData(),
-            'stats' => $this->stats(),
-            'detailCard' => $this->detailCard(),
+            'table' => $detailCard ? null : $this->tableData(),
+            'stats' => $detailCard ? null : $this->stats(),
+            'detailCard' => $detailCard,
             'options' => $this->formOptions(),
             'memberCandidates' => $this->memberCandidates(),
             'relationshipOptions' => $this->relationshipOptions(),
@@ -668,6 +742,7 @@ class FamilyCards extends Component
             'canUpdate' => $this->user()->hasPermission('population.update'),
             'canDelete' => $this->user()->hasPermission('population.delete'),
             'canVerify' => $this->user()->hasPermission('population.verify'),
+            'canManageLocation' => $this->user()->hasPermission('gis_penduduk.manage'),
         ]);
     }
 
@@ -807,7 +882,7 @@ class FamilyCards extends Component
     private function detailCard(): ?FamilyCard
     {
         return $this->detailUid
-            ? $this->scopedCards()->with(['head', 'members' => fn ($query) => $query->with(['changeRequests' => fn ($query) => $query->where('status', 'PENDING')])->orderByRaw("case when family_relationship = 'HEAD' then 0 else 1 end")->orderBy('full_name'), 'village.district.regency.province', 'hamlet', 'neighborhoodUnit', 'documents' => fn ($query) => $query->with(['uploader', 'verifier'])->latest('issued_date')->latest('id'), 'socioeconomicProfiles' => fn ($query) => $query->with('creator')->latest('assessed_at')->latest('version')])->where('uid', $this->detailUid)->firstOrFail()
+            ? $this->scopedCards()->with(['head', 'members' => fn ($query) => $query->with(['changeRequests' => fn ($query) => $query->where('status', 'PENDING')])->orderByRaw("case when family_relationship = 'HEAD' then 0 else 1 end")->orderBy('full_name'), 'village.district.regency.province', 'hamlet', 'neighborhoodUnit', 'documents' => fn ($query) => $query->with(['uploader', 'verifier'])->latest('issued_date')->latest('id'), 'socioeconomicProfiles' => fn ($query) => $query->with('creator')->latest('assessed_at')->latest('version'), 'locations' => fn ($query) => $query->with('recorder')->latest('recorded_at')->latest('id')])->where('uid', $this->detailUid)->firstOrFail()
             : null;
     }
 
@@ -871,7 +946,7 @@ class FamilyCards extends Component
     {
         return [
             'HEAD' => 'Kepala Keluarga', 'HUSBAND' => 'Suami', 'WIFE' => 'Istri',
-            'CHILD' => 'Anak', 'CHILD_IN_LAW' => 'Menantu', 'GRANDCHILD' => 'Cucu',
+            'CHILD' => 'Anak Kandung', 'ADOPTED_CHILD' => 'Anak Angkat', 'DOMESTIC_HELPER' => 'Pembantu', 'CHILD_IN_LAW' => 'Menantu', 'GRANDCHILD' => 'Cucu',
             'PARENT' => 'Orang Tua', 'PARENT_IN_LAW' => 'Mertua', 'RELATIVE' => 'Famili Lain',
             'OTHER' => 'Lainnya',
         ];
@@ -1009,27 +1084,12 @@ class FamilyCards extends Component
 
     private function scopedCards(): Builder
     {
-        return $this->applyScope(FamilyCard::query());
+        return app(PopulationScope::class)->applyFamilyCards($this->user(), FamilyCard::query());
     }
 
     private function scopedResidents(): Builder
     {
-        return $this->applyScope(Resident::query());
-    }
-
-    private function applyScope(Builder $query): Builder
-    {
-        $user = $this->user();
-        if ($user->activeRoleCode() === 'super_admin') {
-            return $query;
-        }
-
-        return match ($user->scope_type) {
-            'village' => $query->where('village_id', $user->scope_id),
-            'district' => $query->whereHas('village', fn (Builder $query) => $query->where('district_id', $user->scope_id)),
-            'regency' => $query->whereHas('village.district', fn (Builder $query) => $query->where('regency_id', $user->scope_id)),
-            default => $query->whereRaw('1 = 0'),
-        };
+        return app(PopulationScope::class)->applyResidents($this->user(), Resident::query());
     }
 
     private function scopedVillages(): Builder

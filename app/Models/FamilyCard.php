@@ -29,7 +29,7 @@ class FamilyCard extends Model
 
     public function members(): HasMany
     {
-        return $this->hasMany(Resident::class, 'family_card_number', 'number');
+        return $this->hasMany(Resident::class);
     }
 
     public function documents(): HasMany
@@ -91,6 +91,10 @@ class FamilyCard extends Model
             $card->update(['head_resident_id' => $resident->id]);
         }
 
+        if ((int) $resident->family_card_id !== (int) $card->id) {
+            $resident->updateQuietly(['family_card_id' => $card->id]);
+        }
+
         return $card;
     }
 
@@ -103,7 +107,7 @@ class FamilyCard extends Model
         }
 
         $headId = Resident::query()
-            ->where('family_card_number', $number)
+            ->where('family_card_id', $card->id)
             ->where('family_relationship', 'HEAD')
             ->where('verification_status', 'VERIFIED')
             ->value('id');

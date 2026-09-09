@@ -54,7 +54,7 @@ class AdministrationReports extends Component
             'total' => (clone $query)->count(), 'slaHours' => $durations->isEmpty() ? null : round($durations->average(), 1),
             'overdueDispositions' => $this->scopedDispositions($scope)->whereIn('status', ['PENDING', 'READ', 'IN_PROGRESS'])->whereDate('due_date', '<', now())->count(),
             'villages' => $scope->apply($this->user(), Village::query(), 'villages.id')
-                ->whereIn('villages.id', $this->reportVillageIds($validated['type']))
+                ->when($validated['type'] !== 'AGENDAS', fn (Builder $query) => $query->whereIn('villages.id', $this->reportVillageIds($validated['type'])))
                 ->orderBy('name')->get(),
             'canExport' => $this->user()->hasPermission('laporan_administrasi.export'),
             'queryString' => http_build_query($validated),
@@ -84,7 +84,7 @@ class AdministrationReports extends Component
                 ->join('incoming_letters', 'incoming_letters.id', '=', 'letter_dispositions.incoming_letter_id')
                 ->select('incoming_letters.village_id')->distinct(),
             'ARCHIVES' => DB::table('digital_archives')->select('village_id')->distinct(),
-            'AGENDAS' => DB::table('village_agendas')->select('village_id')->distinct(),
+            'AGENDAS' => DB::table('village_agendas')->whereNotNull('village_id')->select('village_id')->distinct(),
             'ANNOUNCEMENTS' => DB::table('village_announcements')->select('village_id')->distinct(),
         };
     }

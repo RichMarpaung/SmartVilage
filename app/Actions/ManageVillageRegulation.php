@@ -19,6 +19,7 @@ class ManageVillageRegulation
     public function __construct(
         private readonly AdministrationScope $scope,
         private readonly RecordUserActivity $activity,
+        private readonly ManageGeneralAdministrationRegister $registers,
     ) {}
 
     public function create(User $actor, array $payload): VillageRegulation
@@ -34,6 +35,7 @@ class ManageVillageRegulation
                 'created_by' => $actor->id,
                 'updated_by' => $actor->id,
             ]);
+            $this->registers->syncPromulgations($regulation);
             $this->activity->handle(
                 $actor,
                 'VILLAGE_REGULATION_CREATED',
@@ -61,6 +63,7 @@ class ManageVillageRegulation
             $before = $regulation->only(self::REGISTER_FIELDS);
             $regulation->update([...$payload, 'updated_by' => $actor->id]);
             $fresh = $regulation->fresh();
+            $this->registers->syncPromulgations($fresh);
             $this->activity->handle(
                 $actor,
                 'VILLAGE_REGULATION_UPDATED',

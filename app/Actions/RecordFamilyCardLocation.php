@@ -18,11 +18,13 @@ class RecordFamilyCardLocation
         abort_unless($this->scope->allowsFamilyCard($actor, $card), 403);
 
         $location = DB::transaction(function () use ($actor, $card, $data): FamilyCardLocation {
-            $card->locations()->where('is_current', true)->update(['is_current' => false]);
+            $lockedCard = FamilyCard::query()->lockForUpdate()->findOrFail($card->id);
+            abort_unless($this->scope->allowsFamilyCard($actor, $lockedCard), 403);
+            $lockedCard->locations()->where('is_current', true)->update(['is_current' => false]);
 
             return FamilyCardLocation::query()->create([
-                'family_card_id' => $card->id,
-                'village_id' => $card->village_id,
+                'family_card_id' => $lockedCard->id,
+                'village_id' => $lockedCard->village_id,
                 'latitude' => $data['latitude'],
                 'longitude' => $data['longitude'],
                 'accuracy_meters' => $data['accuracy_meters'] ?? null,

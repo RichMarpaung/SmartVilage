@@ -1,8 +1,65 @@
 # Smart Village — Remediation Plan
 
-Tanggal: 8 Agustus 2026  
-Sumber: audit aplikasi Smart Village dan dokumen Modul Administrasi Kependudukan  
-Status: implementasi aplikasi selesai; commissioning produksi dan integrasi eksternal menunggu prasyarat organisasi
+Tanggal: 9 September 2026
+Sumber: audit aplikasi Smart Village dan dokumen Modul Administrasi Kependudukan
+Status: fondasi kependudukan tersedia; pengembangan berikutnya difokuskan pada
+kelengkapan proses internal, sedangkan QR, TTE, Dukcapil, dan integrasi eksternal
+lainnya ditunda berdasarkan keputusan proyek
+
+## Keputusan scope per 9 September 2026
+
+Pengembangan aktif hanya mencakup kemampuan yang dapat berjalan sepenuhnya di
+dalam aplikasi Smart Village dan tidak memerlukan layanan, validasi, sertifikat,
+atau sistem eksternal.
+
+Prioritas aktif:
+
+- melengkapi jenis pelayanan surat desa yang belum tersedia;
+- melengkapi pendataan dan verifikasi berjenjang RT, RW, dusun, dan desa;
+- melengkapi statistik wajib KTP dan statistik pelayanan;
+- melengkapi laporan berdasarkan agama, pendidikan, pekerjaan, kelompok umur,
+  serta rekap pelayanan;
+- menyelaraskan role Ketua Dusun, Ketua RW, Ketua RT, Petugas Pelayanan, dan
+  Auditor dengan kewenangan operasional yang disepakati;
+- mempertahankan keamanan data, cakupan wilayah, audit trail, workflow, dan
+  konsistensi UI yang sudah diterapkan.
+
+Ditunda dan tidak menjadi dependency untuk penyelesaian scope internal:
+
+- QR Code pada surat;
+- tanda tangan elektronik atau TTE tersertifikasi;
+- integrasi API maupun sinkronisasi otomatis Dukcapil/SIAK;
+- SIGA BKKBN, Satu Data Indonesia, SPBE, PSrE, dan layanan eksternal lainnya.
+
+Pencatatan nomor referensi dan bukti resmi Dukcapil secara manual yang sudah ada
+tetap dipertahankan sebagai proses lokal. UI tidak boleh mengklaim bahwa aplikasi
+telah terhubung ke Dukcapil, menerbitkan dokumen Dukcapil, menggunakan QR
+verifikasi, atau menandatangani dokumen secara elektronik.
+
+## Hasil konsolidasi audit per 9 September 2026
+
+Perbaikan struktur yang sudah diterapkan sebelum melanjutkan sprint berikutnya:
+
+- permission dan scope Data Khusus ditegakkan kembali di action layer;
+- query penduduk dan KK memakai satu `PopulationScope`, termasuk pembatasan
+  tingkat Dusun, RW, dan RT untuk daftar, detail, serta mutasi;
+- pengelolaan Dusun/RW/RT dikonsolidasikan ke `Administrasi Desa → Wilayah
+  Administrasi`; CRUD lama di menu Master dihapus;
+- Inbox Verifikasi dan Dokumen Penduduk hanya mempunyai satu entri menu utama
+  sesuai akses pengguna, sementara alias URL lama tetap dijaga bila diperlukan;
+- hierarki Area Alamat memvalidasi dan menurunkan relasi Dusun/RW/RT dari induk
+  yang sama;
+- status disabilitas memakai penetapan aktif pada Data Khusus sebagai sumber
+  resmi; field lama pada master penduduk tidak lagi dapat diedit aplikasi;
+- KK tidak lagi dapat diunggah sebagai dokumen individu. Pengajuan KK tetap
+  tersedia, sedangkan dokumen resminya dikelola pada Kartu Keluarga;
+- pembuatan versi dokumen dan lokasi KK diserialkan dengan row lock agar hanya
+  ada satu versi/lokasi terkini.
+
+Validasi dilakukan pada seluruh file feature test dan unit test dalam kelompok
+proses terpisah. Pemisahan diperlukan karena runner satu proses menumpuk memori;
+batas PHPUnit dinaikkan dari 256 MB menjadi 512 MB agar skenario formulir audit
+terbesar dapat berjalan mandiri.
 
 ## Status implementasi per 8 Agustus 2026
 
@@ -108,11 +165,12 @@ Harus selesai sebelum operasional kependudukan penuh:
 
 ### P3 — Capability expansion
 
-- dokumen penduduk generik dan pengajuan dokumen;
-- QR verifikasi surat desa;
-- Excel `.xlsx`;
-- GIS manual;
-- integrasi eksternal setelah kredensial dan dasar kerja tersedia.
+- tujuh pelayanan surat internal yang belum tersedia;
+- verifikasi berjenjang RT, RW, dusun, dan desa;
+- statistik wajib KTP dan statistik pelayanan;
+- laporan agama, pendidikan, pekerjaan, kelompok umur, dan pelayanan;
+- penyelarasan role operasional dan role Auditor;
+- QR, TTE, Dukcapil, dan integrasi eksternal tidak termasuk P3 aktif.
 
 ## 4. Fase implementasi
 
@@ -648,21 +706,26 @@ Acceptance criteria:
 - operator dapat menemukan satu transaksi dari request sampai audit/queue;
 - tersedia prosedur revokasi akun dan rotasi secret.
 
-## Fase 11 — Integrasi eksternal dan fitur lanjutan
+## Fase 11 — Ditunda: QR, TTE, dan integrasi eksternal
 
-Fitur berikut hanya dimulai setelah tersedia dasar hukum, pemilik layanan,
-spesifikasi, sandbox, credential, dan data-sharing agreement:
+Fase ini tidak dijadwalkan pada roadmap aktif. Pembukaan kembali fase harus
+melalui keputusan owner bisnis dan pembaruan scope tertulis. Fitur yang ditunda:
 
+- QR Code pada surat;
 - Dukcapil/SIAK;
-- DDK;
 - SIGA BKKBN;
 - Satu Data Indonesia;
 - SPBE;
 - TTE tersertifikasi/PSrE.
 
-Sebelum integrasi tersedia, gunakan status dan pencatatan manual. Adapter API
-harus mengimplementasikan interface yang sama dengan adapter manual sehingga UI
-dan workflow tidak perlu dibangun ulang.
+DDK lokal yang sudah tersedia di dalam Smart Village tetap digunakan dan bukan
+bagian dari integrasi eksternal yang ditunda.
+
+Selama fase ini ditunda, gunakan status dan pencatatan manual yang sudah ada.
+Adapter manual tetap menjadi implementasi aktif dan tidak menyediakan environment
+switch maupun form kredensial eksternal. Jika fase dibuka kembali, adapter API
+harus mengimplementasikan interface yang sama agar UI dan workflow internal tidak
+perlu dibangun ulang.
 
 GIS manual dapat dimulai lebih awal setelah tersedia persetujuan privasi:
 
@@ -670,6 +733,106 @@ GIS manual dapat dimulai lebih awal setelah tersedia persetujuan privasi:
 - peta detail hanya untuk role berizin;
 - data publik menggunakan agregasi, bukan titik rumah;
 - perubahan koordinat masuk audit trail.
+
+## Fase 12 — Kelengkapan administrasi kependudukan internal
+
+Fase ini menjadi pekerjaan pengembangan aktif setelah keputusan scope 9 September
+2026.
+
+### REM-SVC-001 — Lengkapi pelayanan surat desa
+
+Perluas modul Pelayanan Publik yang sudah ada. Pertahankan dashboard, daftar
+permohonan, inbox, workflow verifikasi/persetujuan, portal warga, penomoran,
+PDF, arsip, dan audit yang telah digunakan oleh layanan berikut:
+
+- Surat Kelahiran;
+- Surat Kematian;
+- Surat Pindah;
+- Surat Datang.
+
+Tambahkan jenis pelayanan yang belum tersedia:
+
+- Surat Domisili;
+- Surat Pengantar KTP;
+- Surat Pengantar KK;
+- Surat Keterangan Usaha;
+- Surat Tidak Mampu;
+- Surat Ahli Waris;
+- Surat Pengantar Nikah.
+
+Ketentuan:
+
+- gunakan master penduduk, KK, pejabat, wilayah, dan instansi sebagai referensi;
+- jangan menduplikasi identitas penduduk sebagai sumber data utama;
+- verifikasi kelayakan dan kelengkapan dilakukan di server;
+- gunakan penomoran surat desa, PDF lokal, audit trail, dan arsip digital yang
+  sudah tersedia;
+- surat menggunakan tanda tangan manual dan tidak menampilkan QR atau klaim TTE.
+
+Acceptance criteria:
+
+- setiap pelayanan mempunyai form, detail modal, workflow, template cetak, dan
+  riwayat status;
+- surat tidak dapat diterbitkan untuk penduduk yang belum memenuhi status
+  verifikasi internal yang ditetapkan;
+- seluruh query dan mutasi dibatasi permission serta cakupan wilayah;
+- penolakan dan perbaikan mempertahankan riwayat pengajuan.
+
+### REM-VER-001 — Verifikasi wilayah berjenjang
+
+Pekerjaan:
+
+- tetapkan matriks alur RT → RW → Dusun → Desa untuk pendataan dan verifikasi;
+- tambahkan role Ketua Dusun dan lengkapi scope dusun;
+- berikan Ketua RT/RW hanya akses data dan aksi dalam wilayahnya;
+- definisikan jenis pengajuan yang wajib melewati seluruh tingkat dan yang dapat
+  langsung diproses desa;
+- tampilkan aktor, waktu, catatan, dan tahap berikutnya pada timeline;
+- dukung reject, koreksi, resubmit, dan bypass yang memiliki alasan serta audit.
+
+Acceptance criteria:
+
+- pengguna tidak dapat melihat atau memproses data di luar RT/RW/dusunnya;
+- urutan tahap tidak dapat dilompati tanpa permission dan alasan yang sah;
+- keputusan pada setiap tingkat bersifat append-only dan dapat diaudit;
+- inbox menampilkan pekerjaan sesuai role dan scope aktif.
+
+### REM-STAT-001 — Lengkapi dashboard dan laporan
+
+Pekerjaan:
+
+- tambahkan statistik penduduk wajib KTP berdasarkan aturan umur dan status yang
+  dikonfigurasi;
+- tambahkan statistik jumlah permohonan dan surat terbit per jenis pelayanan;
+- tambahkan laporan agama, pendidikan, pekerjaan, dan kelompok umur;
+- tambahkan rekap seluruh pelayanan dan rekap per jenis surat;
+- pertahankan filter periode, wilayah, PDF, CSV, XLSX, queue, dan audit ekspor.
+
+Acceptance criteria:
+
+- statistik hanya menghitung data hidup dan terverifikasi sesuai tanggal acuan;
+- seluruh agregasi mengikuti scope pengguna;
+- jumlah pada dashboard dapat ditelusuri ke laporan rinci dengan filter yang sama;
+- hasil PDF/CSV/XLSX konsisten dan tidak kehilangan NIK atau nomor KK.
+
+### REM-ROLE-001 — Selaraskan role operasional dan audit
+
+Pekerjaan:
+
+- petakan Ketua Dusun, Ketua RW, Ketua RT, Petugas Pelayanan, dan Auditor ke
+  permission serta scope yang eksplisit;
+- pertahankan pemisahan Petugas Loket dan Operator Pelayanan bila disetujui owner
+  bisnis;
+- sediakan Auditor sebagai read-only lintas data yang memang menjadi objek audit,
+  tanpa permission mutasi atau unduh data sensitif secara otomatis;
+- tambahkan matrix test role × aksi × scope.
+
+Acceptance criteria:
+
+- tidak ada role yang memperoleh permission mutasi hanya karena dapat melihat menu;
+- Auditor tidak memiliki action yang mengubah data;
+- Ketua RT/RW/Dusun tidak dapat mengakses wilayah lain;
+- seluruh kombinasi kritis memiliki feature test authorization.
 
 ## 5. Test matrix wajib
 
@@ -761,6 +924,43 @@ GIS manual dapat dimulai lebih awal setelah tersedia persetujuan privasi:
 - database produksi dan restore drill;
 - observability;
 - UAT dan security regression.
+
+### Sprint 7 — Fondasi verifikasi wilayah
+
+- finalisasi matriks role dan kewenangan RT, RW, dusun, desa, pelayanan, dan
+  Auditor;
+- tambahkan role serta scope Ketua Dusun;
+- bangun tahapan keputusan dan timeline yang dapat dipakai ulang;
+- terapkan inbox berdasarkan role dan scope;
+- lengkapi matrix test authorization.
+
+### Sprint 8 — Pelayanan surat dasar
+
+- gunakan modul Pelayanan Publik dan komponen workflow yang sudah ada sebagai
+  fondasi; jangan membuat modul pelayanan kedua;
+- pertahankan layanan Kelahiran, Kematian, Pindah, dan Datang yang sudah berjalan;
+- Surat Domisili;
+- Surat Pengantar KTP;
+- Surat Pengantar KK;
+- Surat Keterangan Usaha;
+- Surat Tidak Mampu;
+- perluas integrasi internal dengan penomoran, PDF, arsip, dan audit yang sudah
+  tersedia untuk jenis surat baru.
+
+### Sprint 9 — Pelayanan surat kompleks
+
+- Surat Ahli Waris dengan relasi penduduk/ahli waris dan validasi keluarga;
+- Surat Pengantar Nikah dengan data pasangan serta status perkawinan;
+- reject, koreksi, resubmit, detail modal, dan riwayat lengkap;
+- regression test seluruh pelayanan lama dan baru.
+
+### Sprint 10 — Statistik, laporan, dan UAT internal
+
+- statistik wajib KTP dan statistik pelayanan;
+- laporan agama, pendidikan, pekerjaan, kelompok umur, dan pelayanan;
+- konsistensi drill-down dashboard ke laporan;
+- verifikasi PDF, CSV, XLSX, queue, scope, dan audit ekspor;
+- UAT seluruh role internal tanpa QR, TTE, atau koneksi Dukcapil.
 
 ## 7. Definition of Done per item
 

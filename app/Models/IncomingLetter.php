@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 #[Fillable([
     'uid', 'village_id', 'agenda_number', 'agenda_year', 'agenda_sequence',
@@ -48,5 +49,10 @@ class IncomingLetter extends Model
     public function dispositions(): HasMany
     {
         return $this->hasMany(LetterDisposition::class);
+    }
+
+    public function generalAgendaEntry(): HasOne
+    {
+        return $this->hasOne(GeneralAgendaEntry::class);
     }
 }

@@ -87,12 +87,15 @@ class ManageBirthRegistration
                 'approval_reason' => $requiresHeadApproval ? trim((string) $reason) : null,
                 'verified_by' => $reviewer->id,
                 'verified_at' => now(),
-                'approved_by' => null,
-                'approved_at' => null,
+                'approved_by' => $requiresHeadApproval ? null : $reviewer->id,
+                'approved_at' => $requiresHeadApproval ? null : now(),
                 'reviewed_by' => $requiresHeadApproval ? null : $reviewer->id,
                 'reviewed_at' => $requiresHeadApproval ? null : now(),
                 'review_note' => null,
             ]);
+            if (! $requiresHeadApproval) {
+                app(RecordPopulationRegisterEvent::class)->handle($reviewer, $registration->fresh());
+            }
             $this->audit($reviewer, 'population.birth.verify', 'Pengajuan kelahiran diverifikasi desa.', $registration, $card->village_id);
         });
     }
@@ -113,6 +116,7 @@ class ManageBirthRegistration
                 'reviewed_at' => now(),
                 'review_note' => null,
             ]);
+            app(RecordPopulationRegisterEvent::class)->handle($approver, $registration->fresh());
             $this->audit($approver, 'population.birth.approve', 'Pengajuan kelahiran disetujui sebagai surat desa.', $registration, $registration->familyCard->village_id);
         });
     }

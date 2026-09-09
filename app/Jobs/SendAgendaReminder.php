@@ -32,6 +32,11 @@ class SendAgendaReminder implements ShouldQueue
             if (! $reminder || $reminder->status !== 'PENDING' || $reminder->agenda->status !== 'SCHEDULED') {
                 return;
             }
+            if (! $reminder->recipient->is_active) {
+                $reminder->update(['status' => 'CANCELLED', 'error_message' => 'Penerima tidak lagi aktif.']);
+
+                return;
+            }
             $reminder->recipient->notify(new AgendaReminderNotification($reminder->agenda));
             $reminder->update(['status' => 'SENT', 'sent_at' => now(), 'error_message' => null]);
         });

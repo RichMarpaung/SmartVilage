@@ -5,7 +5,7 @@ namespace App\Livewire;
 use App\Actions\RecordFamilyCardLocation;
 use App\Models\FamilyCard;
 use App\Models\User;
-use App\Support\AdministrationScope;
+use App\Support\PopulationScope;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Livewire\Component;
@@ -86,7 +86,7 @@ class PopulationGis extends Component
 
     private function query(): Builder
     {
-        return app(AdministrationScope::class)->apply($this->user(), FamilyCard::query(), 'family_cards.village_id')
+        return app(PopulationScope::class)->applyFamilyCards($this->user(), FamilyCard::query())
             ->with(['head', 'village', 'locations.recorder'])
             ->when($this->search, fn (Builder $query) => $query->where(fn (Builder $nested) => $nested->where('number', 'like', '%'.$this->search.'%')->orWhere('address', 'like', '%'.$this->search.'%')->orWhereHas('head', fn (Builder $head) => $head->where('full_name', 'like', '%'.$this->search.'%'))));
     }

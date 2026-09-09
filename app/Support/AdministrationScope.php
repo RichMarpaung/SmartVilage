@@ -16,6 +16,9 @@ class AdministrationScope
         'kasi_pemerintahan',
         'petugas_loket',
         'operator_pelayanan',
+        'kepala_dusun',
+        'ketua_rt',
+        'ketua_rw',
     ];
 
     /**
@@ -59,6 +62,18 @@ class AdministrationScope
 
         if ($roleCode === 'admin_kecamatan' && $user->scope_type === 'district' && $user->scope_id) {
             return $query->where('district_id', $user->scope_id);
+        }
+
+        if ($roleCode === 'ketua_rt' && $user->scope_type === 'neighborhood_unit' && $user->scope_id) {
+            return $query->whereHas('hamlets.neighborhoodUnits', fn (Builder $units) => $units->whereKey($user->scope_id));
+        }
+
+        if ($roleCode === 'ketua_rw' && $user->scope_type === 'community_unit' && $user->scope_id) {
+            return $query->whereHas('hamlets.communityUnits', fn (Builder $units) => $units->whereKey($user->scope_id));
+        }
+
+        if ($roleCode === 'kepala_dusun' && $user->scope_type === 'hamlet' && $user->scope_id) {
+            return $query->whereHas('hamlets', fn (Builder $hamlets) => $hamlets->whereKey($user->scope_id));
         }
 
         if (in_array($roleCode, self::VILLAGE_ROLES, true) && $user->scope_type === 'village' && $user->scope_id) {

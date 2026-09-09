@@ -63,7 +63,7 @@
                             @php
                                 $role = $user->roles->first();
                                 $scopeKey = $user->scope_type && $user->scope_id ? $user->scope_type.':'.$user->scope_id : null;
-                                $scopeTypeLabel = match($user->scope_type) { 'regency' => 'Kabupaten', 'district' => 'Kecamatan', 'village' => 'Desa', default => 'Global / pribadi' };
+                                $scopeTypeLabel = match($user->scope_type) { 'regency' => 'Kabupaten', 'district' => 'Kecamatan', 'village' => 'Desa', 'community_unit' => 'RW', 'neighborhood_unit' => 'RT', default => 'Global / pribadi' };
                                 $initials = collect(explode(' ', $user->name))->filter()->take(2)->map(fn($word) => mb_strtoupper(mb_substr($word, 0, 1)))->implode('');
                             @endphp
                             <tr class="border-t border-stone-100 transition odd:bg-stone-50/25 hover:bg-emerald-50/40">
@@ -125,7 +125,7 @@
     @if($formOpen)
         @php
             $input = 'h-12 w-full rounded-2xl border border-stone-200 bg-white px-4 text-sm font-medium text-stone-700 outline-none transition focus:border-emerald-400 focus:ring-4 focus:ring-emerald-100';
-            $scopeLabel = match($scopeType) { 'regency' => 'Kabupaten', 'district' => 'Kecamatan', 'village' => 'Desa', default => null };
+            $scopeLabel = match($scopeType) { 'regency' => 'Kabupaten', 'district' => 'Kecamatan', 'village' => 'Desa', 'community_unit' => 'RW', 'neighborhood_unit' => 'RT', default => null };
         @endphp
         <div class="fixed inset-0 z-50 grid place-items-center bg-emerald-950/45 p-4 backdrop-blur-sm">
             <div class="flex max-h-[calc(100vh-2rem)] w-full max-w-4xl flex-col overflow-hidden rounded-[1.7rem] bg-white shadow-2xl shadow-emerald-950/20">
@@ -142,13 +142,18 @@
                             @if($scopeType)
                                 <div class="mt-4 rounded-2xl border border-violet-100 bg-violet-50/50 p-4">
                                     <div class="mb-3"><p class="text-sm font-bold text-violet-900">Wilayah kewenangan · {{ $scopeLabel }}</p><p class="mt-1 text-xs leading-5 text-violet-700/70">Pilih wilayah secara berjenjang agar akun hanya mengakses data dalam cakupan yang benar.</p></div>
-                                    <div class="grid gap-3 {{ $scopeType === 'village' ? 'lg:grid-cols-3' : ($scopeType === 'district' ? 'sm:grid-cols-2' : '') }}">
+                                    <div class="grid gap-3 {{ in_array($scopeType, ['community_unit','neighborhood_unit']) ? 'lg:grid-cols-4' : ($scopeType === 'village' ? 'lg:grid-cols-3' : ($scopeType === 'district' ? 'sm:grid-cols-2' : '')) }}">
                                         <label><span class="mb-2 block text-xs font-bold uppercase tracking-wider text-violet-700">Kabupaten</span><select wire:model.live="{{ $scopeType === 'regency' ? 'userForm.scope_id' : 'scopeRegencyId' }}" class="{{ $input }} border-violet-100"><option value="">Pilih kabupaten</option>@foreach($regencyOptions as $id => $name)<option value="{{ $id }}">{{ $name }}</option>@endforeach</select></label>
-                                        @if(in_array($scopeType, ['district', 'village'], true))
+                                        @if(in_array($scopeType, ['district', 'village', 'community_unit', 'neighborhood_unit'], true))
                                             <label><span class="mb-2 block text-xs font-bold uppercase tracking-wider text-violet-700">Kecamatan</span><select wire:model.live="{{ $scopeType === 'district' ? 'userForm.scope_id' : 'scopeDistrictId' }}" @disabled(!$scopeRegencyId) class="{{ $input }} border-violet-100 disabled:cursor-not-allowed disabled:bg-stone-100"><option value="">{{ $scopeRegencyId ? 'Pilih kecamatan' : 'Pilih kabupaten dahulu' }}</option>@foreach($districtOptions as $id => $name)<option value="{{ $id }}">{{ $name }}</option>@endforeach</select></label>
                                         @endif
-                                        @if($scopeType === 'village')
-                                            <label><span class="mb-2 block text-xs font-bold uppercase tracking-wider text-violet-700">Desa</span><select wire:model.live="userForm.scope_id" @disabled(!$scopeDistrictId) class="{{ $input }} border-violet-100 disabled:cursor-not-allowed disabled:bg-stone-100"><option value="">{{ $scopeDistrictId ? 'Pilih desa' : 'Pilih kecamatan dahulu' }}</option>@foreach($villageOptions as $id => $name)<option value="{{ $id }}">{{ $name }}</option>@endforeach</select></label>
+                                        @if(in_array($scopeType, ['village', 'community_unit', 'neighborhood_unit'], true))
+                                            <label><span class="mb-2 block text-xs font-bold uppercase tracking-wider text-violet-700">Desa</span><select wire:model.live="{{ $scopeType === 'village' ? 'userForm.scope_id' : 'scopeVillageId' }}" @disabled(!$scopeDistrictId) class="{{ $input }} border-violet-100 disabled:cursor-not-allowed disabled:bg-stone-100"><option value="">{{ $scopeDistrictId ? 'Pilih desa' : 'Pilih kecamatan dahulu' }}</option>@foreach($villageOptions as $id => $name)<option value="{{ $id }}">{{ $name }}</option>@endforeach</select></label>
+                                        @endif
+                                        @if($scopeType === 'community_unit')
+                                            <label><span class="mb-2 block text-xs font-bold uppercase tracking-wider text-violet-700">RW</span><select wire:model="userForm.scope_id" @disabled(!$scopeVillageId) class="{{ $input }}"><option value="">Pilih RW</option>@foreach($communityUnitOptions as $id=>$name)<option value="{{ $id }}">{{ $name }}</option>@endforeach</select></label>
+                                        @elseif($scopeType === 'neighborhood_unit')
+                                            <label><span class="mb-2 block text-xs font-bold uppercase tracking-wider text-violet-700">RT</span><select wire:model="userForm.scope_id" @disabled(!$scopeVillageId) class="{{ $input }}"><option value="">Pilih RT</option>@foreach($neighborhoodUnitOptions as $id=>$name)<option value="{{ $id }}">{{ $name }}</option>@endforeach</select></label>
                                         @endif
                                     </div>
                                     @error('userForm.scope_id')<p class="mt-2 text-sm font-semibold text-rose-600">{{ $message }}</p>@enderror

@@ -2,11 +2,12 @@
     @php
         $categoryLabels = [
             'INCOMING_LETTER' => 'Surat Masuk', 'OUTGOING_LETTER' => 'Surat Keluar',
-            'DECREE' => 'Surat Keputusan', 'VILLAGE_REGULATION' => 'Peraturan Desa',
-            'REPORT' => 'Laporan', 'MINUTES' => 'Notulen', 'AGREEMENT' => 'Perjanjian', 'OTHER' => 'Lainnya',
+            'DECREE' => 'Surat Keputusan', 'VILLAGE_REGULATION' => 'Peraturan Desa', 'HEAD_REGULATION' => 'Peraturan Kepala Desa',
+            'PUBLIC_SERVICE_LETTER' => 'Surat Pelayanan', 'RESIDENT_DOCUMENT' => 'Dokumen Penduduk',
+            'PHOTO' => 'Foto', 'VIDEO' => 'Video', 'REPORT' => 'Laporan', 'MINUTES' => 'Notulen', 'AGREEMENT' => 'Perjanjian', 'OTHER' => 'Lainnya',
         ];
         $accessLabels = ['PUBLIC' => 'Publik', 'INTERNAL' => 'Internal Desa', 'RESTRICTED' => 'Terbatas', 'CONFIDENTIAL' => 'Rahasia'];
-        $variantLabels = ['ORIGINAL' => 'Dokumen asli', 'SEARCHABLE_PDF' => 'PDF dapat dicari', 'THUMBNAIL' => 'Pratinjau'];
+        $variantLabels = ['ORIGINAL' => 'Dokumen asli', 'FINAL_DOCUMENT' => 'Dokumen final', 'OCR_SEARCHABLE' => 'PDF dapat dicari', 'THUMBNAIL' => 'Pratinjau'];
     @endphp
 
     @if(!$detail)
@@ -26,8 +27,11 @@
                 <div class="mx-5 mt-5 rounded-2xl border border-emerald-100 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-800 sm:mx-7">{{ $notice }}</div>
             @endif
 
-            <div class="border-y border-stone-100 bg-stone-50/40 p-5 sm:px-7">
-                <div class="grid gap-3 md:grid-cols-[1fr_13rem_13rem]">
+            <x-filter.bar>
+                <x-filter.summary :total="$archives->total()" :from="$archives->firstItem() ?? 0" :to="$archives->lastItem() ?? 0" noun="arsip" />
+            </x-filter.bar>
+            <x-filter.bar>
+                <div class="grid w-full gap-3 md:grid-cols-[1fr_12rem_12rem_12rem]">
                     <x-filter.search wire:model.live.debounce.300ms="search" placeholder="Cari nomor, judul, klasifikasi, atau isi OCR..." label="Cari arsip digital" loading-target="search" />
                     <x-filter.select wire:model.live="category" label="Filter kategori arsip">
                         <option value="">Semua kategori</option>
@@ -39,43 +43,50 @@
                         <option value="ARCHIVED">Arsip Permanen</option>
                         <option value="DESTRUCTION_PROPOSED">Diusulkan Musnah</option>
                     </x-filter.select>
+                    @if($archiveVillages->count() > 1)
+                        <x-filter.select wire:model.live="archiveVillageId" label="Filter desa arsip">
+                            <option value="">Semua desa</option>
+                            @foreach($archiveVillages as $village)<option value="{{ $village->id }}">{{ $village->name }}</option>@endforeach
+                        </x-filter.select>
+                    @else
+                        <div></div>
+                    @endif
                 </div>
-                <p class="mt-3 text-xs font-medium text-stone-500"><span class="font-bold tabular-nums text-stone-700">{{ $archives->total() }}</span> arsip ditemukan</p>
-            </div>
+            </x-filter.bar>
 
-            <div class="grid gap-4 p-5 md:grid-cols-2 xl:grid-cols-3 sm:p-7">
-                @forelse($archives as $archive)
-                    @php
-                        $retentionDue = $archive->retention_until && $archive->retention_until->isPast();
-                        $latestVersion = $archive->versions->sortByDesc('version_number')->first();
-                    @endphp
-                    <button type="button" wire:click="showDetail('{{ $archive->uid }}')" class="group flex min-h-64 cursor-pointer flex-col rounded-[1.4rem] border border-stone-100 bg-white p-5 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-emerald-200 hover:shadow-lg hover:shadow-emerald-950/5">
-                        <div class="flex items-start justify-between gap-3">
-                            <span class="inline-flex rounded-full bg-emerald-50 px-2.5 py-1 text-[0.68rem] font-bold text-emerald-700 ring-1 ring-emerald-100">{{ $categoryLabels[$archive->category] ?? 'Dokumen' }}</span>
-                            <x-workflow-status :status="$archive->status" context="archive" compact :focusable="false" />
-                        </div>
-                        <p class="mt-4 font-mono text-[0.7rem] font-bold tracking-wide text-emerald-700">{{ $archive->archive_number }}</p>
-                        <h3 class="mt-1 line-clamp-2 text-base font-bold leading-6 text-stone-900 group-hover:text-emerald-800">{{ $archive->title }}</h3>
-                        <div class="mt-4 grid grid-cols-2 gap-3 text-xs">
-                            <div><p class="font-semibold text-stone-400">Tanggal dokumen</p><p class="mt-1 font-bold text-stone-700">{{ $archive->document_date?->translatedFormat('d M Y') ?: 'Belum diisi' }}</p></div>
-                            <div><p class="font-semibold text-stone-400">Klasifikasi</p><p class="mt-1 truncate font-bold text-stone-700">{{ $archive->classification_code ?: 'Belum diisi' }}</p></div>
-                        </div>
-                        <div class="mt-auto flex flex-wrap items-center gap-2 border-t border-stone-100 pt-4">
-                            <span class="inline-flex items-center gap-1.5 rounded-lg bg-sky-50 px-2 py-1 text-[0.68rem] font-bold text-sky-700"><x-icon name="file" class="h-3.5 w-3.5" /> {{ $archive->versions->count() }} versi</span>
-                            <x-workflow-status :status="$archive->ocr_status" context="ocr" :label="'OCR '.\App\Support\WorkflowStatus::resolve($archive->ocr_status, 'ocr')['label']" compact :focusable="false" />
-                            @if($retentionDue)<span class="inline-flex items-center gap-1 rounded-lg bg-amber-50 px-2 py-1 text-[0.68rem] font-bold text-amber-700"><x-icon name="clock" class="h-3.5 w-3.5" /> Retensi jatuh tempo</span>@endif
-                        </div>
-                        @if($latestVersion)<p class="mt-2 truncate text-[0.68rem] text-stone-400">Dokumen terbaru: {{ $latestVersion->original_name }}</p>@endif
-                    </button>
-                @empty
-                    <div class="col-span-full rounded-3xl border border-dashed border-stone-200 py-16 text-center">
-                        <span class="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-emerald-50 text-emerald-600"><x-icon name="folder" class="h-6 w-6" /></span>
-                        <p class="mt-4 font-bold text-stone-800">Arsip tidak ditemukan</p>
-                        <p class="mt-1 text-sm text-stone-500">Coba ubah kata kunci atau filter yang digunakan.</p>
+            @if($archiveVillageId !== '')
+                <div class="border-b border-stone-100 px-5 py-4 sm:px-7">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <button type="button" wire:click="selectFolder" class="rounded-xl px-3 py-2 text-xs font-bold {{ !$selectedFolder ? 'bg-emerald-600 text-white' : 'bg-stone-100 text-stone-600 hover:bg-emerald-50' }}">Semua Folder</button>
+                        @foreach($folderOptions as $folderOption)
+                            <button type="button" wire:click="selectFolder('{{ $folderOption['uid'] }}')" class="rounded-xl px-3 py-2 text-xs font-bold {{ $folderUid === $folderOption['uid'] ? 'bg-emerald-600 text-white' : 'bg-stone-100 text-stone-600 hover:bg-emerald-50' }}">{{ $folderOption['label'] }}</button>
+                        @endforeach
+                        @if($canManage)<x-button variant="soft" size="sm" wire:click="openFolderCreate"><x-icon name="folder" class="h-4 w-4" /> Folder Baru</x-button>@endif
                     </div>
-                @endforelse
+                    @if($selectedFolder)<p class="mt-3 text-sm text-stone-500">Lokasi aktif: <span class="font-bold text-stone-800">{{ $selectedFolder->name }}</span></p>@endif
+                </div>
+            @endif
+
+            <div class="overflow-x-auto border-t border-stone-100">
+                <table class="min-w-full divide-y divide-stone-100 text-sm">
+                    <thead class="bg-stone-50/80 text-left text-xs font-bold uppercase tracking-wide text-stone-500"><tr><th class="px-5 py-3">Nomor/Judul</th><th class="px-5 py-3">Folder</th><th class="px-5 py-3">Kategori</th><th class="px-5 py-3">Versi & OCR</th><th class="px-5 py-3">Status</th><th class="px-5 py-3 text-right">Aksi</th></tr></thead>
+                    <tbody class="divide-y divide-stone-100 bg-white">
+                    @forelse($archives as $archive)
+                        <tr class="odd:bg-stone-50/30 hover:bg-emerald-50/50">
+                            <td class="px-5 py-3.5"><p class="font-mono text-xs font-bold text-emerald-700">{{ $archive->archive_number }}</p><p class="mt-1 font-bold text-stone-900">{{ $archive->title }}</p><p class="mt-1 text-xs text-stone-400">{{ $archive->document_date?->translatedFormat('d M Y') ?: 'Tanggal belum diisi' }}</p></td>
+                            <td class="px-5 py-3.5 text-stone-600">{{ $archive->folder?->name ?? 'Belum ditempatkan' }}</td>
+                            <td class="px-5 py-3.5"><span class="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-700">{{ $categoryLabels[$archive->category] ?? 'Dokumen' }}</span></td>
+                            <td class="px-5 py-3.5"><p class="font-semibold text-stone-700">{{ $archive->versions->count() }} versi</p><x-workflow-status :status="$archive->ocr_status" context="ocr" :label="'OCR '.\App\Support\WorkflowStatus::resolve($archive->ocr_status, 'ocr')['label']" compact :focusable="false" /></td>
+                            <td class="px-5 py-3.5"><x-workflow-status :status="$archive->status" context="archive" compact :focusable="false" /></td>
+                            <td class="px-5 py-3.5 text-right"><x-button variant="soft" size="sm" wire:click="showDetail('{{ $archive->uid }}')">Detail</x-button></td>
+                        </tr>
+                    @empty
+                        <tr><td colspan="6" class="px-5 py-16"><div class="mx-auto flex max-w-sm flex-col items-center text-center"><span class="grid h-16 w-16 place-items-center rounded-3xl bg-emerald-50 text-emerald-600"><x-icon name="folder" class="h-7 w-7" /></span><p class="mt-4 font-bold text-stone-800">Arsip tidak ditemukan</p><p class="mt-1 text-sm text-stone-500">Pilih folder lain, ubah filter, atau unggah dokumen baru.</p>@if($canUpload)<x-button wire:click="openCreate" class="mt-5">Unggah Dokumen</x-button>@endif</div></td></tr>
+                    @endforelse
+                    </tbody>
+                </table>
             </div>
-            @if($archives->hasPages())<div class="border-t border-stone-100 px-5 py-4 sm:px-7">{{ $archives->links() }}</div>@endif
+            <div class="flex flex-wrap items-center justify-between gap-3 border-t border-stone-100 px-5 py-4 sm:px-7"><p class="text-sm text-stone-500">Halaman {{ $archives->currentPage() }} dari {{ $archives->lastPage() }}</p><div class="flex gap-2"><x-button variant="secondary" size="sm" wire:click="previousPage" :disabled="$archives->onFirstPage()">Sebelumnya</x-button><x-button variant="secondary" size="sm" wire:click="nextPage" :disabled="!$archives->hasMorePages()">Berikutnya</x-button></div></div>
         </section>
     @else
         @php
@@ -89,7 +100,7 @@
             $latestDecision = $detail->retentionDecisions->sortByDesc('decided_at')->first();
             $retentionDue = $detail->retention_until && $detail->retention_until->isPast();
         @endphp
-        <section class="flex min-h-[32rem] flex-col overflow-hidden rounded-[1.8rem] border border-white/80 bg-white/95 shadow-xl shadow-emerald-950/5 backdrop-blur" style="height: calc(100vh - 8rem); height: calc(100dvh - 8rem);">
+        <x-modal maxWidth="max-w-6xl"><div class="flex max-h-[88vh] min-h-[32rem] flex-col overflow-hidden bg-white">
             <header class="shrink-0 border-b border-emerald-100 bg-gradient-to-br from-emerald-50 via-white to-sky-50/60 p-5 sm:p-7">
                 <div class="flex flex-wrap items-center justify-between gap-3">
                     <button type="button" wire:click="closeDetail" class="inline-flex cursor-pointer items-center gap-2 rounded-xl px-3 py-2 text-sm font-bold text-stone-600 transition hover:bg-white hover:text-emerald-700 hover:shadow-sm"><x-icon name="arrow-left" class="h-4 w-4" /> Kembali ke Daftar Arsip</button>
@@ -144,6 +155,7 @@
                                 @endforeach
                             </div>
                             <article class="rounded-2xl border border-stone-100 p-5"><h4 class="font-bold text-stone-900">Deskripsi Dokumen</h4><p class="mt-2 whitespace-pre-line text-sm leading-7 text-stone-600">{{ $detail->description ?: 'Belum ada deskripsi untuk dokumen ini.' }}</p></article>
+                            @if($canManage)<div class="rounded-2xl border border-emerald-100 bg-emerald-50/40 p-4"><label><span class="mb-2 block text-sm font-bold text-stone-700">Pindahkan ke folder</span><x-select wire:model="moveArchiveFolderId"><option value="">Pilih folder tujuan</option>@foreach($folderOptions as $folderOption)<option value="{{ $folderOption['id'] }}">{{ $folderOption['label'] }}</option>@endforeach</x-select></label><x-button size="sm" wire:click="moveArchive" class="mt-3">Pindahkan Arsip</x-button></div>@endif
                         </div>
                         <aside class="space-y-4">
                             <button type="button" wire:click="selectDetailTab('versions')" class="w-full cursor-pointer rounded-2xl border border-sky-100 bg-sky-50/60 p-4 text-left transition hover:bg-sky-50"><div class="flex items-start justify-between gap-3"><div><p class="text-xs font-bold uppercase tracking-[0.08em] text-sky-700">Status OCR</p><p class="mt-2 font-bold text-stone-900">{{ \App\Support\WorkflowStatus::resolve($detail->ocr_status, 'ocr')['label'] }}</p><p class="mt-1 text-xs leading-5 text-stone-500">{{ $latestOcrJob ? 'Proses terakhir '.$latestOcrJob->created_at->diffForHumans() : 'Belum pernah menjalankan OCR' }}</p></div><x-icon name="chevron-right" class="h-5 w-5 text-sky-600" /></div></button>
@@ -206,7 +218,7 @@
                     </div>
                 @endif
             </div>
-        </section>
+        </div></x-modal>
     @endif
 
     @if($formOpen)
@@ -216,13 +228,18 @@
                 <div class="grid max-h-[65vh] gap-5 overflow-y-auto p-5 sm:grid-cols-2 sm:p-6">
                     @if($requiresVillageSelection)<div class="sm:col-span-2"><x-searchable-select label="Desa" search-model="villageSearch" select-action="selectVillage" :options="$villageOptions" :search-value="$villageSearch" :selected-value="data_get($form, 'village_id')" placeholder="Ketik nama atau kode desa..." empty-text="Desa tidak ditemukan dalam cakupan akses Anda." />@error('form.village_id')<span class="mt-1.5 block text-xs font-semibold text-rose-600">{{ $message }}</span>@enderror</div>@endif
                     @foreach([['title','Judul','text'],['document_number','Nomor dokumen','text'],['document_date','Tanggal dokumen','date'],['classification_code','Kode klasifikasi','text'],['retention_until','Retensi sampai','date']] as [$name,$label,$type])<label><span class="mb-2 block text-sm font-bold text-stone-700">{{ $label }}</span><x-input type="{{ $type }}" wire:model="form.{{ $name }}" />@error('form.'.$name)<span class="mt-1.5 block text-xs font-semibold text-rose-600">{{ $message }}</span>@enderror</label>@endforeach
-                    <label><span class="mb-2 block text-sm font-bold text-stone-700">Kategori</span><x-select wire:model="form.category"><option value="DECREE">Surat Keputusan</option><option value="VILLAGE_REGULATION">Peraturan Desa</option><option value="REPORT">Laporan</option><option value="MINUTES">Notulen</option><option value="AGREEMENT">Perjanjian</option><option value="OTHER">Lainnya</option></x-select>@error('form.category')<span class="mt-1.5 block text-xs font-semibold text-rose-600">{{ $message }}</span>@enderror</label>
-                    <label><span class="mb-2 block text-sm font-bold text-stone-700">Tingkat akses</span><x-select wire:model="form.access_level"><option value="PUBLIC">Publik</option><option value="INTERNAL">Internal Desa</option><option value="RESTRICTED">Terbatas</option><option value="CONFIDENTIAL">Rahasia</option></x-select>@error('form.access_level')<span class="mt-1.5 block text-xs font-semibold text-rose-600">{{ $message }}</span>@enderror</label>
+                    <label><span class="mb-2 block text-sm font-bold text-stone-700">Kategori</span><x-select wire:model.live="form.category"><option value="DECREE">Surat Keputusan</option><option value="VILLAGE_REGULATION">Peraturan Desa</option><option value="HEAD_REGULATION">Peraturan Kepala Desa</option><option value="PUBLIC_SERVICE_LETTER">Surat Pelayanan</option><option value="RESIDENT_DOCUMENT">Dokumen Penduduk</option><option value="PHOTO">Foto</option><option value="VIDEO">Video</option><option value="REPORT">Laporan</option><option value="MINUTES">Notulen</option><option value="AGREEMENT">Perjanjian</option><option value="OTHER">Lainnya</option></x-select>@error('form.category')<span class="mt-1.5 block text-xs font-semibold text-rose-600">{{ $message }}</span>@enderror</label>
+                    <label><span class="mb-2 block text-sm font-bold text-stone-700">Tingkat akses</span><x-select wire:model="form.access_level">@foreach($allowedAccessLevels as $level)<option value="{{ $level }}">{{ $accessLabels[$level] }}</option>@endforeach</x-select>@error('form.access_level')<span class="mt-1.5 block text-xs font-semibold text-rose-600">{{ $message }}</span>@enderror</label>
+                    <label class="sm:col-span-2"><span class="mb-2 block text-sm font-bold text-stone-700">Folder tujuan</span><x-select wire:model="form.archive_folder_id"><option value="">Pilih folder arsip</option>@foreach($folderOptions as $folderOption)<option value="{{ $folderOption['id'] }}">{{ $folderOption['label'] }}</option>@endforeach</x-select>@error('form.archive_folder_id')<span class="mt-1.5 block text-xs font-semibold text-rose-600">{{ $message }}</span>@enderror</label>
                     <label class="sm:col-span-2"><span class="mb-2 block text-sm font-bold text-stone-700">Deskripsi</span><x-textarea wire:model="form.description" rows="3" placeholder="Ringkasan isi atau kegunaan dokumen" />@error('form.description')<span class="mt-1.5 block text-xs font-semibold text-rose-600">{{ $message }}</span>@enderror</label>
-                    <label class="sm:col-span-2"><span class="mb-2 block text-sm font-bold text-stone-700">File dokumen</span><x-file-input wire:model="documentFile" accept=".pdf,.doc,.docx,.jpg,.jpeg,.png" />@error('documentFile')<span class="mt-1.5 block text-xs font-semibold text-rose-600">{{ $message }}</span>@enderror</label>
+                    <label class="sm:col-span-2"><span class="mb-2 block text-sm font-bold text-stone-700">File dokumen</span><x-file-input wire:model="documentFile" accept=".pdf,.doc,.docx,.jpg,.jpeg,.png,.webp,.mp4,.webm,.mov" />@error('documentFile')<span class="mt-1.5 block text-xs font-semibold text-rose-600">{{ $message }}</span>@enderror</label>
                 </div>
                 <footer class="flex flex-col-reverse gap-2 border-t border-stone-100 p-5 sm:flex-row sm:justify-end sm:px-6"><x-button variant="secondary" wire:click="$set('formOpen',false)">Batal</x-button><x-button type="submit"><x-icon name="check" class="h-4 w-4" /> Simpan Arsip</x-button></footer>
             </form>
         </x-modal>
+    @endif
+
+    @if($folderFormOpen)
+        <x-modal maxWidth="max-w-lg"><form wire:submit="createFolder"><header class="border-b border-stone-100 p-5"><h3 class="text-lg font-bold text-stone-900">Buat Folder Arsip</h3><p class="mt-1 text-sm text-stone-500">Folder baru dibuat di {{ $selectedFolder?->name ?? 'tingkat utama' }}.</p></header><div class="space-y-4 p-5"><label><span class="mb-2 block text-sm font-bold text-stone-700">Nama folder</span><x-input wire:model="folderName" autofocus />@error('folderName')<span class="mt-1 text-xs font-semibold text-rose-600">{{ $message }}</span>@enderror @error('folder')<span class="mt-1 text-xs font-semibold text-rose-600">{{ $message }}</span>@enderror</label></div><footer class="flex justify-end gap-2 border-t border-stone-100 p-5"><x-button variant="secondary" wire:click="$set('folderFormOpen',false)">Batal</x-button><x-button type="submit">Buat Folder</x-button></footer></form></x-modal>
     @endif
 </div>

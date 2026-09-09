@@ -11,6 +11,7 @@ use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\TestCase;
@@ -74,6 +75,20 @@ class ResidentDocumentsTest extends TestCase
 
         $this->expectException(HttpException::class);
         $manager->storeDocument($citizen, $citizen->resident, UploadedFile::fake()->createWithContent('kk.pdf', 'file'), ['type' => 'KK']);
+    }
+
+    public function test_family_card_cannot_be_uploaded_as_a_resident_document(): void
+    {
+        $operator = $this->activate('operator_desa', 'operator_desa');
+        $resident = Resident::query()->where('village_id', $operator->scope_id)->firstOrFail();
+
+        $this->expectException(ValidationException::class);
+        app(ManageResidentDocuments::class)->storeDocument(
+            $operator,
+            $resident,
+            UploadedFile::fake()->createWithContent('kk.pdf', 'file kartu keluarga'),
+            ['type' => 'KK'],
+        );
     }
 
     public function test_document_screen_is_available_in_operator_and_citizen_navigation(): void

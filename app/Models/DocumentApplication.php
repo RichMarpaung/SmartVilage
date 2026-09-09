@@ -13,6 +13,8 @@ class DocumentApplication extends Model
 {
     use HasUid;
 
+    public const TYPES = ['KTP_EL', 'KIA', 'KK', 'BIRTH_CERTIFICATE', 'DEATH_CERTIFICATE', 'MARRIAGE_CERTIFICATE', 'DIVORCE_CERTIFICATE', 'PASSPORT', 'RESIDENCE_PERMIT'];
+
     public const STATUSES = ['DRAFT', 'DOCUMENTS_INCOMPLETE', 'DOCUMENTS_COMPLETE', 'SENT_TO_DUKCAPIL', 'IN_PROCESS', 'COMPLETED', 'DOCUMENT_RECEIVED'];
 
     protected function casts(): array

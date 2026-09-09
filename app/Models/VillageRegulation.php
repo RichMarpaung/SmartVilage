@@ -6,6 +6,7 @@ use App\Models\Concerns\HasUid;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 #[Fillable([
     'uid', 'village_id', 'regulation_type', 'regulation_number', 'stipulated_at',
@@ -48,6 +49,11 @@ class VillageRegulation extends Model
     public function updater(): BelongsTo
     {
         return $this->belongsTo(User::class, 'updated_by');
+    }
+
+    public function promulgationRegisterEntries(): HasMany
+    {
+        return $this->hasMany(PromulgationRegisterEntry::class);
     }
 
     public function typeLabel(): string

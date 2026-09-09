@@ -2,13 +2,19 @@
 
 namespace App\Livewire;
 
+use App\Actions\ManageArchiveFolders;
 use App\Actions\ManageDigitalArchive;
 use App\Livewire\Concerns\InteractsWithAdministrationVillage;
+use App\Models\ArchiveFolder;
 use App\Models\DigitalArchive;
 use App\Models\User;
+use App\Models\Village;
 use App\Support\AdministrationScope;
+use App\Support\ArchiveAccess;
 use App\Support\UploadedFileMetadata;
 use Illuminate\Contracts\View\View;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
 use League\Flysystem\FilesystemException;
 use Livewire\Attributes\Url;
 use Livewire\Component;
@@ -26,7 +32,20 @@ class DigitalArchives extends Component
 
     public string $status = '';
 
+    #[Url(as: 'folder', history: true, except: null)]
+    public ?string $folderUid = null;
+
+    public string $archiveVillageId = '';
+
     public bool $formOpen = false;
+
+    public bool $folderFormOpen = false;
+
+    public string $folderName = '';
+
+    public string $folderParentId = '';
+
+    public string $moveArchiveFolderId = '';
 
     #[Url(as: 'archive', history: true, except: null)]
     public ?string $detailUid = null;
@@ -52,6 +71,11 @@ class DigitalArchives extends Component
     {
         abort_unless($this->user()->hasPermission('arsip_digital.view'), 403);
 
+        if ($this->user()->scope_type === 'village') {
+            $this->archiveVillageId = (string) $this->user()->scope_id;
+            app(ManageArchiveFolders::class)->ensureDefaults((int) $this->archiveVillageId);
+        }
+
         if (! $this->detailUid || ! in_array($this->detailTab, ['summary', 'versions', 'retention', 'history'], true)) {
             $this->detailTab = 'summary';
         }
@@ -62,6 +86,35 @@ class DigitalArchives extends Component
         $this->resetPage();
     }
 
+    public function updatedCategory(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatedStatus(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatedArchiveVillageId(): void
+    {
+        $this->folderUid = null;
+        $this->resetPage();
+        if ($this->archiveVillageId !== '') {
+            app(AdministrationScope::class)->apply($this->user(), Village::query(), 'villages.id')
+                ->findOrFail((int) $this->archiveVillageId);
+            app(ManageArchiveFolders::class)->ensureDefaults((int) $this->archiveVillageId);
+        }
+    }
+
+    public function updatedFormCategory(): void
+    {
+        if (! empty($this->form['village_id'])) {
+            $this->form['archive_folder_id'] = app(ManageArchiveFolders::class)
+                ->defaultFolder((int) $this->form['village_id'], $this->form['category'] ?? 'OTHER')->id;
+        }
+    }
+
     public function openCreate(): void
     {
         abort_unless($this->user()->hasPermission('arsip_digital.upload'), 403);
@@ -69,9 +122,14 @@ class DigitalArchives extends Component
             'title' => '', 'category' => 'OTHER', 'document_number' => '',
             'document_date' => now()->toDateString(), 'classification_code' => '',
             'description' => '', 'access_level' => 'INTERNAL',
+            'archive_folder_id' => '',
             'retention_until' => now()->addYears(config('administration.default_retention_years'))->toDateString(),
         ];
         $this->initializeAdministrationVillage();
+        if (! empty($this->form['village_id'])) {
+            $this->form['archive_folder_id'] = app(ManageArchiveFolders::class)
+                ->defaultFolder((int) $this->form['village_id'], 'OTHER')->id;
+        }
         $this->documentFile = null;
         $this->formOpen = true;
         $this->resetValidation();
@@ -90,17 +148,18 @@ class DigitalArchives extends Component
             $validated = $this->validate([
                 'form.village_id' => ['required', 'integer', 'exists:villages,id'],
                 'form.title' => ['required', 'string', 'max:255'],
-                'form.category' => ['required', 'in:DECREE,VILLAGE_REGULATION,REPORT,MINUTES,AGREEMENT,OTHER'],
+                'form.category' => ['required', 'in:DECREE,VILLAGE_REGULATION,HEAD_REGULATION,PUBLIC_SERVICE_LETTER,RESIDENT_DOCUMENT,PHOTO,VIDEO,REPORT,MINUTES,AGREEMENT,OTHER'],
                 'form.document_number' => ['nullable', 'string', 'max:255'],
                 'form.document_date' => ['nullable', 'date'],
                 'form.classification_code' => ['nullable', 'string', 'max:64'],
                 'form.description' => ['nullable', 'string', 'max:5000'],
-                'form.access_level' => ['required', 'in:PUBLIC,INTERNAL,RESTRICTED,CONFIDENTIAL'],
+                'form.access_level' => ['required', Rule::in(app(ArchiveAccess::class)->allowedLevels($this->user()))],
+                'form.archive_folder_id' => ['required', 'integer', 'exists:archive_folders,id'],
                 'form.retention_until' => ['nullable', 'date'],
-                'documentFile' => ['required', 'file', 'mimes:pdf,jpg,jpeg,png,doc,docx', 'max:20480'],
+                'documentFile' => ['required', 'file', 'mimes:pdf,jpg,jpeg,png,webp,doc,docx,mp4,webm,mov', 'max:204800'],
             ]);
             $scope = app(AdministrationScope::class);
-            $scope->apply($this->user(), \App\Models\Village::query(), 'villages.id')->findOrFail((int) $validated['form']['village_id']);
+            $scope->apply($this->user(), Village::query(), 'villages.id')->findOrFail((int) $validated['form']['village_id']);
             $metadata = UploadedFileMetadata::capture($this->documentFile);
             $path = $this->documentFile->store("administration/{$validated['form']['village_id']}/archives/uploads", 'local');
         } catch (FilesystemException) {
@@ -109,7 +168,11 @@ class DigitalArchives extends Component
             return;
         }
 
-        $archive = $archives->createStandalone($this->user(), $validated['form'], ['disk' => 'local', 'path' => $path, ...$metadata]);
+        try {
+            $archive = $archives->createStandalone($this->user(), $validated['form'], ['disk' => 'local', 'path' => $path, ...$metadata]);
+        } finally {
+            Storage::disk('local')->delete($path);
+        }
         $this->formOpen = false;
         $this->detailUid = $archive->uid;
         $this->detailTab = 'summary';
@@ -118,7 +181,9 @@ class DigitalArchives extends Component
 
     public function showDetail(string $uid): void
     {
-        $this->scopedArchives()->where('uid', $uid)->firstOrFail();
+        $archive = $this->scopedArchives()->where('uid', $uid)->firstOrFail();
+        $this->archiveVillageId = (string) $archive->village_id;
+        app(ManageArchiveFolders::class)->ensureDefaults($archive->village_id);
         $this->detailUid = $uid;
         $this->detailTab = 'summary';
         $this->correctedText = '';
@@ -152,7 +217,7 @@ class DigitalArchives extends Component
         $archive = $this->detailArchive();
 
         try {
-            $this->validate(['versionFile' => ['required', 'file', 'mimes:pdf,jpg,jpeg,png,doc,docx', 'max:20480']]);
+            $this->validate(['versionFile' => ['required', 'file', 'mimes:pdf,jpg,jpeg,png,webp,doc,docx,mp4,webm,mov', 'max:204800']]);
             $metadata = UploadedFileMetadata::capture($this->versionFile);
             $path = $this->versionFile->store("administration/{$archive->village_id}/archives/{$archive->uid}", 'local');
         } catch (FilesystemException) {
@@ -161,10 +226,58 @@ class DigitalArchives extends Component
             return;
         }
 
-        $archives->addVersion($this->user(), $archive, ['disk' => 'local', 'path' => $path, ...$metadata]);
+        try {
+            $version = $archives->addVersion($this->user(), $archive, ['disk' => 'local', 'path' => $path, ...$metadata]);
+        } finally {
+            Storage::disk('local')->delete($path);
+        }
         $this->versionFile = null;
         $this->detailTab = 'versions';
-        $this->notice = 'Versi arsip baru berhasil ditambahkan.';
+        $this->notice = $version->wasRecentlyCreated
+            ? 'Versi arsip baru berhasil ditambahkan.'
+            : 'File yang sama sudah tersimpan sebagai versi arsip.';
+    }
+
+    public function selectFolder(?string $uid = null): void
+    {
+        if ($uid !== null) {
+            $this->folderQuery()->where('uid', $uid)->firstOrFail();
+        }
+        $this->folderUid = $uid;
+        $this->detailUid = null;
+        $this->resetPage();
+    }
+
+    public function openFolderCreate(): void
+    {
+        abort_unless($this->user()->hasPermission('arsip_digital.manage'), 403);
+        abort_if($this->archiveVillageId === '', 422, 'Pilih desa terlebih dahulu.');
+        $parent = $this->selectedFolder();
+        $this->folderName = '';
+        $this->folderParentId = $parent ? (string) $parent->id : '';
+        $this->folderFormOpen = true;
+        $this->resetValidation('folderName');
+    }
+
+    public function createFolder(ManageArchiveFolders $folders): void
+    {
+        $this->validate(['folderName' => ['required', 'string', 'max:120']]);
+        $parent = $this->folderParentId !== '' ? $this->folderQuery()->findOrFail((int) $this->folderParentId) : null;
+        $created = $folders->create($this->user(), (int) $this->archiveVillageId, $parent, $this->folderName);
+        $this->folderFormOpen = false;
+        $this->folderUid = $created->uid;
+        $this->notice = 'Folder arsip berhasil dibuat.';
+    }
+
+    public function moveArchive(ManageArchiveFolders $folders): void
+    {
+        $this->validate(['moveArchiveFolderId' => ['required', 'integer', 'exists:archive_folders,id']]);
+        $folder = $this->folderQuery()->findOrFail((int) $this->moveArchiveFolderId);
+        $folders->moveArchive($this->user(), $this->detailArchive(), $folder);
+        $this->folderUid = $folder->uid;
+        $this->detailUid = null;
+        $this->moveArchiveFolderId = '';
+        $this->notice = 'Arsip berhasil dipindahkan.';
     }
 
     public function runOcr(string $versionUid, ManageDigitalArchive $archives): void
@@ -216,11 +329,11 @@ class DigitalArchives extends Component
         $this->notice = 'Keputusan berhasil disimpan dan tercatat dalam riwayat retensi.';
     }
 
-    public function render(AdministrationScope $scope): View
+    public function render(AdministrationScope $scope, ArchiveAccess $access): View
     {
         $user = $this->user();
-        $relations = ['versions.ocrJobs.reviewer', 'retentionDecisions.decider', 'source'];
-        $query = $scope->apply($user, DigitalArchive::query(), 'digital_archives.village_id')
+        $relations = ['folder.parent', 'versions.ocrJobs.reviewer', 'retentionDecisions.decider', 'source', 'links'];
+        $query = $access->apply($user, $scope->apply($user, DigitalArchive::query(), 'digital_archives.village_id'))
             ->with($relations)
             ->when($this->search, fn ($builder) => $builder->where(function ($nested) {
                 $term = '%'.$this->search.'%';
@@ -229,9 +342,14 @@ class DigitalArchives extends Component
             }))
             ->when($this->category, fn ($builder) => $builder->where('category', $this->category))
             ->when($this->status, fn ($builder) => $builder->where('status', $this->status))
+            ->when($this->archiveVillageId, fn ($builder) => $builder->where('village_id', $this->archiveVillageId))
+            ->when($this->folderUid, function ($builder) {
+                $folder = $this->selectedFolder();
+                $builder->where('archive_folder_id', $folder?->id);
+            })
             ->latest('document_date');
         $detail = $this->detailUid
-            ? $scope->apply($user, DigitalArchive::query(), 'digital_archives.village_id')
+            ? $access->apply($user, $scope->apply($user, DigitalArchive::query(), 'digital_archives.village_id'))
                 ->with($relations)
                 ->where('uid', $this->detailUid)
                 ->first()
@@ -245,6 +363,11 @@ class DigitalArchives extends Component
 
         return view('livewire.digital-archives', [
             'archives' => $query->paginate(12), 'detail' => $detail,
+            'folders' => $this->archiveVillageId !== '' ? $this->folderQuery()->withCount(['children', 'archives'])->get() : collect(),
+            'selectedFolder' => $this->selectedFolder(),
+            'folderOptions' => $this->folderOptions(),
+            'allowedAccessLevels' => $access->allowedLevels($user),
+            'archiveVillages' => $scope->apply($user, Village::query(), 'villages.id')->orderBy('name')->get(['id', 'name']),
             'canUpload' => $user->hasPermission('arsip_digital.upload'),
             'canManage' => $user->hasPermission('arsip_digital.manage'),
             'canRetentionReview' => $user->hasPermission('arsip_digital.retention_review'),
@@ -255,7 +378,9 @@ class DigitalArchives extends Component
 
     private function scopedArchives()
     {
-        return app(AdministrationScope::class)->apply($this->user(), DigitalArchive::query(), 'digital_archives.village_id');
+        $query = app(AdministrationScope::class)->apply($this->user(), DigitalArchive::query(), 'digital_archives.village_id');
+
+        return app(ArchiveAccess::class)->apply($this->user(), $query);
     }
 
     private function detailArchive(): DigitalArchive
@@ -290,5 +415,49 @@ class DigitalArchives extends Component
         abort_unless($user instanceof User, 401);
 
         return $user;
+    }
+
+    protected function administrationVillageChanged(?Village $village): void
+    {
+        if ($village) {
+            $this->archiveVillageId = (string) $village->id;
+        }
+        $this->form['archive_folder_id'] = $village
+            ? app(ManageArchiveFolders::class)->defaultFolder($village->id, $this->form['category'] ?? 'OTHER')->id
+            : '';
+    }
+
+    private function folderQuery()
+    {
+        abort_if($this->archiveVillageId === '', 404);
+
+        return ArchiveFolder::query()->where('village_id', (int) $this->archiveVillageId);
+    }
+
+    private function selectedFolder(): ?ArchiveFolder
+    {
+        if (! $this->folderUid || $this->archiveVillageId === '') {
+            return null;
+        }
+
+        return $this->folderQuery()->where('uid', $this->folderUid)->first();
+    }
+
+    private function folderOptions(): array
+    {
+        if ($this->archiveVillageId === '') {
+            return [];
+        }
+        $folders = $this->folderQuery()->orderBy('sort_order')->orderBy('name')->get();
+        $options = [];
+        $walk = function (?int $parentId, int $depth) use (&$walk, &$options, $folders): void {
+            foreach ($folders->where('parent_id', $parentId) as $folder) {
+                $options[] = ['id' => $folder->id, 'uid' => $folder->uid, 'label' => str_repeat('— ', $depth).$folder->name];
+                $walk($folder->id, $depth + 1);
+            }
+        };
+        $walk(null, 0);
+
+        return $options;
     }
 }

@@ -5,6 +5,7 @@ namespace App\Livewire;
 use App\Actions\ManagePopulationChange;
 use App\Actions\RecordPopulationExternalVerification;
 use App\Models\District;
+use App\Models\FamilyCard;
 use App\Models\Hamlet;
 use App\Models\NeighborhoodUnit;
 use App\Models\PopulationChangeRequest;
@@ -14,6 +15,7 @@ use App\Models\Resident;
 use App\Models\User;
 use App\Models\Village;
 use App\Support\PopulationData;
+use App\Support\PopulationScope;
 use DateTimeInterface;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
@@ -503,7 +505,9 @@ class PopulationResidents extends Component
         return [
             $form.'nik' => ['required', 'digits:16', Rule::unique('residents', 'nik')->ignore($ignoreId)],
             $form.'family_card_number' => ['required', 'digits:16'],
+            $form.'family_card_id' => ['nullable', 'integer', Rule::exists('family_cards', 'id')],
             $form.'full_name' => $requiredString,
+            $form.'nickname' => $nullableString,
             $form.'gender' => ['required', Rule::in(['MALE', 'FEMALE'])],
             $form.'blood_type' => ['nullable', Rule::in(array_keys($this->staticOptions()['blood_type']))],
             $form.'birth_place' => $requiredString,
@@ -515,8 +519,7 @@ class PopulationResidents extends Component
             $form.'family_relationship' => ['required', Rule::in(array_keys($this->staticOptions()['family_relationship']))],
             $form.'occupation' => $requiredString,
             $form.'education' => ['required', Rule::in(array_keys($this->staticOptions()['education']))],
-            $form.'has_disability' => ['boolean'],
-            $form.'disability_description' => [Rule::requiredIf(fn () => (bool) ($this->populationForm['has_disability'] ?? false)), ...$nullableString],
+            $form.'literacy_code' => ['nullable', Rule::in(array_keys($this->staticOptions()['literacy_code']))],
             $form.'current_address' => ['required', 'string', 'max:2000'],
             $form.'previous_address' => ['nullable', 'string', 'max:2000'],
             $form.'village_id' => ['required', 'integer', Rule::exists('villages', 'id')],
@@ -528,6 +531,7 @@ class PopulationResidents extends Component
             $form.'contact_phone' => ['nullable', 'string', 'regex:/^[0-9+().\-\s]{8,32}$/'],
             $form.'contact_email' => ['nullable', 'email:rfc', 'max:255'],
             $form.'life_status' => ['required', Rule::in(['ALIVE', 'DECEASED'])],
+            $form.'notes' => ['nullable', 'string', 'max:2000'],
             $form.'father_name' => $nullableString,
             $form.'father_nik' => ['nullable', 'digits:16'],
             $form.'mother_name' => $nullableString,
@@ -555,10 +559,6 @@ class PopulationResidents extends Component
             $payload[$field] = (bool) ($payload[$field] ?? false);
         }
 
-        if (! $payload['has_disability']) {
-            $payload['disability_description'] = null;
-        }
-
         if (! $payload['has_birth_certificate']) {
             $payload['birth_certificate_number'] = null;
         }
@@ -580,6 +580,9 @@ class PopulationResidents extends Component
             $payload['residence_permit_number'] = null;
             $payload['residence_permit_expiry_date'] = null;
         }
+
+        $card = FamilyCard::query()->where('number', $payload['family_card_number'])->where('village_id', $payload['village_id'])->first();
+        $payload['family_card_id'] = $card?->id;
 
         return PopulationData::normalize($payload);
     }
@@ -683,7 +686,7 @@ class PopulationResidents extends Component
 
         return $this->scopedResidents(true)
             ->withTrashed()
-            ->with(['village.district.regency.province', 'hamlet', 'neighborhoodUnit', 'verifier', 'changeRequests.submitter', 'changeRequests.reviewer', 'externalVerifications' => fn ($query) => $query->with('verifier')->latest('verified_at'), 'healthMeasurements' => fn ($query) => $query->with('creator')->latest('measured_at')->latest('id')])
+            ->with(['village.district.regency.province', 'hamlet', 'neighborhoodUnit', 'verifier', 'changeRequests.submitter', 'changeRequests.reviewer', 'externalVerifications' => fn ($query) => $query->with('verifier')->latest('verified_at'), 'healthMeasurements' => fn ($query) => $query->with('creator')->latest('measured_at')->latest('id'), 'specialPopulationRecords' => fn ($query) => $query->activeDisability()->orderBy('classification')])
             ->where('uid', $this->detailUid)
             ->firstOrFail();
     }
@@ -733,25 +736,12 @@ class PopulationResidents extends Component
 
     private function applyScope(Builder $query): Builder
     {
-        $user = $this->user();
-
-        if ($user->activeRoleCode() === 'super_admin') {
-            return $query;
-        }
-
-        $this->applyUserScope($query, $user);
-
-        return $query;
+        return app(PopulationScope::class)->applyResidents($this->user(), $query);
     }
 
     private function applyUserScope(Builder $query, User $user): void
     {
-        match ($user->scope_type) {
-            'village' => $query->where('village_id', $user->scope_id),
-            'district' => $query->whereHas('village', fn (Builder $query) => $query->where('district_id', $user->scope_id)),
-            'regency' => $query->whereHas('village.district', fn (Builder $query) => $query->where('regency_id', $user->scope_id)),
-            default => $query->whereRaw('1 = 0'),
-        };
+        app(PopulationScope::class)->applyResidents($user, $query);
     }
 
     private function ensureVillageInScope(int $villageId): void
@@ -813,8 +803,9 @@ class PopulationResidents extends Component
             'citizenship' => ['INDONESIAN_CITIZEN' => 'WNI', 'FOREIGN_CITIZEN' => 'WNA'],
             'marital_status' => ['SINGLE' => 'Belum Kawin', 'MARRIED' => 'Kawin', 'DIVORCED' => 'Cerai Hidup', 'WIDOWED' => 'Cerai Mati'],
             'marriage_registration_status' => ['UNKNOWN' => 'Belum Diperbarui', 'NOT_APPLICABLE' => 'Tidak Berlaku', 'REGISTERED' => 'Kawin Tercatat', 'UNREGISTERED' => 'Kawin Belum Tercatat'],
-            'family_relationship' => ['HEAD' => 'Kepala Keluarga', 'HUSBAND' => 'Suami', 'WIFE' => 'Istri', 'CHILD' => 'Anak', 'CHILD_IN_LAW' => 'Menantu', 'GRANDCHILD' => 'Cucu', 'PARENT' => 'Orang Tua', 'PARENT_IN_LAW' => 'Mertua', 'RELATIVE' => 'Famili Lain', 'OTHER' => 'Lainnya'],
+            'family_relationship' => ['HEAD' => 'Kepala Keluarga', 'HUSBAND' => 'Suami', 'WIFE' => 'Istri', 'CHILD' => 'Anak Kandung', 'ADOPTED_CHILD' => 'Anak Angkat', 'DOMESTIC_HELPER' => 'Pembantu', 'CHILD_IN_LAW' => 'Menantu', 'GRANDCHILD' => 'Cucu', 'PARENT' => 'Orang Tua', 'PARENT_IN_LAW' => 'Mertua', 'RELATIVE' => 'Famili Lain', 'OTHER' => 'Lainnya'],
             'education' => ['NONE' => 'Tidak/Belum Sekolah', 'ELEMENTARY' => 'SD/Sederajat', 'JUNIOR_HIGH' => 'SMP/Sederajat', 'SENIOR_HIGH' => 'SMA/Sederajat', 'DIPLOMA' => 'Diploma', 'BACHELOR' => 'Sarjana', 'POSTGRADUATE' => 'Pascasarjana'],
+            'literacy_code' => ['LATIN' => 'L — Latin', 'REGIONAL' => 'D — Daerah', 'ARABIC' => 'A — Arab', 'ARABIC_LATIN' => 'AL — Arab dan Latin', 'ARABIC_REGIONAL' => 'AD — Arab dan Daerah', 'ARABIC_LATIN_REGIONAL' => 'ALD — Arab, Latin, dan Daerah'],
             'resident_status' => ['PERMANENT' => 'Tetap', 'TEMPORARY' => 'Sementara'],
             'stay_status' => ['OWN_HOUSE' => 'Rumah Milik Sendiri', 'RENT' => 'Sewa/Kontrak', 'WITH_FAMILY' => 'Menumpang Keluarga', 'OFFICIAL_RESIDENCE' => 'Rumah Dinas', 'OTHER' => 'Lainnya'],
             'life_status' => ['ALIVE' => 'Hidup', 'DECEASED' => 'Meninggal'],

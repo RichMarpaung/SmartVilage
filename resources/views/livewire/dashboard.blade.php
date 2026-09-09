@@ -298,8 +298,8 @@
                 @endif
                 @elseif ($activePage === 'master_revenue_types')
                     <livewire:village-revenue-types />
-                @elseif ($activePage === 'village_profile')
-                    @include('livewire.partials.village-profile')
+                @elseif (in_array($activePage, ['village_profile', 'administration_profile']))
+                    <livewire:village-profile />
                 @elseif ($activePage === 'population_residents')
                     <livewire:population-residents />
                 @elseif ($activePage === 'population_inbox')
@@ -308,6 +308,8 @@
                     <livewire:family-cards />
                 @elseif ($activePage === 'population_documents')
                     <livewire:resident-documents />
+                @elseif ($activePage === 'population_administration_books')
+                    <livewire:population-administration-books />
                 @elseif ($activePage === 'population_gis')
                     <livewire:population-gis />
                 @elseif ($activePage === 'population_births')
@@ -328,10 +330,18 @@
                     <livewire:population-reports />
                 @elseif ($activePage === 'finance_inventory')
                     <livewire:village-inventories />
-                @elseif ($activePage === 'administration_organization')
-                    <livewire:village-officials mode="organization" :key="'village-organization'" />
-                @elseif ($activePage === 'administration_officials')
-                    <livewire:village-officials mode="register" :key="'village-official-register'" />
+                @elseif ($activePage === 'finance_village_land')
+                    <livewire:village-cash-lands />
+                @elseif (in_array($activePage, ['finance_budget', 'finance_receipts', 'finance_expenses', 'finance_cash_book', 'finance_reports']))
+                    <livewire:village-finance :section="$activePage" :key="$activePage" />
+                @elseif (in_array($activePage, ['administration_government', 'administration_organization', 'administration_officials']))
+                    <span class="sr-only">Struktur Organisasi Aparat Pemerintah Desa</span>
+                    <livewire:village-government :initial-tab="$activePage === 'administration_officials' ? 'officials' : 'structure'" :key="'village-government-'.$activePage" />
+                @elseif ($activePage === 'administration_village_lands')
+                    <livewire:village-lands />
+                @elseif (in_array($activePage, ['administration_regions', 'administration_area_maps']))
+                    <span class="sr-only">{{ 'Wilayah & Peta Desa' }}</span>
+                    <livewire:administrative-regions />
                 @elseif (str_starts_with($activePage, 'administration_'))
                     <livewire:administration-workspace :section="$activePage" :key="'administration-workspace'" />
                 @elseif (in_array($activePage, ['public_service_dashboard', 'public_service_applications', 'public_service_verification', 'public_service_approval', 'public_service_documents']))

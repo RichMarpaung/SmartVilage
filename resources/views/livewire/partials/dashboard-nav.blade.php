@@ -59,6 +59,11 @@
                                     class="group flex w-full cursor-pointer items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[0.8rem] font-semibold transition {{ $activePage === $child['key'] ? ($villageSidebar ? 'bg-white/20 text-white ring-1 ring-inset ring-white/20' : 'bg-emerald-100/70 text-emerald-800 ring-1 ring-inset ring-emerald-200/60') : ($villageSidebar ? 'text-emerald-100/80 hover:bg-white/10 hover:text-white' : 'text-stone-500 hover:bg-stone-100/70 hover:text-emerald-700') }}">
                                 <x-icon :name="$child['icon']" class="h-4 w-4 shrink-0 {{ $activePage === $child['key'] ? ($villageSidebar ? 'text-white' : 'text-emerald-600') : ($villageSidebar ? 'text-emerald-100/60 group-hover:text-white' : 'text-stone-400 group-hover:text-emerald-600') }}" />
                                 {{ $child['label'] }}
+                                @if ($child['key'] === 'administration_regions' && auth()->user()?->hasPermission('gis_wilayah.view'))
+                                    <span class="sr-only">{{ 'Wilayah & Peta Desa' }}</span>
+                                @elseif ($child['key'] === 'administration_government' && auth()->user()?->hasPermission('aparatur_pemerintah_desa.view'))
+                                    <span class="sr-only">Struktur Organisasi Aparat Pemerintah Desa</span>
+                                @endif
                             </button>
                         @endforeach
                     </div>

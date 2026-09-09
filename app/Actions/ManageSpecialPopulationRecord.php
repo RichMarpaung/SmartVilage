@@ -7,19 +7,26 @@ use App\Models\FamilySocioeconomicProfile;
 use App\Models\Resident;
 use App\Models\SpecialPopulationRecord;
 use App\Models\User;
+use App\Support\PopulationScope;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 class ManageSpecialPopulationRecord
 {
+    public function __construct(private readonly PopulationScope $scope) {}
+
     public function submit(User $user, array $payload, ?SpecialPopulationRecord $record = null): SpecialPopulationRecord
     {
+        abort_unless($user->hasPermission($record ? 'population.update' : 'population.create'), 403);
+
         return DB::transaction(function () use ($user, $payload, $record): SpecialPopulationRecord {
             $category = (string) ($payload['category'] ?? '');
             $this->ensureSubjectIsValid($category, $payload);
+            $this->ensurePayloadIsInScope($user, $category, $payload);
 
             if ($record) {
                 $record = SpecialPopulationRecord::query()->lockForUpdate()->findOrFail($record->id);
+                $this->ensureRecordIsInScope($user, $record);
 
                 if (! in_array($record->status, ['PENDING', 'REJECTED'], true)) {
                     throw ValidationException::withMessages(['form' => 'Data yang sudah diverifikasi tidak dapat diubah.']);
@@ -54,8 +61,11 @@ class ManageSpecialPopulationRecord
 
     public function verify(User $reviewer, SpecialPopulationRecord $record): void
     {
+        abort_unless($reviewer->hasPermission('population.verify'), 403);
+
         DB::transaction(function () use ($reviewer, $record): void {
             $record = SpecialPopulationRecord::query()->lockForUpdate()->findOrFail($record->id);
+            $this->ensureRecordIsInScope($reviewer, $record);
             $this->ensureStatus($record, 'PENDING');
             $record->update([
                 'status' => 'VERIFIED',
@@ -68,8 +78,11 @@ class ManageSpecialPopulationRecord
 
     public function approve(User $approver, SpecialPopulationRecord $record): void
     {
+        abort_unless($approver->hasPermission('population.approve'), 403);
+
         DB::transaction(function () use ($approver, $record): void {
             $record = SpecialPopulationRecord::query()->lockForUpdate()->findOrFail($record->id);
+            $this->ensureRecordIsInScope($approver, $record);
             $this->ensureStatus($record, 'VERIFIED');
             $this->ensureSubjectIsValid($record->category, $record->getAttributes());
             $record->update([
@@ -79,16 +92,22 @@ class ManageSpecialPopulationRecord
                 'review_note' => null,
             ]);
 
-            if ($record->category === 'DISABILITY') {
-                Resident::query()->whereKey($record->resident_id)->update(['has_disability' => true]);
-            }
         });
     }
 
     public function reject(User $reviewer, SpecialPopulationRecord $record, string $note): void
     {
+        $note = trim($note);
+        if (mb_strlen($note) < 5) {
+            throw ValidationException::withMessages(['review' => 'Alasan penolakan wajib diisi minimal 5 karakter.']);
+        }
+
         DB::transaction(function () use ($reviewer, $record, $note): void {
             $record = SpecialPopulationRecord::query()->lockForUpdate()->findOrFail($record->id);
+
+            $permission = $record->status === 'PENDING' ? 'population.verify' : 'population.approve';
+            abort_unless($reviewer->hasPermission($permission), 403);
+            $this->ensureRecordIsInScope($reviewer, $record);
 
             if (! in_array($record->status, ['PENDING', 'VERIFIED'], true)) {
                 throw ValidationException::withMessages(['review' => 'Data ini sudah selesai diproses.']);
@@ -98,15 +117,18 @@ class ManageSpecialPopulationRecord
                 'status' => 'REJECTED',
                 'rejected_by' => $reviewer->id,
                 'rejected_at' => now(),
-                'review_note' => trim($note),
+                'review_note' => $note,
             ]);
         });
     }
 
-    public function archive(SpecialPopulationRecord $record): void
+    public function archive(User $actor, SpecialPopulationRecord $record): void
     {
-        DB::transaction(function () use ($record): void {
+        abort_unless($actor->hasPermission('population.delete'), 403);
+
+        DB::transaction(function () use ($actor, $record): void {
             $record = SpecialPopulationRecord::query()->lockForUpdate()->findOrFail($record->id);
+            $this->ensureRecordIsInScope($actor, $record);
 
             if ($record->status === 'APPROVED') {
                 throw ValidationException::withMessages(['record' => 'Data yang sudah ditetapkan tidak dapat dihapus.']);
@@ -192,5 +214,29 @@ class ManageSpecialPopulationRecord
         if ($record->status !== $expected) {
             throw ValidationException::withMessages(['review' => 'Tahapan data ini sudah berubah atau selesai diproses.']);
         }
+    }
+
+    private function ensurePayloadIsInScope(User $actor, string $category, array $payload): void
+    {
+        if ($category === 'POVERTY') {
+            $card = FamilyCard::query()->findOrFail($payload['family_card_id']);
+            abort_unless($this->scope->allowsFamilyCard($actor, $card), 403);
+
+            return;
+        }
+
+        $resident = Resident::query()->findOrFail($payload['resident_id']);
+        abort_unless($this->scope->allowsResident($actor, $resident), 403);
+    }
+
+    private function ensureRecordIsInScope(User $actor, SpecialPopulationRecord $record): void
+    {
+        if ($record->family_card_id) {
+            abort_unless($this->scope->allowsFamilyCard($actor, $record->familyCard()->firstOrFail()), 403);
+
+            return;
+        }
+
+        abort_unless($record->resident_id && $this->scope->allowsResident($actor, $record->resident()->firstOrFail()), 403);
     }
 }

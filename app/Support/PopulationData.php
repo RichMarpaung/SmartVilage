@@ -7,22 +7,22 @@ use App\Models\Resident;
 final class PopulationData
 {
     public const FIELDS = [
-        'nik', 'family_card_number', 'full_name', 'photo_path', 'gender', 'blood_type',
+        'nik', 'family_card_number', 'family_card_id', 'full_name', 'nickname', 'photo_path', 'gender', 'blood_type',
         'birth_place', 'birth_date', 'religion', 'citizenship', 'marital_status',
         'marriage_registration_status',
-        'family_relationship', 'occupation', 'education', 'has_disability',
-        'disability_description', 'current_address', 'previous_address', 'village_id',
+        'family_relationship', 'occupation', 'education', 'literacy_code',
+        'current_address', 'previous_address', 'village_id',
         'hamlet_id', 'neighborhood_unit_id', 'resident_status', 'stay_status', 'residing_since',
         'contact_phone', 'contact_email', 'father_name', 'father_nik',
         'mother_name', 'mother_nik', 'has_birth_certificate', 'birth_certificate_number',
         'has_marriage_certificate', 'marriage_certificate_number', 'marriage_date',
         'has_divorce_certificate', 'divorce_certificate_number', 'divorce_date',
         'passport_number', 'passport_expiry_date', 'residence_permit_type',
-        'residence_permit_number', 'residence_permit_expiry_date', 'life_status',
+        'residence_permit_number', 'residence_permit_expiry_date', 'life_status', 'notes',
     ];
 
     public const BOOLEAN_FIELDS = [
-        'has_disability', 'has_birth_certificate', 'has_marriage_certificate',
+        'has_birth_certificate', 'has_marriage_certificate',
         'has_divorce_certificate',
     ];
 
@@ -32,14 +32,13 @@ final class PopulationData
     ];
 
     public const LABELS = [
-        'nik' => 'NIK', 'family_card_number' => 'Nomor KK', 'full_name' => 'Nama Lengkap',
+        'nik' => 'NIK', 'family_card_number' => 'Nomor KK', 'family_card_id' => 'Kartu Keluarga', 'full_name' => 'Nama Lengkap', 'nickname' => 'Nama Panggilan',
         'photo_path' => 'Foto', 'gender' => 'Jenis Kelamin', 'blood_type' => 'Golongan Darah',
         'birth_place' => 'Tempat Lahir', 'birth_date' => 'Tanggal Lahir', 'religion' => 'Agama/Kepercayaan',
         'citizenship' => 'Kewarganegaraan', 'marital_status' => 'Status Perkawinan',
         'marriage_registration_status' => 'Pencatatan Perkawinan',
         'family_relationship' => 'Hubungan dalam Keluarga', 'occupation' => 'Pekerjaan',
-        'education' => 'Pendidikan', 'has_disability' => 'Memiliki Disabilitas',
-        'disability_description' => 'Keterangan Disabilitas', 'current_address' => 'Alamat Sekarang',
+        'education' => 'Pendidikan', 'literacy_code' => 'Kemampuan Membaca Huruf', 'current_address' => 'Alamat Sekarang',
         'previous_address' => 'Alamat Sebelumnya', 'village_id' => 'Desa', 'hamlet_id' => 'Dusun',
         'neighborhood_unit_id' => 'RT/RW', 'resident_status' => 'Status Penduduk',
         'stay_status' => 'Status Tempat Tinggal', 'residing_since' => 'Tinggal Sejak',
@@ -52,7 +51,7 @@ final class PopulationData
         'divorce_date' => 'Tanggal Perceraian', 'passport_number' => 'Nomor Paspor',
         'passport_expiry_date' => 'Masa Berlaku Paspor', 'residence_permit_type' => 'Jenis Izin Tinggal',
         'residence_permit_number' => 'Nomor Izin Tinggal', 'residence_permit_expiry_date' => 'Masa Berlaku Izin Tinggal',
-        'life_status' => 'Status Hidup',
+        'life_status' => 'Status Hidup', 'notes' => 'Catatan Administrasi',
     ];
 
     public static function normalize(array $payload): array
@@ -125,7 +124,7 @@ final class PopulationData
             return $timestamp === false ? (string) $value : date('Y-m-d', $timestamp);
         }
 
-        if (in_array($field, ['village_id', 'hamlet_id', 'neighborhood_unit_id'], true)) {
+        if (in_array($field, ['family_card_id', 'village_id', 'hamlet_id', 'neighborhood_unit_id'], true)) {
             return (string) $value;
         }
 

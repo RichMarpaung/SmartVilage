@@ -116,6 +116,7 @@ class MovementRegistrationsTest extends TestCase
         $operator = User::query()->where('username', 'operator_desa')->firstOrFail();
         $reviewer = User::query()->where('username', 'kasi_pemerintahan')->firstOrFail();
         $localVillage = Village::query()->findOrFail($operator->scope_id);
+        $localHamlet = $localVillage->hamlets()->firstOrFail();
         $origin = Village::query()->whereKeyNot($localVillage->id)->firstOrFail();
         $this->actingAs($operator);
 
@@ -128,6 +129,7 @@ class MovementRegistrationsTest extends TestCase
             ->set('movementForm.gender', 'FEMALE')
             ->set('movementForm.birth_place', 'Makassar')
             ->set('movementForm.birth_date', '1990-01-01')
+            ->set('movementForm.local_hamlet_id', (string) $localHamlet->id)
             ->set('originVillageSearch', $origin->name)
             ->call('selectOriginVillage', $origin->id)
             ->set('movementForm.origin_address', 'Alamat Asal Pendatang')

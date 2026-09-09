@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 #[Fillable([
     'uid', 'village_id', 'letter_number', 'number_year', 'number_sequence',
@@ -54,5 +55,10 @@ class OutgoingLetter extends Model
     public function distributions(): HasMany
     {
         return $this->hasMany(LetterDistribution::class);
+    }
+
+    public function generalAgendaEntry(): HasOne
+    {
+        return $this->hasOne(GeneralAgendaEntry::class);
     }
 }

@@ -2,6 +2,7 @@
 
 namespace App\Livewire;
 
+use App\Actions\ManageArchiveFolders;
 use App\Actions\ManageIncomingLetter;
 use App\Livewire\Concerns\InteractsWithAdministrationVillage;
 use App\Models\IncomingLetter;
@@ -35,6 +36,8 @@ class IncomingLetters extends Component
     public array $dispositionForm = ['recipient_id' => '', 'instruction' => '', 'due_date' => '', 'priority' => 'NORMAL'];
 
     public string $completionNote = '';
+
+    public string $archiveFolderId = '';
 
     public ?string $notice = null;
 
@@ -114,8 +117,10 @@ class IncomingLetters extends Component
 
     public function showDetail(string $uid): void
     {
-        $this->scopedLetters()->where('uid', $uid)->firstOrFail();
+        $letter = $this->scopedLetters()->where('uid', $uid)->firstOrFail();
         $this->detailUid = $uid;
+        $this->archiveFolderId = (string) app(ManageArchiveFolders::class)
+            ->defaultFolder($letter->village_id, 'INCOMING_LETTER')->id;
         $this->notice = null;
         $this->resetValidation();
     }
@@ -157,7 +162,8 @@ class IncomingLetters extends Component
 
     public function archive(ManageIncomingLetter $workflow): void
     {
-        $workflow->archive($this->user(), $this->detailLetter());
+        $this->validate(['archiveFolderId' => ['required', 'integer', 'exists:archive_folders,id']]);
+        $workflow->archive($this->user(), $this->detailLetter(), (int) $this->archiveFolderId);
         $this->notice = 'Surat masuk berhasil diarsipkan.';
     }
 
@@ -174,6 +180,7 @@ class IncomingLetters extends Component
             ->when($this->status, fn ($builder) => $builder->where('status', $this->status))
             ->latest('received_date');
         $detail = $this->detailUid ? (clone $query)->where('uid', $this->detailUid)->firstOrFail() : null;
+
         return view('livewire.incoming-letters', [
             'letters' => $query->paginate(10),
             'detail' => $detail,
@@ -185,6 +192,7 @@ class IncomingLetters extends Component
             'canRegister' => $user->hasPermission('surat_masuk.register'),
             'canDisposition' => $user->hasPermission('disposisi.create'),
             'canArchive' => $user->hasPermission('surat_masuk.archive'),
+            'archiveFolderOptions' => $detail ? app(ManageArchiveFolders::class)->options($detail->village_id) : [],
             'villageOptions' => $this->administrationVillageOptions($scope),
             'requiresVillageSelection' => $this->requiresAdministrationVillageSelection(),
         ]);

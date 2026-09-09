@@ -6,9 +6,10 @@ use App\Models\Concerns\HasUid;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 #[Fillable([
-    'uid', 'village_id', 'position_id', 'resident_id', 'source_type',
+    'uid', 'village_id', 'position_id', 'hamlet_id', 'community_unit_id', 'neighborhood_unit_id', 'village_organization_id', 'resident_id', 'source_type',
     'official_name', 'position_name', 'niap', 'nip', 'gender', 'birth_place',
     'birth_date', 'religion', 'rank_grade', 'last_education', 'appointment_type',
     'appointment_decision_number', 'appointment_decision_date', 'started_at',
@@ -76,6 +77,31 @@ class VillageOfficialAssignment extends Model
     public function resident(): BelongsTo
     {
         return $this->belongsTo(Resident::class)->withTrashed();
+    }
+
+    public function hamlet(): BelongsTo
+    {
+        return $this->belongsTo(Hamlet::class);
+    }
+
+    public function communityUnit(): BelongsTo
+    {
+        return $this->belongsTo(CommunityUnit::class);
+    }
+
+    public function neighborhoodUnit(): BelongsTo
+    {
+        return $this->belongsTo(NeighborhoodUnit::class);
+    }
+
+    public function villageOrganization(): BelongsTo
+    {
+        return $this->belongsTo(VillageOrganization::class);
+    }
+
+    public function accessGrants(): HasMany
+    {
+        return $this->hasMany(OfficialAccessGrant::class);
     }
 
     public function creator(): BelongsTo

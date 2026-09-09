@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Models\Concerns\HasUid;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -35,6 +36,14 @@ class SpecialPopulationRecord extends Model
             'approved_at' => 'datetime',
             'rejected_at' => 'datetime',
         ];
+    }
+
+    public function scopeActiveDisability(Builder $query): Builder
+    {
+        return $query->where('category', 'DISABILITY')
+            ->where('status', 'APPROVED')
+            ->where(fn (Builder $dates) => $dates->whereNull('valid_from')->orWhereDate('valid_from', '<=', today()))
+            ->where(fn (Builder $dates) => $dates->whereNull('valid_until')->orWhereDate('valid_until', '>=', today()));
     }
 
     public function resident(): BelongsTo

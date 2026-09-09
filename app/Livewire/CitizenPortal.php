@@ -25,7 +25,7 @@ class CitizenPortal extends Component
 
     public function render(): View
     {
-        $user = $this->user()->load(['resident.village.district.regency.province', 'resident.hamlet', 'resident.neighborhoodUnit', 'resident.familyCard.head']);
+        $user = $this->user()->load(['resident.village.district.regency.province', 'resident.hamlet', 'resident.neighborhoodUnit', 'resident.familyCard.head', 'resident.specialPopulationRecords' => fn ($query) => $query->activeDisability()->orderBy('classification')]);
         $resident = $user->resident;
         [$profileCompletion, $missingProfileFields] = $this->profileCompleteness($resident);
 
