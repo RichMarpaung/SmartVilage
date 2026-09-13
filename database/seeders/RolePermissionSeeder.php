@@ -28,6 +28,14 @@ class RolePermissionSeeder extends Seeder
             'ketua_rw' => ['Ketua RW', 'Mengakses informasi operasional terbatas pada RW yang dipimpin.'],
             'ketua_rt' => ['Ketua RT', 'Mengakses informasi operasional terbatas pada RT yang dipimpin.'],
             'masyarakat' => ['Masyarakat', 'Mengakses portal warga dan membuat pengajuan pelayanan publik.'],
+            'direktur_bumdes' => ['Direktur BUM Desa', 'Mengelola dan menyetujui kegiatan usaha BUM Desa.'],
+            'sekretaris_bumdes' => ['Sekretaris BUM Desa', 'Mengelola profil, unit, pengurus, dan administrasi usaha.'],
+            'bendahara_bumdes' => ['Bendahara BUM Desa', 'Mengelola kas, transaksi, jurnal, dan laporan BUM Desa.'],
+            'manajer_unit_bumdes' => ['Manajer Unit BUM Desa', 'Mengelola produk, persediaan, pembelian, dan penjualan unit usaha.'],
+            'kasir_bumdes' => ['Kasir BUM Desa', 'Mencatat penjualan dan penerimaan pembayaran.'],
+            'pengawas_bumdes' => ['Pengawas BUM Desa', 'Memantau laporan dan audit BUM Desa.'],
+            'penyuluh_pertanian' => ['Penyuluh Pertanian Lapangan', 'Mengelola data teknis pertanian dan memverifikasi pengajuan bantuan.'],
+            'ketua_kelompok_tani' => ['Ketua Kelompok Tani', 'Melihat data kelompok dan mengajukan bantuan pertanian.'],
         ];
 
         $roleModels = collect($roles)->mapWithKeys(fn ($role, $code) => [
@@ -46,7 +54,7 @@ class RolePermissionSeeder extends Seeder
         }
 
         Permission::query()
-            ->whereIn('module', ['master_data', 'masyarakat', 'population', 'administrasi_penduduk', 'pelayanan_publik', 'administrasi_desa', 'keputusan_kepala_desa', 'aparatur_pemerintah_desa', 'tanah_di_desa', 'buku_agenda', 'buku_ekspedisi', 'buku_lembaran_berita', 'gis_wilayah', 'keuangan_desa', 'apbdes', 'pendapatan_keuangan', 'pengeluaran_keuangan', 'kas_desa', 'laporan_keuangan', 'inventaris_desa', 'tanah_kas_desa', 'laporan', 'pengaturan'])
+            ->whereIn('module', ['master_data', 'masyarakat', 'population', 'administrasi_penduduk', 'pelayanan_publik', 'administrasi_desa', 'keputusan_kepala_desa', 'aparatur_pemerintah_desa', 'tanah_di_desa', 'buku_agenda', 'buku_ekspedisi', 'buku_lembaran_berita', 'gis_wilayah', 'keuangan_desa', 'apbdes', 'pendapatan_keuangan', 'pengeluaran_keuangan', 'kas_desa', 'laporan_keuangan', 'inventaris_desa', 'aset_desa', 'tanah_kas_desa', 'laporan', 'pengaturan'])
             ->whereNotIn('code', $permissions->keys())
             ->delete();
 
@@ -197,7 +205,30 @@ class RolePermissionSeeder extends Seeder
             ],
             'ketua_rw' => ['administrasi_desa.view', 'profil_desa.view', 'wilayah_administrasi.view', 'pemerintah_desa.view'],
             'ketua_rt' => ['administrasi_desa.view', 'profil_desa.view', 'wilayah_administrasi.view', 'pemerintah_desa.view'],
+            'direktur_bumdes' => ['bumdes.view', 'bumdes.manage', 'bumdes.operate', 'bumdes.finance', 'bumdes.approve', 'bumdes.audit', 'bumdes.export'],
+            'sekretaris_bumdes' => ['bumdes.view', 'bumdes.manage', 'bumdes.operate'],
+            'bendahara_bumdes' => ['bumdes.view', 'bumdes.finance', 'bumdes.audit', 'bumdes.export'],
+            'manajer_unit_bumdes' => ['bumdes.view', 'bumdes.operate'],
+            'kasir_bumdes' => ['bumdes.view', 'bumdes.operate'],
+            'pengawas_bumdes' => ['bumdes.view', 'bumdes.audit', 'bumdes.export'],
+            'penyuluh_pertanian' => ['pertanian.view', 'pertanian.manage', 'pertanian.verify', 'pertanian.export'],
+            'ketua_kelompok_tani' => ['pertanian.view', 'pertanian.submit'],
         ];
+
+        foreach (['admin_kabupaten', 'admin_kecamatan'] as $roleCode) {
+            $rolePermissionMap[$roleCode] = [...$rolePermissionMap[$roleCode], 'pertanian.view', 'pertanian.export'];
+        }
+        $rolePermissionMap['kepala_desa'] = [...$rolePermissionMap['kepala_desa'], 'pertanian.view', 'pertanian.approve', 'pertanian.export'];
+        $rolePermissionMap['sekretaris_desa'] = [...$rolePermissionMap['sekretaris_desa'], 'pertanian.view', 'pertanian.verify', 'pertanian.export'];
+        $rolePermissionMap['operator_desa'] = [...$rolePermissionMap['operator_desa'], 'pertanian.view', 'pertanian.manage', 'pertanian.submit', 'pertanian.distribute', 'pertanian.export'];
+
+        foreach (['admin_kabupaten', 'admin_kecamatan'] as $roleCode) {
+            $rolePermissionMap[$roleCode] = [...$rolePermissionMap[$roleCode], 'bumdes.view', 'bumdes.audit', 'bumdes.export'];
+        }
+        $rolePermissionMap['kepala_desa'] = [...$rolePermissionMap['kepala_desa'], 'bumdes.view', 'bumdes.approve', 'bumdes.audit', 'bumdes.export'];
+        foreach (['sekretaris_desa', 'kaur_keuangan', 'operator_desa'] as $roleCode) {
+            $rolePermissionMap[$roleCode] = [...$rolePermissionMap[$roleCode], 'bumdes.view'];
+        }
 
         $administrationAccess = [
             'super_admin' => ['profil_desa.view', 'profil_desa.manage', 'profil_desa.submit', 'profil_desa.approve', 'profil_desa.export', 'wilayah_administrasi.view', 'wilayah_administrasi.manage', 'wilayah_administrasi.export', 'pemerintah_desa.view', 'pemerintah_desa.manage', 'lembaga_desa.view', 'lembaga_desa.manage'],
@@ -244,6 +275,14 @@ class RolePermissionSeeder extends Seeder
         ];
         foreach ($financeAccess as $roleCode => $codes) {
             $rolePermissionMap[$roleCode] = array_values(array_unique([...$rolePermissionMap[$roleCode], ...$codes]));
+        }
+
+        $assetRead = ['keuangan_desa.view', 'aset_desa.view', 'aset_desa.export'];
+        foreach (['admin_kabupaten', 'admin_kecamatan', 'kepala_desa'] as $roleCode) {
+            $rolePermissionMap[$roleCode] = array_values(array_unique([...$rolePermissionMap[$roleCode], ...$assetRead]));
+        }
+        foreach (['sekretaris_desa', 'kaur_tata_usaha', 'kaur_keuangan', 'operator_desa'] as $roleCode) {
+            $rolePermissionMap[$roleCode] = array_values(array_unique([...$rolePermissionMap[$roleCode], ...$assetRead, 'aset_desa.manage']));
         }
 
         foreach ($rolePermissionMap as $roleCode => $permissionCodes) {

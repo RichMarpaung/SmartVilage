@@ -1,0 +1,117 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Livewire\Dashboard;
+use App\Livewire\VillageAssets;
+use App\Models\AssetCategory;
+use App\Models\AssetLocation;
+use App\Models\User;
+use App\Models\Village;
+use App\Models\VillageAsset;
+use Database\Seeders\DatabaseSeeder;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Livewire\Livewire;
+use Tests\TestCase;
+
+class VillageAssetsTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->seed(DatabaseSeeder::class);
+    }
+
+    public function test_operator_can_create_location_and_register_assets_with_automatic_numbers(): void
+    {
+        $operator = $this->activate('operator_desa');
+        $category = AssetCategory::query()->where('code', 'KIB-B')->firstOrFail();
+
+        Livewire::test(VillageAssets::class)
+            ->call('openLocationForm')
+            ->set('locationForm.code', 'KANTOR-01')
+            ->set('locationForm.name', 'Kantor Desa · Ruang Pelayanan')
+            ->call('saveLocation')
+            ->assertHasNoErrors()
+            ->assertSee('Lokasi aset berhasil ditambahkan.');
+
+        $location = AssetLocation::query()->sole();
+        $component = Livewire::test(VillageAssets::class);
+        foreach (['Laptop Pelayanan', 'Printer Pelayanan'] as $name) {
+            $component->call('openCreate')
+                ->set('form.asset_category_id', $category->id)
+                ->set('form.asset_location_id', $location->id)
+                ->set('form.name', $name)
+                ->set('form.acquired_at', '2026-09-09')
+                ->set('form.acquisition_source', 'PURCHASE')
+                ->set('form.acquisition_value', '12500000')
+                ->call('save')->assertHasNoErrors();
+        }
+
+        $numbers = VillageAsset::query()->orderBy('id')->pluck('inventory_number');
+        $villageCode = Village::query()->whereKey($operator->scope_id)->value('code');
+        $this->assertSame('AS-'.$villageCode.'-KIB-B-2026-00001', $numbers[0]);
+        $this->assertSame('AS-'.$villageCode.'-KIB-B-2026-00002', $numbers[1]);
+        $this->assertDatabaseCount('asset_histories', 2);
+        $this->assertDatabaseHas('user_activity_logs', ['actor_id' => $operator->id, 'action' => 'VILLAGE_ASSET_CREATED']);
+    }
+
+    public function test_asset_update_records_business_history_and_preserves_inventory_number(): void
+    {
+        $operator = $this->activate('operator_desa');
+        $category = AssetCategory::query()->firstOrFail();
+        $location = AssetLocation::query()->create(['village_id' => $operator->scope_id, 'code' => 'GDG', 'name' => 'Gudang', 'is_active' => true, 'created_by' => $operator->id]);
+
+        $component = Livewire::test(VillageAssets::class)->call('openCreate')
+            ->set('form.asset_category_id', $category->id)->set('form.asset_location_id', $location->id)
+            ->set('form.name', 'Peralatan Uji')->set('form.acquired_at', '2026-01-10')
+            ->set('form.acquisition_value', 1000)->call('save')->assertHasNoErrors();
+        $asset = VillageAsset::query()->sole();
+        $number = $asset->inventory_number;
+
+        $component->call('openEdit', $asset->uid)->set('form.condition', 'LIGHT_DAMAGE')->call('save')->assertHasNoErrors();
+
+        $this->assertSame($number, $asset->fresh()->inventory_number);
+        $this->assertSame('LIGHT_DAMAGE', $asset->fresh()->condition);
+        $this->assertDatabaseCount('asset_histories', 2);
+        $this->assertDatabaseHas('asset_histories', ['village_asset_id' => $asset->id, 'event' => 'UPDATED']);
+    }
+
+    public function test_location_must_belong_to_the_same_village(): void
+    {
+        $operator = $this->activate('operator_desa');
+        $outsideUser = User::query()->where('username', 'super_admin')->firstOrFail();
+        $outsideVillage = Village::query()->whereKeyNot($operator->scope_id)->firstOrFail();
+        $outsideLocation = AssetLocation::query()->create(['village_id' => $outsideVillage->id, 'code' => 'LUAR', 'name' => 'Lokasi Luar', 'is_active' => true, 'created_by' => $outsideUser->id]);
+
+        $this->expectException(ModelNotFoundException::class);
+        Livewire::test(VillageAssets::class)->call('openCreate')
+            ->set('form.asset_category_id', AssetCategory::query()->value('id'))
+            ->set('form.asset_location_id', $outsideLocation->id)->set('form.name', 'Aset Tidak Sah')
+            ->set('form.acquired_at', '2026-01-10')->set('form.acquisition_value', 1000)->call('save');
+    }
+
+    public function test_authorized_roles_see_menu_and_can_print_the_register(): void
+    {
+        $operator = $this->activate('operator_desa');
+        $this->assertTrue($operator->hasPermission('aset_desa.view'));
+        $this->assertTrue($operator->hasPermission('aset_desa.manage'));
+        $this->assertTrue($operator->hasPermission('aset_desa.export'));
+
+        Livewire::test(Dashboard::class)->assertSee('Register Aset Desa')->call('showPage', 'finance_assets')->assertSee('Catat setiap unit aset');
+        $this->get(route('village-assets.print'))->assertOk()->assertHeader('content-type', 'application/pdf');
+        $this->assertDatabaseHas('user_activity_logs', ['action' => 'VILLAGE_ASSET_REGISTER_PRINTED', 'village_id' => $operator->scope_id]);
+    }
+
+    private function activate(string $username): User
+    {
+        $user = User::query()->where('username', $username)->firstOrFail();
+        $this->actingAs($user);
+        session(['smart_village_role' => 'village', 'smart_village_role_code' => $username, 'smart_village_user_name' => $user->name]);
+
+        return $user;
+    }
+}

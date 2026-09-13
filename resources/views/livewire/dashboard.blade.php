@@ -328,10 +328,16 @@
                     <livewire:population-reconciliations />
                 @elseif ($activePage === 'population_reports')
                     <livewire:population-reports />
+                @elseif ($activePage === 'finance_assets')
+                    <livewire:village-assets />
                 @elseif ($activePage === 'finance_inventory')
                     <livewire:village-inventories />
                 @elseif ($activePage === 'finance_village_land')
                     <livewire:village-cash-lands />
+                @elseif (str_starts_with($activePage, 'bumdes_'))
+                    <livewire:bumdes-workspace :section="$activePage" :key="$activePage" />
+                @elseif (str_starts_with($activePage, 'agriculture_'))
+                    <livewire:agriculture-workspace :section="$activePage" :key="$activePage" />
                 @elseif (in_array($activePage, ['finance_budget', 'finance_receipts', 'finance_expenses', 'finance_cash_book', 'finance_reports']))
                     <livewire:village-finance :section="$activePage" :key="$activePage" />
                 @elseif (in_array($activePage, ['administration_government', 'administration_organization', 'administration_officials']))

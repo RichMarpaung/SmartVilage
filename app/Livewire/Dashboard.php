@@ -294,7 +294,11 @@ class Dashboard extends Component
     private function pageTitle(): string
     {
         if ($this->role !== 'citizen') {
-            return str_starts_with($this->activePage, 'master_') ? 'Master Data' : (str_starts_with($this->activePage, 'user_') ? 'Manajemen Pengguna' : (str_starts_with($this->activePage, 'population_') ? 'Kependudukan' : (str_starts_with($this->activePage, 'public_service_') ? 'Pelayanan Publik' : (str_starts_with($this->activePage, 'administration_') ? 'Administrasi Desa' : (str_starts_with($this->activePage, 'finance_') ? 'Keuangan Desa' : 'Dashboard')))));
+            if (str_starts_with($this->activePage, 'agriculture_')) {
+                return 'Pertanian';
+            }
+
+            return str_starts_with($this->activePage, 'master_') ? 'Master Data' : (str_starts_with($this->activePage, 'user_') ? 'Manajemen Pengguna' : (str_starts_with($this->activePage, 'population_') ? 'Kependudukan' : (str_starts_with($this->activePage, 'public_service_') ? 'Pelayanan Publik' : (str_starts_with($this->activePage, 'administration_') ? 'Administrasi Desa' : (str_starts_with($this->activePage, 'finance_') ? 'Keuangan Desa' : (str_starts_with($this->activePage, 'bumdes_') ? 'BUM Desa' : 'Dashboard'))))));
         }
 
         $activeMenu = collect($this->config['menus'])
@@ -519,6 +523,7 @@ class Dashboard extends Component
             ['permission' => 'pengeluaran_keuangan.view', 'key' => 'finance_expenses', 'label' => 'Pengeluaran', 'icon' => 'arrow-right'],
             ['permission' => 'kas_desa.view', 'key' => 'finance_cash_book', 'label' => 'Buku Kas Umum', 'icon' => 'file'],
             ['permission' => 'laporan_keuangan.view', 'key' => 'finance_reports', 'label' => 'Laporan', 'icon' => 'folder'],
+            ['permission' => 'aset_desa.view', 'key' => 'finance_assets', 'label' => 'Register Aset Desa', 'icon' => 'folder'],
             ['permission' => 'inventaris_desa.view', 'key' => 'finance_inventory', 'label' => 'Inventaris & Kekayaan Desa', 'icon' => 'folder'],
             ['permission' => 'tanah_kas_desa.view', 'key' => 'finance_village_land', 'label' => 'Tanah Kas Desa', 'icon' => 'map'],
         ])->filter(fn (array $item) => $user?->hasPermission($item['permission']))
@@ -533,6 +538,50 @@ class Dashboard extends Component
             'label' => 'Keuangan Desa',
             'icon' => 'chart',
             'children' => $children,
+        ];
+    }
+
+    private function bumdesMenu(): array
+    {
+        return [
+            'key' => 'bumdes',
+            'label' => 'BUM Desa',
+            'icon' => 'building',
+            'children' => collect([
+                ['key' => 'bumdes_dashboard', 'label' => 'Dashboard', 'icon' => 'chart', 'permission_any' => ['bumdes.manage', 'bumdes.finance', 'bumdes.approve', 'bumdes.audit', 'bumdes.export']],
+                ['key' => 'bumdes_profile', 'label' => 'Profil & Unit Usaha', 'icon' => 'building'],
+                ['key' => 'bumdes_parties', 'label' => 'Pelanggan & Supplier', 'icon' => 'users'],
+                ['key' => 'bumdes_products', 'label' => 'Produk & Jasa', 'icon' => 'folder'],
+                ['key' => 'bumdes_inventory', 'label' => 'Persediaan', 'icon' => 'folder'],
+                ['key' => 'bumdes_sales', 'label' => 'Penjualan', 'icon' => 'arrow-right'],
+                ['key' => 'bumdes_purchases', 'label' => 'Pembelian', 'icon' => 'file-plus'],
+                ['key' => 'bumdes_cash', 'label' => 'Kas & Bank', 'icon' => 'chart', 'permission_any' => ['bumdes.finance', 'bumdes.approve', 'bumdes.audit', 'bumdes.export']],
+                ['key' => 'bumdes_assets', 'label' => 'Aset BUM Desa', 'icon' => 'folder', 'permission_any' => ['bumdes.manage', 'bumdes.approve', 'bumdes.audit']],
+                ['key' => 'bumdes_reports', 'label' => 'Laporan', 'icon' => 'file', 'permission_any' => ['bumdes.finance', 'bumdes.approve', 'bumdes.audit', 'bumdes.export']],
+                ['key' => 'bumdes_audit', 'label' => 'Audit Trail', 'icon' => 'shield', 'permission_any' => ['bumdes.audit']],
+            ])->filter(fn (array $item) => ! isset($item['permission_any']) || collect($item['permission_any'])->contains(fn (string $permission) => $this->hasPermission($permission)))
+                ->map(function (array $item): array {
+                    unset($item['permission_any']);
+
+                    return $item;
+                })->values()->all(),
+        ];
+    }
+
+    private function agricultureMenu(): array
+    {
+        return [
+            'key' => 'agriculture', 'label' => 'Pertanian', 'icon' => 'leaf',
+            'children' => [
+                ['key' => 'agriculture_dashboard', 'label' => 'Dashboard', 'icon' => 'chart'],
+                ['key' => 'agriculture_farmers', 'label' => 'Data Petani', 'icon' => 'users'],
+                ['key' => 'agriculture_groups', 'label' => 'Kelompok Tani', 'icon' => 'building'],
+                ['key' => 'agriculture_lands', 'label' => 'Lahan Pertanian', 'icon' => 'map'],
+                ['key' => 'agriculture_seasons', 'label' => 'Musim Tanam', 'icon' => 'calendar'],
+                ['key' => 'agriculture_cultivations', 'label' => 'Tanam & Panen', 'icon' => 'leaf'],
+                ['key' => 'agriculture_assistance', 'label' => 'Bantuan Pertanian', 'icon' => 'spark'],
+                ['key' => 'agriculture_reports', 'label' => 'Laporan', 'icon' => 'file'],
+            ],
         ];
     }
 
@@ -1078,6 +1127,8 @@ class Dashboard extends Component
                     ...($this->canViewPublicServices() ? [$this->publicServiceMenu()] : []),
                     ...($this->canViewAdministration() ? [$this->administrationMenu()] : []),
                     ...($this->canViewFinance() ? [$this->financeMenu()] : []),
+                    ...($this->hasPermission('bumdes.view') ? [$this->bumdesMenu()] : []),
+                    ...($this->hasPermission('pertanian.view') ? [$this->agricultureMenu()] : []),
                     [
                         'key' => 'user_management',
                         'label' => 'Manajemen Pengguna',
@@ -1150,6 +1201,8 @@ class Dashboard extends Component
                     ...($this->canViewPopulation() ? [$this->populationMenu()] : []),
                     ...($this->canViewAdministration() ? [$this->administrationMenu()] : []),
                     ...($this->canViewFinance() ? [$this->financeMenu()] : []),
+                    ...($this->hasPermission('bumdes.view') ? [$this->bumdesMenu()] : []),
+                    ...($this->hasPermission('pertanian.view') ? [$this->agricultureMenu()] : []),
                 ],
                 'stats' => [],
                 'activities' => [],
@@ -1172,6 +1225,8 @@ class Dashboard extends Component
                     ...($this->canViewPopulation() ? [$this->populationMenu()] : []),
                     ...($this->canViewAdministration() ? [$this->administrationMenu()] : []),
                     ...($this->canViewFinance() ? [$this->financeMenu()] : []),
+                    ...($this->hasPermission('bumdes.view') ? [$this->bumdesMenu()] : []),
+                    ...($this->hasPermission('pertanian.view') ? [$this->agricultureMenu()] : []),
                 ],
                 'stats' => $districtDashboard['stats'],
                 'activities' => $districtDashboard['activities'],
@@ -1194,6 +1249,8 @@ class Dashboard extends Component
                     ...($this->canViewPopulation() ? [$this->populationMenu()] : []),
                     ...($this->canViewAdministration() ? [$this->administrationMenu()] : []),
                     ...($this->canViewFinance() ? [$this->financeMenu()] : []),
+                    ...($this->hasPermission('bumdes.view') ? [$this->bumdesMenu()] : []),
+                    ...($this->hasPermission('pertanian.view') ? [$this->agricultureMenu()] : []),
                 ],
                 'stats' => $regencyDashboard['stats'],
                 'activities' => $regencyDashboard['activities'],
@@ -1313,7 +1370,7 @@ class Dashboard extends Component
             && $user->hasPermission('keuangan_desa.view')
             && collect([
                 'apbdes.view', 'pendapatan_keuangan.view', 'pengeluaran_keuangan.view',
-                'kas_desa.view', 'laporan_keuangan.view', 'inventaris_desa.view', 'tanah_kas_desa.view',
+                'kas_desa.view', 'laporan_keuangan.view', 'aset_desa.view', 'inventaris_desa.view', 'tanah_kas_desa.view',
             ])->contains(fn (string $permission) => $user->hasPermission($permission));
     }
 

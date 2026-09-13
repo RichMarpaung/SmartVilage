@@ -13,7 +13,7 @@ class VillageOrganization extends Model
 {
     use HasUid;
 
-    public const TYPES = ['LPM' => 'LPM', 'PKK' => 'PKK', 'YOUTH' => 'Karang Taruna', 'LINMAS' => 'Linmas', 'POSYANDU' => 'Posyandu', 'BUMDES' => 'BUMDes'];
+    public const TYPES = ['LPM' => 'LPM', 'PKK' => 'PKK', 'YOUTH' => 'Karang Taruna', 'LINMAS' => 'Linmas', 'POSYANDU' => 'Posyandu', 'BUMDES' => 'BUMDes', 'FARMER_GROUP' => 'Kelompok Tani'];
 
     protected function casts(): array
     {
