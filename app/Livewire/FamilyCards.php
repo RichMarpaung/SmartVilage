@@ -993,7 +993,7 @@ class FamilyCards extends Component
             'sanitation', 'electricity_source', 'cooking_fuel', 'asset_notes',
             'social_assistance_notes', 'health_notes', 'notes',
         ];
-        $previous = $latest ? collect($latest->getAttributes())->only($fields)->all() : [];
+        $previous = $latest ? $latest->only($fields) : [];
 
         return [
             'assessed_at' => now()->format('Y-m-d'),
@@ -1002,13 +1002,13 @@ class FamilyCards extends Component
             'enumerator_name' => $this->user()->name,
             'monthly_income' => '',
             'monthly_expense' => '',
-            'dwelling_status' => 'OWNED',
+            'dwelling_status' => '',
             'floor_material' => '',
             'wall_material' => '',
             'roof_material' => '',
-            'drinking_water_source' => 'PIPED',
-            'sanitation' => 'PRIVATE',
-            'electricity_source' => 'PLN_METER',
+            'drinking_water_source' => '',
+            'sanitation' => '',
+            'electricity_source' => '',
             'cooking_fuel' => '',
             'asset_notes' => '',
             'social_assistance_notes' => '',

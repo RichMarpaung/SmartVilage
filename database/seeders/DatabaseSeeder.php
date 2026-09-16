@@ -19,6 +19,10 @@ class DatabaseSeeder extends Seeder
             LocalAreaSeeder::class,
             RolePermissionSeeder::class,
             MasterDataSeeder::class,
+            FisheryMasterDataSeeder::class,
+            UmkmMasterDataSeeder::class,
+            TourismMasterDataSeeder::class,
+            StuntingPermissionSeeder::class,
         ]);
 
         if (app()->environment(['local', 'testing'])) {

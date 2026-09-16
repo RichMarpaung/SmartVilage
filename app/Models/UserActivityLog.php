@@ -3,7 +3,9 @@
 namespace App\Models;
 
 use App\Models\Concerns\HasUid;
+use App\Support\SensitiveData;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
@@ -22,6 +24,33 @@ class UserActivityLog extends Model
     protected function casts(): array
     {
         return ['before_payload' => 'array', 'after_payload' => 'array', 'occurred_at' => 'datetime'];
+    }
+
+    protected function beforePayload(): Attribute
+    {
+        return $this->safePayload();
+    }
+
+    protected function afterPayload(): Attribute
+    {
+        return $this->safePayload();
+    }
+
+    private function safePayload(): Attribute
+    {
+        return Attribute::make(
+            get: function ($value): ?array {
+                $payload = is_string($value) ? json_decode($value, true) : $value;
+                if (! is_array($payload)) {
+                    return null;
+                }
+                if ($this->subject_type === FamilySocioeconomicProfile::class && array_key_exists('notes', $payload)) {
+                    $payload['notes'] = '[REDACTED]';
+                }
+
+                return SensitiveData::sanitizePayload($payload);
+            },
+        );
     }
 
     public function actor(): BelongsTo

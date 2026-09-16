@@ -29,6 +29,8 @@ class PopulationReconciliations extends Component
 
     public string $confirmedNik = '';
 
+    public string $confirmedFamilyCardNumber = '';
+
     public $evidence = null;
 
     public ?string $notice = null;
@@ -50,6 +52,7 @@ class PopulationReconciliations extends Component
         $this->selectedUid = $uid;
         $this->externalReference = '';
         $this->confirmedNik = '';
+        $this->confirmedFamilyCardNumber = '';
         $this->evidence = null;
         $this->resetValidation();
     }
@@ -71,15 +74,21 @@ class PopulationReconciliations extends Component
         if ($subject instanceof BirthRegistration && blank($subject->child_nik)) {
             $rules['confirmedNik'] = ['required', 'digits:16'];
         }
+        if ($subject instanceof MovementRegistration) {
+            $rules['confirmedFamilyCardNumber'] = ['nullable', 'digits:16'];
+        }
         $this->validate($rules);
 
         $evidencePath = $this->evidence?->store('population/reconciliations/'.now()->format('Y/m'), 'local');
         try {
-            $reconciliation = $subject->reconciliation ?: $workflow->prepare(
+            $reconciliation = $workflow->prepare(
                 $this->user(),
                 $subject,
                 $this->externalReference,
-                $this->confirmedNik ? ['nik' => $this->confirmedNik] : [],
+                array_filter([
+                    'nik' => $subject instanceof BirthRegistration ? $this->confirmedNik : null,
+                    'family_card_number' => $subject instanceof MovementRegistration ? $this->confirmedFamilyCardNumber : null,
+                ], fn ($value) => filled($value)),
                 $evidencePath,
             );
             $workflow->reconcile($this->user(), $reconciliation);

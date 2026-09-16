@@ -5,6 +5,7 @@ namespace App\Actions;
 use App\Jobs\GeneratePopulationReportExport;
 use App\Models\ReportExport;
 use App\Models\User;
+use App\Support\PopulationExportAccess;
 use App\Support\PopulationReportData;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -32,6 +33,7 @@ class RequestPopulationReportExport
             $export = ReportExport::query()->create([
                 'user_id' => $actor->id,
                 'active_role_code' => $actor->activeRoleCode(),
+                'access_scope' => PopulationExportAccess::snapshot($actor),
                 'report_type' => 'POPULATION',
                 'format' => strtolower($format),
                 'filters' => $filters,

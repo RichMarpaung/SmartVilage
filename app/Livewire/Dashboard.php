@@ -293,9 +293,21 @@ class Dashboard extends Component
 
     private function pageTitle(): string
     {
+        if (str_starts_with($this->activePage, 'stunting_')) {
+            return 'Stunting';
+        }
         if ($this->role !== 'citizen') {
             if (str_starts_with($this->activePage, 'agriculture_')) {
                 return 'Pertanian';
+            }
+            if (str_starts_with($this->activePage, 'fishery_')) {
+                return 'Perikanan';
+            }
+            if (str_starts_with($this->activePage, 'umkm_')) {
+                return 'UMKM';
+            }
+            if (str_starts_with($this->activePage, 'tourism_')) {
+                return 'Pariwisata Desa';
             }
 
             return str_starts_with($this->activePage, 'master_') ? 'Master Data' : (str_starts_with($this->activePage, 'user_') ? 'Manajemen Pengguna' : (str_starts_with($this->activePage, 'population_') ? 'Kependudukan' : (str_starts_with($this->activePage, 'public_service_') ? 'Pelayanan Publik' : (str_starts_with($this->activePage, 'administration_') ? 'Administrasi Desa' : (str_starts_with($this->activePage, 'finance_') ? 'Keuangan Desa' : (str_starts_with($this->activePage, 'bumdes_') ? 'BUM Desa' : 'Dashboard'))))));
@@ -583,6 +595,72 @@ class Dashboard extends Component
                 ['key' => 'agriculture_reports', 'label' => 'Laporan', 'icon' => 'file'],
             ],
         ];
+    }
+
+    private function fisheryMenu(): array
+    {
+        return [
+            'key' => 'fishery', 'label' => 'Perikanan', 'icon' => 'spark',
+            'children' => [
+                ['key' => 'fishery_dashboard', 'label' => 'Dashboard', 'icon' => 'chart'],
+                ['key' => 'fishery_actors', 'label' => 'Pelaku Perikanan', 'icon' => 'users'],
+                ['key' => 'fishery_groups', 'label' => 'Kelompok Perikanan', 'icon' => 'building'],
+                ['key' => 'fishery_vessels', 'label' => 'Armada & Alat Tangkap', 'icon' => 'folder'],
+                ['key' => 'fishery_facilities', 'label' => 'Unit Budidaya', 'icon' => 'map'],
+                ['key' => 'fishery_capture', 'label' => 'Produksi Tangkap', 'icon' => 'chart'],
+                ['key' => 'fishery_culture', 'label' => 'Produksi Budidaya', 'icon' => 'leaf'],
+                ['key' => 'fishery_assistance', 'label' => 'Bantuan Perikanan', 'icon' => 'spark'],
+                ['key' => 'fishery_reports', 'label' => 'Laporan', 'icon' => 'file'],
+            ],
+        ];
+    }
+
+    private function umkmMenu(): array
+    {
+        return [
+            'key' => 'umkm', 'label' => 'UMKM', 'icon' => 'building',
+            'children' => collect([
+                ['key' => 'umkm_dashboard', 'label' => 'Dashboard', 'icon' => 'chart'],
+                ['key' => 'umkm_businesses', 'label' => 'Data Usaha', 'icon' => 'building'],
+                ['key' => 'umkm_legalities', 'label' => 'Legalitas Usaha', 'icon' => 'shield'],
+                ['key' => 'umkm_products', 'label' => 'Produk & Jasa', 'icon' => 'folder'],
+                ['key' => 'umkm_metrics', 'label' => 'Perkembangan Bulanan', 'icon' => 'chart'],
+                ['key' => 'umkm_reports', 'label' => 'Laporan', 'icon' => 'file', 'permission' => 'umkm.export'],
+                ['key' => 'umkm_audit', 'label' => 'Audit Trail', 'icon' => 'shield', 'permission' => 'umkm.audit'],
+            ])->filter(fn (array $item) => ! isset($item['permission']) || $this->hasPermission($item['permission']))
+                ->map(function (array $item): array {
+                    unset($item['permission']);
+
+                    return $item;
+                })->values()->all(),
+        ];
+    }
+
+    private function tourismMenu(): array
+    {
+        return [
+            'key' => 'tourism', 'label' => 'Pariwisata Desa', 'icon' => 'map',
+            'children' => collect([
+                ['key' => 'tourism_dashboard', 'label' => 'Dashboard', 'icon' => 'chart'],
+                ['key' => 'tourism_destinations', 'label' => 'Destinasi', 'icon' => 'map'],
+                ['key' => 'tourism_attractions', 'label' => 'Atraksi', 'icon' => 'spark'],
+                ['key' => 'tourism_visits', 'label' => 'Kunjungan', 'icon' => 'users'],
+                ['key' => 'tourism_reports', 'label' => 'Laporan', 'icon' => 'file', 'permission' => 'pariwisata.export'],
+                ['key' => 'tourism_audit', 'label' => 'Audit Trail', 'icon' => 'shield', 'permission' => 'pariwisata.audit'],
+            ])->filter(fn (array $item) => ! isset($item['permission']) || $this->hasPermission($item['permission']))
+                ->map(function (array $item): array {
+                    unset($item['permission']);
+
+                    return $item;
+                })->values()->all(),
+        ];
+    }
+
+    private function stuntingMenu(): array
+    {
+        return ['key' => 'stunting', 'label' => 'Stunting', 'icon' => 'users', 'children' => collect(StuntingWorkspace::SECTIONS)
+            ->filter(fn ($definition) => $this->hasPermission('stunting.'.$definition[1]))
+            ->map(fn ($definition, $key) => ['key' => 'stunting_'.$key, 'label' => $definition[0], 'icon' => 'file'])->values()->all()];
     }
 
     private function masterDataItems(): array
@@ -1129,6 +1207,10 @@ class Dashboard extends Component
                     ...($this->canViewFinance() ? [$this->financeMenu()] : []),
                     ...($this->hasPermission('bumdes.view') ? [$this->bumdesMenu()] : []),
                     ...($this->hasPermission('pertanian.view') ? [$this->agricultureMenu()] : []),
+                    ...($this->hasPermission('perikanan.view') ? [$this->fisheryMenu()] : []),
+                    ...($this->hasPermission('umkm.view') ? [$this->umkmMenu()] : []),
+                    ...($this->hasPermission('pariwisata.view') ? [$this->tourismMenu()] : []),
+                    ...($this->hasPermission('stunting.view') ? [$this->stuntingMenu()] : []),
                     [
                         'key' => 'user_management',
                         'label' => 'Manajemen Pengguna',
@@ -1203,6 +1285,10 @@ class Dashboard extends Component
                     ...($this->canViewFinance() ? [$this->financeMenu()] : []),
                     ...($this->hasPermission('bumdes.view') ? [$this->bumdesMenu()] : []),
                     ...($this->hasPermission('pertanian.view') ? [$this->agricultureMenu()] : []),
+                    ...($this->hasPermission('perikanan.view') ? [$this->fisheryMenu()] : []),
+                    ...($this->hasPermission('umkm.view') ? [$this->umkmMenu()] : []),
+                    ...($this->hasPermission('pariwisata.view') ? [$this->tourismMenu()] : []),
+                    ...($this->hasPermission('stunting.view') ? [$this->stuntingMenu()] : []),
                 ],
                 'stats' => [],
                 'activities' => [],
@@ -1227,6 +1313,10 @@ class Dashboard extends Component
                     ...($this->canViewFinance() ? [$this->financeMenu()] : []),
                     ...($this->hasPermission('bumdes.view') ? [$this->bumdesMenu()] : []),
                     ...($this->hasPermission('pertanian.view') ? [$this->agricultureMenu()] : []),
+                    ...($this->hasPermission('perikanan.view') ? [$this->fisheryMenu()] : []),
+                    ...($this->hasPermission('umkm.view') ? [$this->umkmMenu()] : []),
+                    ...($this->hasPermission('pariwisata.view') ? [$this->tourismMenu()] : []),
+                    ...($this->hasPermission('stunting.view') ? [$this->stuntingMenu()] : []),
                 ],
                 'stats' => $districtDashboard['stats'],
                 'activities' => $districtDashboard['activities'],
@@ -1251,6 +1341,10 @@ class Dashboard extends Component
                     ...($this->canViewFinance() ? [$this->financeMenu()] : []),
                     ...($this->hasPermission('bumdes.view') ? [$this->bumdesMenu()] : []),
                     ...($this->hasPermission('pertanian.view') ? [$this->agricultureMenu()] : []),
+                    ...($this->hasPermission('perikanan.view') ? [$this->fisheryMenu()] : []),
+                    ...($this->hasPermission('umkm.view') ? [$this->umkmMenu()] : []),
+                    ...($this->hasPermission('pariwisata.view') ? [$this->tourismMenu()] : []),
+                    ...($this->hasPermission('stunting.view') ? [$this->stuntingMenu()] : []),
                 ],
                 'stats' => $regencyDashboard['stats'],
                 'activities' => $regencyDashboard['activities'],

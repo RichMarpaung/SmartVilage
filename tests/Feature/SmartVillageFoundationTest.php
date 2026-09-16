@@ -46,7 +46,27 @@ class SmartVillageFoundationTest extends TestCase
         $superAdmin = Role::with('permissions')->where('code', 'super_admin')->firstOrFail();
         $masyarakat = Role::with('permissions')->where('code', 'masyarakat')->firstOrFail();
 
-        $this->assertCount(PermissionCatalog::definitions()->count(), $superAdmin->permissions);
+        $technicalStuntingPermissions = [
+            'stunting.view',
+            'stunting.individual',
+            'stunting.register',
+            'stunting.assign',
+            'stunting.audit',
+            'stunting.export',
+            'stunting.finalize',
+        ];
+        $expectedSuperAdminPermissions = PermissionCatalog::definitions()->keys()
+            ->reject(fn (string $code) => str_starts_with($code, 'stunting.'))
+            ->merge($technicalStuntingPermissions)
+            ->sort()
+            ->values()
+            ->all();
+
+        $this->assertEquals(
+            $expectedSuperAdminPermissions,
+            $superAdmin->permissions->pluck('code')->sort()->values()->all(),
+        );
+        $this->assertFalse($superAdmin->permissions->contains('code', 'stunting.validate'));
         $this->assertTrue($masyarakat->permissions->contains('code', 'pelayanan_publik.create'));
         $this->assertFalse($masyarakat->permissions->contains('code', 'master_data.manage'));
         $this->assertDatabaseMissing('permissions', ['code' => 'masyarakat.manage']);

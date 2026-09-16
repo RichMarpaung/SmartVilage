@@ -4,6 +4,7 @@ namespace App\Livewire;
 
 use App\Actions\ManagePopulationChange;
 use App\Actions\RecordPopulationExternalVerification;
+use App\Actions\RecordResidentHealthMeasurement;
 use App\Models\District;
 use App\Models\FamilyCard;
 use App\Models\Hamlet;
@@ -14,14 +15,18 @@ use App\Models\Regency;
 use App\Models\Resident;
 use App\Models\User;
 use App\Models\Village;
+use App\Support\LocalTime;
 use App\Support\PopulationData;
 use App\Support\PopulationScope;
 use DateTimeInterface;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithFileUploads;
@@ -65,6 +70,12 @@ class PopulationResidents extends Component
     public bool $healthFormOpen = false;
 
     public array $healthForm = [];
+
+    #[Locked]
+    public string $healthSubmissionToken = '';
+
+    #[Locked]
+    public ?string $healthCorrectionUid = null;
 
     public bool $externalVerificationOpen = false;
 
@@ -264,6 +275,9 @@ class PopulationResidents extends Component
 
     public function selectDetailTab(string $tab): void
     {
+        if ($tab === 'health') {
+            $this->authorizePermission('kesehatan_penduduk.view');
+        }
         abort_unless($this->detailUid && in_array($tab, ['summary', 'identity', 'family', 'address', 'health', 'documents', 'history'], true), 404);
         $this->detailTab = $tab;
     }
@@ -329,15 +343,19 @@ class PopulationResidents extends Component
 
     public function openHealthForm(): void
     {
-        $this->authorizePermission('population.update');
+        $this->authorizePermission('kesehatan_penduduk.view');
+        $this->authorizePermission('kesehatan_penduduk.manage');
         $resident = $this->findScopedResident((string) $this->detailUid);
         abort_if($resident->trashed() || $resident->life_status !== 'ALIVE', 422);
         $this->healthForm = [
-            'measured_at' => now()->format('Y-m-d'),
+            'measured_at' => LocalTime::now()->toDateString(),
             'height_cm' => '',
             'weight_kg' => '',
             'notes' => '',
+            'correction_reason' => '',
         ];
+        $this->healthSubmissionToken = (string) Str::uuid();
+        $this->healthCorrectionUid = null;
         $this->healthFormOpen = true;
         $this->resetValidation();
     }
@@ -346,30 +364,35 @@ class PopulationResidents extends Component
     {
         $this->healthFormOpen = false;
         $this->healthForm = [];
+        $this->healthCorrectionUid = null;
         $this->resetValidation();
     }
 
-    public function saveHealthMeasurement(): void
+    public function openHealthCorrection(string $uid): void
     {
-        $this->authorizePermission('population.update');
+        $this->openHealthForm();
         $resident = $this->findScopedResident((string) $this->detailUid);
-        abort_if($resident->trashed() || $resident->life_status !== 'ALIVE', 422);
-        $validated = $this->validate([
-            'healthForm.measured_at' => ['required', 'date', 'before_or_equal:today'],
-            'healthForm.height_cm' => ['required', 'numeric', 'min:20', 'max:250'],
-            'healthForm.weight_kg' => ['required', 'numeric', 'min:0.5', 'max:500'],
-            'healthForm.notes' => ['nullable', 'string', 'max:1000'],
-        ])['healthForm'];
+        $measurement = $resident->healthMeasurements()->where('uid', $uid)
+            ->where('access_village_id', $resident->village_id)->whereDoesntHave('replacement')->firstOrFail();
+        $this->healthCorrectionUid = $measurement->uid;
+        $this->healthForm = [
+            'measured_at' => $measurement->measured_at->format('Y-m-d'),
+            'height_cm' => $measurement->height_cm,
+            'weight_kg' => $measurement->weight_kg,
+            'notes' => $measurement->notes ?? '',
+            'correction_reason' => '',
+        ];
+    }
 
-        $resident->healthMeasurements()->create([
-            ...$validated,
-            'notes' => $validated['notes'] ?: null,
-            'created_by' => $this->user()->id,
-        ]);
+    public function saveHealthMeasurement(RecordResidentHealthMeasurement $recorder): void
+    {
+        $resident = $this->findScopedResident((string) $this->detailUid);
+        $correcting = $this->healthCorrectionUid !== null;
+        $recorder->handle($this->user(), $resident, $this->healthForm, $this->healthSubmissionToken, $this->healthCorrectionUid);
 
         $this->closeHealthForm();
         $this->detailTab = 'health';
-        $this->notice = 'Pengukuran tinggi dan berat badan berhasil disimpan.';
+        $this->notice = $correcting ? 'Koreksi pengukuran tersimpan. Versi sebelumnya tetap ada dalam riwayat.' : 'Pengukuran tinggi dan berat badan berhasil disimpan.';
         $this->error = null;
         $this->flash++;
     }
@@ -435,6 +458,10 @@ class PopulationResidents extends Component
 
     public function render(): View
     {
+        $this->authorizePermission('population.view');
+        if ($this->detailTab === 'health' && ! $this->user()->hasPermission('kesehatan_penduduk.view')) {
+            $this->detailTab = 'summary';
+        }
         $reviewRequest = $this->reviewRequest();
 
         return view('livewire.population-residents', [
@@ -451,6 +478,8 @@ class PopulationResidents extends Component
                 : [],
             'canCreate' => $this->user()->hasPermission('population.create'),
             'canUpdate' => $this->user()->hasPermission('population.update'),
+            'canViewHealth' => $this->user()->hasPermission('kesehatan_penduduk.view'),
+            'canManageHealth' => $this->user()->hasPermission('kesehatan_penduduk.view') && $this->user()->hasPermission('kesehatan_penduduk.manage'),
             'canDelete' => $this->user()->hasPermission('population.delete'),
             'canVerify' => $this->user()->hasPermission('population.verify'),
             'labels' => PopulationData::LABELS,
@@ -686,7 +715,14 @@ class PopulationResidents extends Component
 
         return $this->scopedResidents(true)
             ->withTrashed()
-            ->with(['village.district.regency.province', 'hamlet', 'neighborhoodUnit', 'verifier', 'changeRequests.submitter', 'changeRequests.reviewer', 'externalVerifications' => fn ($query) => $query->with('verifier')->latest('verified_at'), 'healthMeasurements' => fn ($query) => $query->with('creator')->latest('measured_at')->latest('id'), 'specialPopulationRecords' => fn ($query) => $query->activeDisability()->orderBy('classification')])
+            ->with(['village.district.regency.province', 'hamlet', 'neighborhoodUnit', 'verifier', 'changeRequests.submitter', 'changeRequests.reviewer', 'externalVerifications' => fn ($query) => $query->with('verifier')->latest('verified_at'), 'healthMeasurements' => function ($query): void {
+                $query->with(['creator', 'replacement'])->latest('measured_at')->latest('id');
+                if (! $this->user()->hasPermission('kesehatan_penduduk.view')) {
+                    $query->whereRaw('1 = 0');
+                } else {
+                    $query->whereColumn('access_village_id', '=', DB::raw('(SELECT village_id FROM residents WHERE residents.id = resident_health_measurements.resident_id)'));
+                }
+            }, 'specialPopulationRecords' => fn ($query) => $query->activeDisability()->orderBy('classification')])
             ->where('uid', $this->detailUid)
             ->firstOrFail();
     }

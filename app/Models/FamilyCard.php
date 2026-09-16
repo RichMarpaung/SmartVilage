@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 #[Fillable([
     'uid', 'number', 'head_resident_id', 'address', 'postal_code', 'village_id', 'hamlet_id',
@@ -86,6 +87,12 @@ class FamilyCard extends Model
                 'status' => 'ACTIVE',
             ],
         );
+
+        if ((int) $card->village_id !== (int) $resident->village_id) {
+            throw ValidationException::withMessages([
+                'confirmedFamilyCardNumber' => 'Nomor KK masih terdaftar di desa asal. Isi nomor KK tujuan sesuai dokumen Dukcapil sebelum rekonsiliasi.',
+            ]);
+        }
 
         if ($resident->family_relationship === 'HEAD' && $card->head_resident_id !== $resident->id) {
             $card->update(['head_resident_id' => $resident->id]);

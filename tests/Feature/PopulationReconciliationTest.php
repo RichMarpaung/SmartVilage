@@ -128,11 +128,13 @@ class PopulationReconciliationTest extends TestCase
         $this->actingAs($actor);
 
         $workflow = app(ManagePopulationReconciliation::class);
-        $reconciliation = $workflow->prepare($actor, $registration, 'DUKCAPIL-PDH-001');
+        $reconciliation = $workflow->prepare($actor, $registration, 'DUKCAPIL-PDH-001', ['family_card_number' => '7312020208260001']);
         $workflow->reconcile($actor, $reconciliation);
 
         $resident->refresh();
         $this->assertSame($destination->id, $resident->village_id);
+        $this->assertSame($destination->id, $resident->familyCard->village_id);
+        $this->assertSame('7312020208260001', $resident->family_card_number);
         $this->assertSame('Alamat Baru Hasil Dukcapil', $resident->current_address);
         $this->assertSame('DUKCAPIL-PDH-001', $resident->source_reference);
     }

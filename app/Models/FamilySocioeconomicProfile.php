@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Casts\LegacyEncryptedText;
 use App\Models\Concerns\HasUid;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
@@ -25,6 +26,8 @@ class FamilySocioeconomicProfile extends Model
             'valid_until' => 'date',
             'monthly_income' => 'integer',
             'monthly_expense' => 'integer',
+            'health_notes' => LegacyEncryptedText::class,
+            'notes' => LegacyEncryptedText::class,
         ];
     }
 

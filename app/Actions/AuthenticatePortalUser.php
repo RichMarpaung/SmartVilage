@@ -40,7 +40,22 @@ class AuthenticatePortalUser
                 'kasir_bumdes',
                 'pengawas_bumdes',
                 'penyuluh_pertanian',
+                'penyuluh_perikanan',
+                'ketua_kelompok_nelayan',
+                'ketua_pokdakan',
+                'nelayan',
+                'pembudidaya_ikan',
+                'auditor_perikanan',
                 'ketua_kelompok_tani',
+                'pendamping_umkm',
+                'pelaku_umkm',
+                'auditor_umkm',
+                'kader_posyandu',
+                'bidan',
+                'petugas_gizi',
+                'tpps_desa',
+                'pendamping_keluarga',
+                'auditor_stunting',
             ],
         ],
         'district' => [
@@ -49,7 +64,7 @@ class AuthenticatePortalUser
         ],
         'regency' => [
             'label' => 'Kabupaten',
-            'allowed_roles' => ['admin_kabupaten'],
+            'allowed_roles' => ['admin_kabupaten', 'dinas_umkm'],
         ],
     ];
 

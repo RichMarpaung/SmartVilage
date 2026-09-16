@@ -5,13 +5,14 @@ namespace App\Actions;
 use App\Models\AgricultureAssistanceApplication;
 use App\Models\User;
 use App\Support\AgricultureScope;
+use App\Support\AssistanceWorkflow;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 
 class ManageAgricultureAssistance
 {
-    public function __construct(private readonly AgricultureScope $scope, private readonly RecordUserActivity $activity) {}
+    public function __construct(private readonly AgricultureScope $scope, private readonly RecordUserActivity $activity, private readonly AssistanceWorkflow $workflow) {}
 
     public function transition(User $actor, AgricultureAssistanceApplication $application, string $target, ?string $notes = null, ?float $quantity = null, ?string $date = null): AgricultureAssistanceApplication
     {
@@ -33,8 +34,7 @@ class ManageAgricultureAssistance
         $before = $application->toArray();
         $updated = DB::transaction(function () use ($actor, $application, $target, $notes, $quantity, $date) {
             $record = AgricultureAssistanceApplication::query()->with('program')->lockForUpdate()->findOrFail($application->id);
-            $allowed = ['SUBMITTED' => ['VERIFIED'], 'VERIFIED' => ['APPROVED', 'REJECTED'], 'APPROVED' => ['DISTRIBUTED']];
-            throw_unless(in_array($target, $allowed[$record->status] ?? [], true), ValidationException::withMessages(['status' => 'Perubahan status bantuan tidak sesuai alur.']));
+            $this->workflow->ensureAllowed($record->status, $target);
             $fromStatus = $record->status;
             $resolvedTarget = $target;
             $values = ['status' => $resolvedTarget];

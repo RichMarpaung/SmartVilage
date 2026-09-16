@@ -55,6 +55,11 @@ class VillageLandParcel extends Model
         return $this->hasOne(VillageCashLand::class);
     }
 
+    public function fisheryFacilities(): HasMany
+    {
+        return $this->hasMany(FisheryFacility::class);
+    }
+
     public function creator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');

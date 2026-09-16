@@ -36,6 +36,16 @@ class RolePermissionSeeder extends Seeder
             'pengawas_bumdes' => ['Pengawas BUM Desa', 'Memantau laporan dan audit BUM Desa.'],
             'penyuluh_pertanian' => ['Penyuluh Pertanian Lapangan', 'Mengelola data teknis pertanian dan memverifikasi pengajuan bantuan.'],
             'ketua_kelompok_tani' => ['Ketua Kelompok Tani', 'Melihat data kelompok dan mengajukan bantuan pertanian.'],
+            'penyuluh_perikanan' => ['Penyuluh Perikanan', 'Mengelola dan memverifikasi data teknis perikanan.'],
+            'ketua_kelompok_nelayan' => ['Ketua Kelompok Nelayan', 'Mengelola data kelompok nelayan yang dipimpin.'],
+            'ketua_pokdakan' => ['Ketua Pokdakan', 'Mengelola data kelompok pembudidaya yang dipimpin.'],
+            'nelayan' => ['Nelayan', 'Melihat dan mengajukan data perikanan milik sendiri.'],
+            'pembudidaya_ikan' => ['Pembudidaya Ikan', 'Melihat dan mengajukan data budidaya milik sendiri.'],
+            'auditor_perikanan' => ['Auditor Perikanan', 'Membaca dan mengekspor data perikanan sesuai cakupan.'],
+            'pendamping_umkm' => ['Pendamping UMKM', 'Mendampingi, memverifikasi, dan memantau perkembangan UMKM.'],
+            'pelaku_umkm' => ['Pelaku UMKM', 'Mengelola dan mengajukan data usaha milik sendiri.'],
+            'dinas_umkm' => ['Dinas Koperasi dan UMKM', 'Memantau data UMKM sesuai cakupan kabupaten.'],
+            'auditor_umkm' => ['Auditor UMKM', 'Membaca laporan dan audit UMKM sesuai cakupan.'],
         ];
 
         $roleModels = collect($roles)->mapWithKeys(fn ($role, $code) => [
@@ -59,7 +69,9 @@ class RolePermissionSeeder extends Seeder
             ->delete();
 
         $rolePermissionMap = [
-            'super_admin' => $permissions->keys()->all(),
+            // Stunting grants are deliberately assigned by its additive seeder;
+            // technical administration is not clinical validation authority.
+            'super_admin' => $permissions->keys()->reject(fn (string $code) => str_starts_with($code, 'stunting.'))->all(),
             'admin_kabupaten' => [
                 'master_data.view', 'population.view',
                 'administrasi_penduduk.view', 'administrasi_penduduk.export',
@@ -164,6 +176,7 @@ class RolePermissionSeeder extends Seeder
             ],
             'operator_desa' => [
                 'population.view', 'population.create', 'population.update', 'population.delete',
+                'kesehatan_penduduk.view', 'kesehatan_penduduk.manage',
                 'administrasi_penduduk.view', 'administrasi_penduduk.manage', 'administrasi_penduduk.export',
                 'dokumen_penduduk.view', 'dokumen_penduduk.create', 'dokumen_penduduk.process', 'dokumen_penduduk.upload', 'dokumen_penduduk.download',
                 'gis_penduduk.view', 'gis_penduduk.manage',
@@ -213,6 +226,16 @@ class RolePermissionSeeder extends Seeder
             'pengawas_bumdes' => ['bumdes.view', 'bumdes.audit', 'bumdes.export'],
             'penyuluh_pertanian' => ['pertanian.view', 'pertanian.manage', 'pertanian.verify', 'pertanian.export'],
             'ketua_kelompok_tani' => ['pertanian.view', 'pertanian.submit'],
+            'penyuluh_perikanan' => ['perikanan.view', 'perikanan.manage', 'perikanan.verify', 'perikanan.export'],
+            'ketua_kelompok_nelayan' => ['perikanan.view', 'perikanan.manage_group', 'perikanan.submit'],
+            'ketua_pokdakan' => ['perikanan.view', 'perikanan.manage_group', 'perikanan.submit'],
+            'nelayan' => ['perikanan.view', 'perikanan.submit'],
+            'pembudidaya_ikan' => ['perikanan.view', 'perikanan.submit'],
+            'auditor_perikanan' => ['perikanan.view', 'perikanan.audit', 'perikanan.export'],
+            'pendamping_umkm' => ['umkm.view', 'umkm.manage', 'umkm.verify', 'umkm.export'],
+            'pelaku_umkm' => ['umkm.view', 'umkm.manage', 'umkm.submit'],
+            'dinas_umkm' => ['umkm.view', 'umkm.audit', 'umkm.export'],
+            'auditor_umkm' => ['umkm.view', 'umkm.audit', 'umkm.export'],
         ];
 
         foreach (['admin_kabupaten', 'admin_kecamatan'] as $roleCode) {
@@ -221,6 +244,28 @@ class RolePermissionSeeder extends Seeder
         $rolePermissionMap['kepala_desa'] = [...$rolePermissionMap['kepala_desa'], 'pertanian.view', 'pertanian.approve', 'pertanian.export'];
         $rolePermissionMap['sekretaris_desa'] = [...$rolePermissionMap['sekretaris_desa'], 'pertanian.view', 'pertanian.verify', 'pertanian.export'];
         $rolePermissionMap['operator_desa'] = [...$rolePermissionMap['operator_desa'], 'pertanian.view', 'pertanian.manage', 'pertanian.submit', 'pertanian.distribute', 'pertanian.export'];
+
+        foreach (['admin_kabupaten', 'admin_kecamatan'] as $roleCode) {
+            $rolePermissionMap[$roleCode] = [...$rolePermissionMap[$roleCode], 'perikanan.view', 'perikanan.audit', 'perikanan.export'];
+        }
+        $rolePermissionMap['kepala_desa'] = [...$rolePermissionMap['kepala_desa'], 'perikanan.view', 'perikanan.approve', 'perikanan.export'];
+        $rolePermissionMap['sekretaris_desa'] = [...$rolePermissionMap['sekretaris_desa'], 'perikanan.view', 'perikanan.verify', 'perikanan.export'];
+        $rolePermissionMap['operator_desa'] = [...$rolePermissionMap['operator_desa'], 'perikanan.view', 'perikanan.manage', 'perikanan.submit', 'perikanan.distribute', 'perikanan.export'];
+
+        foreach (['admin_kabupaten', 'admin_kecamatan'] as $roleCode) {
+            $rolePermissionMap[$roleCode] = [...$rolePermissionMap[$roleCode], 'umkm.view', 'umkm.audit', 'umkm.export'];
+        }
+        $rolePermissionMap['kepala_desa'] = [...$rolePermissionMap['kepala_desa'], 'umkm.view', 'umkm.approve', 'umkm.audit', 'umkm.export'];
+        $rolePermissionMap['sekretaris_desa'] = [...$rolePermissionMap['sekretaris_desa'], 'umkm.view', 'umkm.verify', 'umkm.audit', 'umkm.export'];
+        $rolePermissionMap['operator_desa'] = [...$rolePermissionMap['operator_desa'], 'umkm.view', 'umkm.manage', 'umkm.submit', 'umkm.export'];
+        $rolePermissionMap['direktur_bumdes'] = [...$rolePermissionMap['direktur_bumdes'], 'umkm.view', 'umkm.export'];
+
+        foreach (['admin_kabupaten', 'admin_kecamatan'] as $roleCode) {
+            $rolePermissionMap[$roleCode] = [...$rolePermissionMap[$roleCode], 'pariwisata.view', 'pariwisata.audit', 'pariwisata.export'];
+        }
+        $rolePermissionMap['kepala_desa'] = [...$rolePermissionMap['kepala_desa'], 'pariwisata.view', 'pariwisata.audit', 'pariwisata.export'];
+        $rolePermissionMap['sekretaris_desa'] = [...$rolePermissionMap['sekretaris_desa'], 'pariwisata.view', 'pariwisata.audit', 'pariwisata.export'];
+        $rolePermissionMap['operator_desa'] = [...$rolePermissionMap['operator_desa'], 'pariwisata.view', 'pariwisata.manage', 'pariwisata.export'];
 
         foreach (['admin_kabupaten', 'admin_kecamatan'] as $roleCode) {
             $rolePermissionMap[$roleCode] = [...$rolePermissionMap[$roleCode], 'bumdes.view', 'bumdes.audit', 'bumdes.export'];

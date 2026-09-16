@@ -5,6 +5,7 @@ namespace App\Jobs;
 use App\Actions\RecordUserActivity;
 use App\Models\ReportExport;
 use App\Support\LocalTime;
+use App\Support\PopulationExportAccess;
 use App\Support\PopulationReportData;
 use App\Support\SafeCsv;
 use Illuminate\Bus\Queueable;
@@ -41,7 +42,7 @@ class GeneratePopulationReportExport implements ShouldQueue
         if (filled($export->active_role_code)) {
             $export->user->useActiveRole($export->active_role_code);
         }
-        if (! $export->user->is_active || ! $export->user->hasPermission('laporan.export')) {
+        if (! PopulationExportAccess::allows($export->user, $export)) {
             $export->update(['status' => 'FAILED', 'error_message' => 'Hak akses ekspor sudah tidak aktif.']);
 
             return;

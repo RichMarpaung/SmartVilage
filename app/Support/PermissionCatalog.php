@@ -13,6 +13,11 @@ class PermissionCatalog
     public static function modules(): array
     {
         return [
+            'stunting' => [
+                'label' => 'Stunting',
+                'description' => 'Sasaran, Posyandu, antropometri, kehamilan, risiko, intervensi, kunjungan, edukasi, dan konvergensi.',
+                'actions' => ['view', 'individual', 'register', 'input', 'submit', 'validate', 'correct', 'intervene', 'approve', 'schedule', 'educate', 'publish', 'export', 'finalize', 'map_individual', 'audit', 'assign', 'transfer'],
+            ],
             'master_data' => [
                 'label' => 'Master Wilayah',
                 'description' => 'Provinsi, kabupaten/kota, kecamatan, desa, dusun, serta RT/RW.',
@@ -22,6 +27,11 @@ class PermissionCatalog
                 'label' => 'Kependudukan',
                 'description' => 'Data penduduk, kartu keluarga, data dasar keluarga, kesehatan, kelahiran, kematian, perpindahan, data khusus, DPT, statistik, dan laporan penduduk.',
                 'actions' => ['view', 'create', 'update', 'delete', 'verify', 'approve'],
+            ],
+            'kesehatan_penduduk' => [
+                'label' => 'Pengukuran Kesehatan Penduduk',
+                'description' => 'Akses khusus untuk membaca, mencatat, dan mengoreksi pengukuran kesehatan. Tidak memberikan kewenangan validasi klinis.',
+                'actions' => ['view', 'manage'],
             ],
             'administrasi_penduduk' => [
                 'label' => 'Buku Administrasi Penduduk',
@@ -148,6 +158,21 @@ class PermissionCatalog
                 'description' => 'Petani, kelompok tani, lahan, musim tanam, produksi, bantuan, dashboard, dan laporan pertanian.',
                 'actions' => ['view', 'manage', 'submit', 'verify', 'approve', 'distribute', 'export'],
             ],
+            'perikanan' => [
+                'label' => 'Perikanan',
+                'description' => 'Pelaku, kelompok, armada, unit budidaya, produksi, bantuan, dashboard, audit, dan laporan perikanan.',
+                'actions' => ['view', 'manage', 'manage_group', 'submit', 'verify', 'approve', 'distribute', 'audit', 'export'],
+            ],
+            'umkm' => [
+                'label' => 'Usaha Mikro, Kecil, dan Menengah',
+                'description' => 'Profil usaha, legalitas manual, produk, perkembangan bulanan, dashboard, laporan, dan audit UMKM.',
+                'actions' => ['view', 'manage', 'submit', 'verify', 'approve', 'audit', 'export'],
+            ],
+            'pariwisata' => [
+                'label' => 'Pariwisata Desa',
+                'description' => 'Destinasi, atraksi, galeri, rekap kunjungan, laporan, dan audit pariwisata desa.',
+                'actions' => ['view', 'manage', 'audit', 'export'],
+            ],
             'buku_agenda' => [
                 'label' => 'Buku Agenda',
                 'description' => 'Register gabungan surat masuk dan surat keluar sesuai Permendagri 47 Tahun 2016.',
@@ -252,6 +277,8 @@ class PermissionCatalog
     public static function withDependencies(iterable $codes): array
     {
         $dependencies = [
+            'kesehatan_penduduk.view' => ['population.view'],
+            'kesehatan_penduduk.manage' => ['population.view', 'kesehatan_penduduk.view'],
             'administrasi_penduduk.manage' => ['administrasi_penduduk.view'],
             'administrasi_penduduk.finalize' => ['administrasi_penduduk.view'],
             'administrasi_penduduk.export' => ['administrasi_penduduk.view'],
@@ -286,6 +313,23 @@ class PermissionCatalog
             'bumdes.approve' => ['bumdes.view'],
             'bumdes.audit' => ['bumdes.view'],
             'bumdes.export' => ['bumdes.view'],
+            'perikanan.manage' => ['perikanan.view'],
+            'perikanan.manage_group' => ['perikanan.view'],
+            'perikanan.submit' => ['perikanan.view'],
+            'perikanan.verify' => ['perikanan.view'],
+            'perikanan.approve' => ['perikanan.view'],
+            'perikanan.distribute' => ['perikanan.view'],
+            'perikanan.audit' => ['perikanan.view'],
+            'perikanan.export' => ['perikanan.view'],
+            'umkm.manage' => ['umkm.view'],
+            'umkm.submit' => ['umkm.view'],
+            'umkm.verify' => ['umkm.view'],
+            'umkm.approve' => ['umkm.view'],
+            'umkm.audit' => ['umkm.view'],
+            'umkm.export' => ['umkm.view'],
+            'pariwisata.manage' => ['pariwisata.view'],
+            'pariwisata.audit' => ['pariwisata.view'],
+            'pariwisata.export' => ['pariwisata.view'],
             'apbdes.view' => ['keuangan_desa.view'],
             'apbdes.manage' => ['keuangan_desa.view', 'apbdes.view'],
             'apbdes.submit' => ['keuangan_desa.view', 'apbdes.view'],
@@ -320,6 +364,13 @@ class PermissionCatalog
             'agenda_desa.manage_district' => ['administrasi_desa.view', 'agenda_desa.view'],
             'agenda_desa.manage_regency' => ['administrasi_desa.view', 'agenda_desa.view'],
         ];
+
+        foreach (self::modules()['stunting']['actions'] as $action) {
+            $dependencies['stunting.'.$action] = ['stunting.view'];
+            if (in_array($action, ['register', 'input', 'submit', 'validate', 'correct', 'intervene', 'schedule', 'map_individual', 'transfer'], true)) {
+                $dependencies['stunting.'.$action][] = 'stunting.individual';
+            }
+        }
 
         return collect($codes)
             ->flatMap(fn (string $code) => [$code, ...($dependencies[$code] ?? [])])
@@ -368,6 +419,8 @@ class PermissionCatalog
             'post' => 'Posting',
             'manage_district' => 'Kelola Agenda Kecamatan',
             'manage_regency' => 'Kelola Agenda Kabupaten',
+            'manage_group' => 'Kelola Kelompok',
+            'audit' => 'Audit',
         ][$action] ?? str($action)->replace('_', ' ')->title()->toString();
     }
 }

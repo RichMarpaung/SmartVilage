@@ -8,6 +8,7 @@ use App\Models\FamilyCard;
 use App\Models\MovementRegistration;
 use App\Models\PopulationReconciliation;
 use App\Models\Resident;
+use App\Models\StuntingSubject;
 use App\Models\User;
 use App\Support\PopulationScope;
 use Illuminate\Database\Eloquent\Model;
@@ -22,26 +23,42 @@ class ManagePopulationReconciliation
         $this->ensureSupportedAndApproved($subject);
         abort_unless($this->allowsSubject($actor, $subject), 403);
 
+        $proposedPayload = validator($proposedPayload, [
+            'nik' => ['sometimes', 'required', 'digits:16'],
+            'family_card_number' => ['sometimes', 'required', 'digits:16'],
+            'resident_status' => ['sometimes', 'required', 'in:PERMANENT,TEMPORARY'],
+        ])->validate();
+
         if (blank($externalReference) && blank($evidencePath)) {
             throw ValidationException::withMessages(['externalReference' => 'Nomor referensi atau bukti resmi Dukcapil wajib diisi.']);
         }
 
-        $reconciliation = PopulationReconciliation::query()->firstOrCreate(
-            ['subject_type' => $subject->getMorphClass(), 'subject_id' => $subject->getKey()],
-            [
-                'status' => 'READY_TO_RECONCILE',
-                'external_provider' => 'DUKCAPIL_MANUAL',
-                'external_reference' => filled($externalReference) ? trim((string) $externalReference) : null,
-                'evidence_disk' => $evidencePath ? 'local' : null,
-                'evidence_path' => $evidencePath,
-                'proposed_payload' => $proposedPayload,
-                'prepared_by' => $actor->id,
-                'prepared_at' => now(),
-            ],
-        );
-        app(RecordUserActivity::class)->handle($actor, 'population.reconciliation.prepare', 'Rekonsiliasi Dukcapil disiapkan.', $reconciliation, after: ['status' => $reconciliation->status, 'provider' => $reconciliation->external_provider]);
+        return DB::transaction(function () use ($actor, $subject, $externalReference, $proposedPayload, $evidencePath): PopulationReconciliation {
+            $reconciliation = PopulationReconciliation::query()->lockForUpdate()->firstOrCreate(
+                ['subject_type' => $subject->getMorphClass(), 'subject_id' => $subject->getKey()],
+                [
+                    'status' => 'READY_TO_RECONCILE',
+                    'external_provider' => 'DUKCAPIL_MANUAL',
+                    'external_reference' => filled($externalReference) ? trim((string) $externalReference) : null,
+                    'evidence_disk' => $evidencePath ? 'local' : null,
+                    'evidence_path' => $evidencePath,
+                    'proposed_payload' => $proposedPayload,
+                    'prepared_by' => $actor->id,
+                    'prepared_at' => now(),
+                ],
+            );
+            if ($reconciliation->status === 'READY_TO_RECONCILE') {
+                $reconciliation->update([
+                    'proposed_payload' => [...($reconciliation->proposed_payload ?? []), ...$proposedPayload],
+                    'external_reference' => filled($externalReference) ? trim($externalReference) : $reconciliation->external_reference,
+                    'evidence_disk' => $evidencePath ? 'local' : $reconciliation->evidence_disk,
+                    'evidence_path' => $evidencePath ?: $reconciliation->evidence_path,
+                ]);
+            }
+            app(RecordUserActivity::class)->handle($actor, 'population.reconciliation.prepare', 'Rekonsiliasi Dukcapil disiapkan.', $reconciliation, after: ['status' => $reconciliation->status, 'provider' => $reconciliation->external_provider]);
 
-        return $reconciliation;
+            return $reconciliation;
+        });
     }
 
     public function reconcile(User $actor, PopulationReconciliation $reconciliation): PopulationReconciliation
@@ -140,6 +157,10 @@ class ManagePopulationReconciliation
             $resident->restore();
         }
         $registration->update(['child_nik' => $nik, 'child_resident_id' => $resident->id]);
+        $stunting = StuntingSubject::where('birth_registration_id', $registration->id)->lockForUpdate()->first();
+        if ($stunting) {
+            $stunting->update(['resident_id' => $resident->id]);
+        }
 
         return [$resident, $before];
     }
@@ -177,9 +198,11 @@ class ManagePopulationReconciliation
         }
 
         $before = $resident->exists ? $this->residentSnapshot($resident) : null;
+        $oldFamilyCardNumber = $resident->family_card_number;
         $resident->fill([
             'nik' => $registration->nik,
-            'family_card_number' => $registration->family_card_number ?: $resident->family_card_number,
+            'family_card_id' => null,
+            'family_card_number' => $reconciliation->proposed_payload['family_card_number'] ?? ($registration->family_card_number ?: $resident->family_card_number),
             'full_name' => $registration->full_name,
             'gender' => $registration->gender,
             'birth_place' => $registration->birth_place ?: $resident->birth_place,
@@ -208,6 +231,9 @@ class ManagePopulationReconciliation
         }
         $registration->update(['resident_id' => $resident->id]);
         FamilyCard::ensureForResident($resident);
+        if ($oldFamilyCardNumber) {
+            FamilyCard::reconcileHead($oldFamilyCardNumber);
+        }
 
         return [$resident, $before];
     }

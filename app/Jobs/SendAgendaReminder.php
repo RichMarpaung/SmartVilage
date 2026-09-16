@@ -4,6 +4,7 @@ namespace App\Jobs;
 
 use App\Models\AgendaReminder;
 use App\Notifications\AgendaReminderNotification;
+use App\Support\AgendaScope;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -34,6 +35,20 @@ class SendAgendaReminder implements ShouldQueue
             }
             if (! $reminder->recipient->is_active) {
                 $reminder->update(['status' => 'CANCELLED', 'error_message' => 'Penerima tidak lagi aktif.']);
+
+                return;
+            }
+            // Queue workers have no active-role session. Evaluate each assigned
+            // role explicitly instead of inheriting the dispatcher's session.
+            $recipient = $reminder->recipient;
+            $allowed = $recipient->roles()->pluck('code')->contains(function (string $role) use ($recipient, $reminder): bool {
+                $candidate = (clone $recipient)->useActiveRole($role);
+
+                return $candidate->hasPermission('agenda_desa.view')
+                    && app(AgendaScope::class)->visible($candidate)->whereKey($reminder->village_agenda_id)->exists();
+            });
+            if (! $allowed) {
+                $reminder->update(['status' => 'CANCELLED', 'error_message' => 'Agenda tidak lagi berada dalam kewenangan penerima.']);
 
                 return;
             }

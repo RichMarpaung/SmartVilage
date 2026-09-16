@@ -76,6 +76,35 @@ document.addEventListener('alpine:init', () => {
         },
     }));
 
+    Alpine.data('stuntingMap', (options) => ({
+        map: null,
+        init() {
+            this.map = makeBaseMap(this.$refs.map, options);
+            const data = parseGeometry(options.geojson);
+            if (data) {
+                const layer = L.geoJSON(data, {
+                    style: feature => ({ color: feature.properties?.color || '#059669', weight: 2, fillOpacity: 0.15 }),
+                    pointToLayer: (feature, latlng) => L.circleMarker(latlng, {
+                        radius: 7, color: '#fff', weight: 2,
+                        fillColor: feature.properties?.color || '#78716c', fillOpacity: 0.85,
+                    }),
+                    onEachFeature: (feature, item) => {
+                        const popup = document.createElement('div');
+                        const title = document.createElement('strong');
+                        title.textContent = feature.properties?.label || 'Wilayah pelayanan';
+                        const text = document.createElement('p');
+                        text.textContent = feature.properties?.summary || '';
+                        popup.append(title, text);
+                        item.bindPopup(popup);
+                    },
+                }).addTo(this.map);
+                if (layer.getLayers().length) this.map.fitBounds(layer.getBounds(), { padding: [24, 24], maxZoom: 16 });
+            }
+            setTimeout(() => this.map?.invalidateSize(), 100);
+        },
+        destroy() { this.map?.remove(); },
+    }));
+
     Alpine.data('leafletCoordinatePicker', (options) => ({
         latitude: options.latitude,
         longitude: options.longitude,

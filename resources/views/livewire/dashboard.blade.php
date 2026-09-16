@@ -338,6 +338,14 @@
                     <livewire:bumdes-workspace :section="$activePage" :key="$activePage" />
                 @elseif (str_starts_with($activePage, 'agriculture_'))
                     <livewire:agriculture-workspace :section="$activePage" :key="$activePage" />
+                @elseif (str_starts_with($activePage, 'fishery_'))
+                    <livewire:fishery-workspace :section="$activePage" :key="$activePage" />
+                @elseif (str_starts_with($activePage, 'umkm_'))
+                    <livewire:umkm-workspace :section="$activePage" :key="$activePage" />
+                @elseif (str_starts_with($activePage, 'tourism_'))
+                    <livewire:tourism-workspace :section="$activePage" :key="$activePage" />
+                @elseif (str_starts_with($activePage, 'stunting_'))
+                    <livewire:stunting-workspace :section="$activePage" :key="$activePage" />
                 @elseif (in_array($activePage, ['finance_budget', 'finance_receipts', 'finance_expenses', 'finance_cash_book', 'finance_reports']))
                     <livewire:village-finance :section="$activePage" :key="$activePage" />
                 @elseif (in_array($activePage, ['administration_government', 'administration_organization', 'administration_officials']))

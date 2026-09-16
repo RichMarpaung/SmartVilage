@@ -61,6 +61,16 @@ class VillageAsset extends Model
         return $this->hasMany(AssetHistory::class);
     }
 
+    public function fisheryVesselAssignments(): HasMany
+    {
+        return $this->hasMany(FisheryVesselAssignment::class);
+    }
+
+    public function fisheryFacilityAssignments(): HasMany
+    {
+        return $this->hasMany(FisheryFacilityAssignment::class);
+    }
+
     public function creator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');

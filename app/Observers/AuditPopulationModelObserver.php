@@ -32,6 +32,16 @@ class AuditPopulationModelObserver
         if (! $actor) {
             return;
         }
+        if ($model instanceof FamilySocioeconomicProfile) {
+            foreach (['health_notes', 'notes'] as $field) {
+                if (array_key_exists($field, $before ?? [])) {
+                    $before[$field] = '[REDACTED]';
+                }
+                if (array_key_exists($field, $after ?? [])) {
+                    $after[$field] = '[REDACTED]';
+                }
+            }
+        }
         $prefix = match (true) {
             $model instanceof FamilyCard => 'FAMILY_CARD',
             $model instanceof FamilySocioeconomicProfile => 'FAMILY_SOCIOECONOMIC_PROFILE',

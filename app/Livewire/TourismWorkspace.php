@@ -1,0 +1,438 @@
+<?php
+
+namespace App\Livewire;
+
+use App\Actions\ManageTourism;
+use App\Actions\ManageTourismMedia;
+use App\Models\TourismAttraction;
+use App\Models\TourismCategory;
+use App\Models\TourismDailyVisit;
+use App\Models\TourismDestination;
+use App\Models\TourismDestinationMedium;
+use App\Models\User;
+use App\Models\UserActivityLog;
+use App\Support\FinanceScope;
+use App\Support\LocalTime;
+use App\Support\TourismScope;
+use Illuminate\Contracts\View\View;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+use Livewire\Component;
+use Livewire\Features\SupportFileUploads\WithFileUploads;
+
+class TourismWorkspace extends Component
+{
+    use WithFileUploads;
+
+    public string $section = 'tourism_dashboard';
+
+    public ?int $villageId = null;
+
+    public string $villageSearch = '';
+
+    public string $search = '';
+
+    public string $statusFilter = '';
+
+    public string $archiveFilter = 'active';
+
+    public int $page = 1;
+
+    public bool $formOpen = false;
+
+    public string $formType = '';
+
+    public ?string $editingUid = null;
+
+    public ?string $detailUid = null;
+
+    public array $form = [];
+
+    public bool $mutationOpen = false;
+
+    public string $mutationType = '';
+
+    public ?string $mutationUid = null;
+
+    public string $mutationReason = '';
+
+    public int $mutationVersion = 0;
+
+    public ?int $mutationTargetDestinationId = null;
+
+    public string $mutationTargetDate = '';
+
+    public $photo = null;
+
+    public string $photoCaption = '';
+
+    public ?string $notice = null;
+
+    public int $flash = 0;
+
+    public function mount(string $section = 'tourism_dashboard'): void
+    {
+        abort_unless($this->user()->hasPermission('pariwisata.view'), 403);
+        abort_unless(in_array($section, $this->sections(), true), 404);
+        if ($section === 'tourism_audit') {
+            abort_unless($this->user()->hasPermission('pariwisata.audit'), 403);
+        } if ($section === 'tourism_reports') {
+            abort_unless($this->user()->hasPermission('pariwisata.export'), 403);
+        }
+        $this->section = $section;
+        if ($this->user()->scope_type === 'village') {
+            $this->villageId = (int) $this->user()->scope_id;
+        }
+    }
+
+    public function selectVillage(int $id, FinanceScope $scope): void
+    {
+        $v = $scope->villages($this->user())->findOrFail($id);
+        $this->villageId = $v->id;
+        $this->villageSearch = $v->name;
+        $this->resetList();
+    }
+
+    public function updatedSearch(): void
+    {
+        $this->page = 1;
+    }
+
+    public function updatedStatusFilter(): void
+    {
+        $this->page = 1;
+    }
+
+    public function updatedArchiveFilter(): void
+    {
+        $this->page = 1;
+    }
+
+    public function previousPage(): void
+    {
+        $this->page = max(1, $this->page - 1);
+    }
+
+    public function nextPage(): void
+    {
+        $this->page = min($this->page + 1, $this->table()['lastPage']);
+    }
+
+    public function openCreate(?string $type = null): void
+    {
+        $this->authorizeManage();
+        $type ??= $this->typeForSection();
+        $this->formType = $type;
+        $this->editingUid = null;
+        $destinationId = $this->destinations()->orderBy('name')->value('id');
+        $this->form = match ($type) {
+            'destination' => ['village_id' => $this->villageId, 'tourism_category_id' => null, 'code' => '', 'name' => '', 'description' => '', 'address' => '', 'latitude' => '', 'longitude' => '', 'operating_hours' => '', 'facilities' => [], 'operational_status' => 'ACTIVE', 'duplicate_reason' => ''],
+            'attraction' => ['tourism_destination_id' => $destinationId, 'code' => '', 'name' => '', 'type' => 'CULTURE', 'description' => '', 'is_active' => true],
+            'visit' => ['tourism_destination_id' => $destinationId, 'visit_date' => LocalTime::now()->toDateString(), 'domestic_count' => 0, 'international_count' => 0, 'unclassified_count' => 0, 'source_type' => 'GUEST_BOOK', 'source_note' => '', 'notes' => '', 'lock_version' => 1, 'correction_reason' => ''],
+            default => abort(404)
+        };
+        $this->formOpen = true;
+    }
+
+    public function openEdit(string $uid): void
+    {
+        $this->authorizeManage();
+        $this->formType = $this->typeForSection();
+        $record = $this->record($this->formType, $uid);
+        $this->editingUid = $uid;
+        $this->form = collect($record->getAttributes())->except(['id', 'uid', 'created_at', 'updated_at', 'deleted_at', 'created_by', 'recorded_by', 'updated_by', 'cancelled_by', 'cancelled_at', 'cancellation_reason', 'status'])->map(fn ($v) => $v ?? '')->all();
+        if ($record instanceof TourismDestination) {
+            $this->form['facilities'] = $record->facilities ?? [];
+        } if ($record instanceof TourismDailyVisit) {
+            $this->form['visit_date'] = $record->visit_date->toDateString();
+            $this->form['correction_reason'] = '';
+        }
+        $this->formOpen = true;
+    }
+
+    public function closeForm(): void
+    {
+        $this->formOpen = false;
+        $this->editingUid = null;
+        $this->form = [];
+        $this->resetValidation();
+    }
+
+    public function save(ManageTourism $manager): void
+    {
+        $this->authorizeManage();
+        if ($this->formType === 'destination') {
+            $manager->saveDestination($this->user(), $this->editingUid ? $this->destinations(true)->where('uid', $this->editingUid)->firstOrFail() : null, $this->validateDestination());
+        } elseif ($this->formType === 'attraction') {
+            $data = $this->validateAttraction();
+            $destination = $this->destinations()->findOrFail($data['tourism_destination_id']);
+            $manager->saveAttraction($this->user(), $destination, $this->editingUid ? $this->attractions(true)->where('uid', $this->editingUid)->firstOrFail() : null, $data);
+        } else {
+            $data = $this->validateVisit();
+            $destination = $this->destinations()->findOrFail($data['tourism_destination_id']);
+            $manager->saveVisit($this->user(), $destination, $this->editingUid ? $this->visits()->where('uid', $this->editingUid)->firstOrFail() : null, $data);
+        }
+        $this->closeForm();
+        $this->notice = 'Data pariwisata berhasil disimpan.';
+        $this->flash++;
+    }
+
+    public function openDetail(string $uid): void
+    {
+        $this->detailUid = $uid;
+    }
+
+    public function closeDetail(): void
+    {
+        $this->detailUid = null;
+        $this->photo = null;
+        $this->photoCaption = '';
+    }
+
+    public function uploadPhoto(ManageTourismMedia $manager): void
+    {
+        $this->validate(['photo' => ['required', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'], 'photoCaption' => ['nullable', 'string', 'max:500']]);
+        $destination = $this->destinations(true)->where('uid', $this->detailUid)->firstOrFail();
+        $manager->upload($this->user(), $destination, $this->photo, $this->photoCaption);
+        $this->photo = null;
+        $this->photoCaption = '';
+        $this->notice = 'Foto berhasil ditambahkan.';
+        $this->flash++;
+    }
+
+    public function openMutation(string $type, string $uid, int $version = 0): void
+    {
+        $this->authorizeManage();
+        abort_unless(in_array($type, ['archive_destination', 'restore_destination', 'archive_attraction', 'restore_attraction', 'archive_media', 'restore_media', 'cancel_visit', 'reactivate_visit', 'move_visit'], true), 404);
+        $this->mutationType = $type;
+        $this->mutationUid = $uid;
+        $this->mutationVersion = $version;
+        $this->mutationReason = '';
+        $this->mutationTargetDestinationId = null;
+        $this->mutationTargetDate = '';
+        $this->mutationOpen = true;
+    }
+
+    public function closeMutation(): void
+    {
+        $this->mutationOpen = false;
+        $this->mutationType = '';
+        $this->mutationUid = null;
+        $this->mutationReason = '';
+        $this->mutationTargetDestinationId = null;
+        $this->mutationTargetDate = '';
+        $this->resetValidation();
+    }
+
+    public function applyMutation(ManageTourism $manager): void
+    {
+        $rules = ['mutationReason' => ['required', 'string', 'max:2000']];
+        if ($this->mutationType === 'move_visit') {
+            $rules += ['mutationTargetDestinationId' => ['required', 'integer'], 'mutationTargetDate' => ['required', 'date', 'before_or_equal:'.LocalTime::now()->toDateString()]];
+        } $this->validate($rules);
+        if (in_array($this->mutationType, ['archive_destination', 'restore_destination'], true)) {
+            $record = $this->destinations(true)->where('uid', $this->mutationUid)->firstOrFail();
+            $manager->setArchived($this->user(), $record, $this->mutationType === 'archive_destination', $this->mutationReason);
+        } elseif (in_array($this->mutationType, ['archive_attraction', 'restore_attraction'], true)) {
+            $record = $this->attractions(true)->where('uid', $this->mutationUid)->firstOrFail();
+            $manager->setArchived($this->user(), $record, $this->mutationType === 'archive_attraction', $this->mutationReason);
+        } elseif (in_array($this->mutationType, ['archive_media', 'restore_media'], true)) {
+            $record = $this->media(true)->where('uid', $this->mutationUid)->firstOrFail();
+            $manager->setArchived($this->user(), $record, $this->mutationType === 'archive_media', $this->mutationReason);
+        } else {
+            $visit = $this->visits()->where('uid', $this->mutationUid)->firstOrFail();
+            if ($this->mutationType === 'cancel_visit') {
+                $manager->cancelVisit($this->user(), $visit, $this->mutationVersion, $this->mutationReason);
+            } elseif ($this->mutationType === 'reactivate_visit') {
+                $manager->reactivateVisit($this->user(), $visit, $this->mutationVersion, $this->mutationReason);
+            } else {
+                $manager->moveVisit($this->user(), $visit, $this->destinations()->findOrFail($this->mutationTargetDestinationId), $this->mutationTargetDate, $this->mutationVersion, $this->mutationReason);
+            }
+        }
+        $this->closeMutation();
+        $this->detailUid = null;
+        $this->notice = 'Perubahan berhasil disimpan dan diaudit.';
+        $this->flash++;
+    }
+
+    public function render(FinanceScope $villages): View
+    {
+        $detail = $this->detail();
+
+        return view('livewire.tourism-workspace', ['table' => $this->table(), 'stats' => $this->stats(), 'detail' => $detail, 'missingVisitDates' => $detail instanceof TourismDestination ? $this->missingVisitDates($detail) : [], 'categories' => TourismCategory::query()->where('is_active', true)->orderBy('name')->get(), 'destinationOptions' => $this->destinations()->orderBy('name')->get(), 'villageOptions' => $this->villageOptions($villages), 'canManage' => $this->user()->hasPermission('pariwisata.manage'), 'canExport' => $this->user()->hasPermission('pariwisata.export'), 'canAudit' => $this->user()->hasPermission('pariwisata.audit'), 'today' => LocalTime::now()->toDateString()]);
+    }
+
+    private function validateDestination(): array
+    {
+        $id = $this->editingUid ? $this->destinations(true)->where('uid', $this->editingUid)->value('id') : null;
+
+        return $this->validate(['form.village_id' => ['required', 'integer'], 'form.tourism_category_id' => ['required', 'integer'], 'form.code' => ['required', 'string', 'max:40', Rule::unique('tourism_destinations', 'code')->where('village_id', $this->villageId)->ignore($id)], 'form.name' => ['required', 'string', 'max:255'], 'form.description' => ['nullable', 'string', 'max:3000'], 'form.address' => ['required', 'string', 'max:2000'], 'form.latitude' => ['required', 'numeric', 'between:-90,90'], 'form.longitude' => ['required', 'numeric', 'between:-180,180'], 'form.operating_hours' => ['nullable', 'string', 'max:255'], 'form.facilities' => ['array'], 'form.facilities.*' => [Rule::in(['TOILET', 'PARKING', 'PRAYER_ROOM', 'FOOD', 'INFORMATION', 'ACCESSIBILITY'])], 'form.operational_status' => ['required', Rule::in(['ACTIVE', 'TEMPORARILY_CLOSED', 'INACTIVE'])], 'form.duplicate_reason' => ['nullable', 'string', 'max:2000']])['form'];
+    }
+
+    private function validateAttraction(): array
+    {
+        $destinationId = (int) ($this->form['tourism_destination_id'] ?? 0);
+        $id = $this->editingUid ? $this->attractions(true)->where('uid', $this->editingUid)->value('id') : null;
+
+        return $this->validate(['form.tourism_destination_id' => ['required', 'integer'], 'form.code' => ['required', 'string', 'max:40', Rule::unique('tourism_attractions', 'code')->where('tourism_destination_id', $destinationId)->ignore($id)], 'form.name' => ['required', 'string', 'max:255'], 'form.type' => ['required', Rule::in(['CULTURE', 'ART', 'CRAFT', 'AGRICULTURE', 'FISHERY', 'EDUCATION', 'OTHER'])], 'form.description' => ['nullable', 'string', 'max:3000'], 'form.is_active' => ['boolean']])['form'];
+    }
+
+    private function validateVisit(): array
+    {
+        return $this->validate(['form.tourism_destination_id' => ['required', 'integer'], 'form.visit_date' => ['required', 'date', 'before_or_equal:'.LocalTime::now()->toDateString()], 'form.domestic_count' => ['required', 'integer', 'min:0', 'max:4294967295'], 'form.international_count' => ['required', 'integer', 'min:0', 'max:4294967295'], 'form.unclassified_count' => ['required', 'integer', 'min:0', 'max:4294967295'], 'form.source_type' => ['required', Rule::in(['GUEST_BOOK', 'MANUAL_COUNTER', 'OTHER'])], 'form.source_note' => ['required', 'string', 'max:500'], 'form.notes' => ['nullable', 'string', 'max:3000'], 'form.lock_version' => ['required', 'integer', 'min:1'], 'form.correction_reason' => [$this->editingUid ? 'required' : 'nullable', 'string', 'max:2000']])['form'];
+    }
+
+    private function table(): array
+    {
+        if (! $this->villageId || in_array($this->section, ['tourism_dashboard', 'tourism_reports'], true)) {
+            return $this->emptyTable();
+        }
+        $query = match ($this->section) {
+            'tourism_destinations' => $this->destinations($this->archiveFilter !== 'active')->with('category'),'tourism_attractions' => $this->attractions($this->archiveFilter !== 'active')->with('destination'),'tourism_visits' => $this->visits()->with('destination'),'tourism_audit' => UserActivityLog::query()->with('actor')->where('village_id', $this->villageId)->where('action', 'like', 'TOURISM_%'),default => abort(404)
+        };
+        if ($this->archiveFilter === 'active' && in_array($this->section, ['tourism_destinations', 'tourism_attractions'], true)) {
+            $query->whereNull($query->getModel()->getQualifiedDeletedAtColumn());
+        } elseif ($this->archiveFilter === 'archived' && in_array($this->section, ['tourism_destinations', 'tourism_attractions'], true)) {
+            $query->whereNotNull($query->getModel()->getQualifiedDeletedAtColumn());
+        }
+        if ($this->statusFilter !== '') {
+            $query->where($this->section === 'tourism_destinations' ? 'operational_status' : 'status', $this->statusFilter);
+        }
+        if ($this->search !== '') {
+            $term = '%'.$this->search.'%';
+            $query->where(function ($q) use ($term) {
+                if ($this->section === 'tourism_destinations' || $this->section === 'tourism_attractions') {
+                    $q->where('code', 'like', $term)->orWhere('name', 'like', $term);
+                } elseif ($this->section === 'tourism_visits') {
+                    $q->whereHas('destination', fn ($d) => $d->where('name', 'like', $term));
+                } else {
+                    $q->where('description', 'like', $term)->orWhere('action', 'like', $term);
+                }
+            });
+        }
+        $p = $query->latest($query->getModel()->getTable().'.id')->paginate(10, ['*'], 'page', $this->page);
+
+        return ['rows' => collect($p->items()), 'total' => $p->total(), 'from' => $p->firstItem() ?? 0, 'to' => $p->lastItem() ?? 0, 'page' => $p->currentPage(), 'lastPage' => $p->lastPage()];
+    }
+
+    private function stats(): array
+    {
+        if (! $this->villageId) {
+            return ['destinations' => 0, 'attractions' => 0, 'domestic' => 0, 'international' => 0, 'unclassified' => 0, 'total' => 0, 'popular' => []];
+        }$visits = $this->visits()->where('status', 'RECORDED')->whereBetween('visit_date', [LocalTime::now()->startOfMonth()->toDateString(), LocalTime::now()->toDateString()]);
+
+        $popularRows = (clone $visits)->selectRaw('tourism_destination_id, SUM(domestic_count + international_count + unclassified_count) AS total')->groupBy('tourism_destination_id')->orderByDesc('total')->limit(5)->get();
+        $names = $this->destinations(true)->whereIn('id', $popularRows->pluck('tourism_destination_id'))->pluck('name', 'id');
+
+        return ['destinations' => $this->destinations()->where('operational_status', 'ACTIVE')->count(), 'attractions' => $this->attractions()->where('is_active', true)->count(), 'domestic' => (int) (clone $visits)->sum('domestic_count'), 'international' => (int) (clone $visits)->sum('international_count'), 'unclassified' => (int) (clone $visits)->sum('unclassified_count'), 'total' => (int) (clone $visits)->sum(DB::raw('domestic_count + international_count + unclassified_count')), 'popular' => $popularRows->map(fn ($row) => ['name' => $names[$row->tourism_destination_id] ?? 'Destinasi diarsipkan', 'total' => (int) $row->total])->all()];
+    }
+
+    private function missingVisitDates(TourismDestination $destination): array
+    {
+        $now = LocalTime::now();
+        $recorded = $destination->visits->where('status', 'RECORDED')->pluck('visit_date')->map->toDateString()->flip();
+        $dates = [];
+        for ($date = $now->startOfMonth(); $date->lte($now->startOfDay()); $date = $date->addDay()) {
+            if (! $recorded->has($date->toDateString())) {
+                $dates[] = $date->format('d/m/Y');
+            }
+        }
+
+        return $dates;
+    }
+
+    private function detail()
+    {
+        if (! $this->detailUid) {
+            return null;
+        }
+
+        return match ($this->section) {
+            'tourism_destinations' => $this->destinations(true)->with(['category', 'village', 'attractions' => fn ($q) => $q->withTrashed(), 'media' => fn ($q) => $q->withTrashed()->orderBy('sort_order'), 'visits' => fn ($q) => $q->whereBetween('visit_date', [LocalTime::now()->startOfMonth()->toDateString(), LocalTime::now()->toDateString()])->latest('visit_date')])->where('uid', $this->detailUid)->firstOrFail(),'tourism_attractions' => $this->attractions(true)->with('destination')->where('uid', $this->detailUid)->firstOrFail(),'tourism_visits' => $this->visits()->with('destination')->where('uid', $this->detailUid)->firstOrFail(),default => null
+        };
+    }
+
+    private function destinations(bool $trashed = false): Builder
+    {
+        $q = app(TourismScope::class)->destinations($this->user(), $trashed)->where('village_id', $this->villageId);
+
+        return $q;
+    }
+
+    private function attractions(bool $trashed = false): Builder
+    {
+        $q = TourismAttraction::query();
+        if ($trashed) {
+            $q->withTrashed();
+        }
+
+        return app(TourismScope::class)->apply($this->user(), $q)->whereHas('destination', fn ($d) => $d->withTrashed()->where('village_id', $this->villageId));
+    }
+
+    private function media(bool $trashed = false): Builder
+    {
+        $q = TourismDestinationMedium::query();
+        if ($trashed) {
+            $q->withTrashed();
+        }
+
+        return app(TourismScope::class)->apply($this->user(), $q)->whereHas('destination', fn ($d) => $d->withTrashed()->where('village_id', $this->villageId));
+    }
+
+    private function visits(): Builder
+    {
+        return app(TourismScope::class)->apply($this->user(), TourismDailyVisit::query())->whereHas('destination', fn ($d) => $d->withTrashed()->where('village_id', $this->villageId));
+    }
+
+    private function record(string $type, string $uid)
+    {
+        return match ($type) {
+            'destination' => $this->destinations(true)->where('uid', $uid)->firstOrFail(),'attraction' => $this->attractions(true)->where('uid', $uid)->firstOrFail(),'visit' => $this->visits()->where('uid', $uid)->firstOrFail(),default => abort(404)
+        };
+    }
+
+    private function villageOptions(FinanceScope $scope): array
+    {
+        if (mb_strlen($this->villageSearch) < 2) {
+            return [];
+        }
+
+        return $scope->villages($this->user())->where('name', 'like', '%'.$this->villageSearch.'%')->limit(15)->get()->map(fn ($v) => ['value' => $v->id, 'label' => $v->name, 'description' => $v->code])->all();
+    }
+
+    private function authorizeManage(): void
+    {
+        abort_unless($this->user()->hasPermission('pariwisata.manage') && $this->villageId && app(FinanceScope::class)->allowsVillage($this->user(), $this->villageId), 403);
+    }
+
+    private function user(): User
+    {
+        return auth()->user() ?? User::query()->findOrFail(session('smart_village_user_id'));
+    }
+
+    private function sections(): array
+    {
+        return ['tourism_dashboard', 'tourism_destinations', 'tourism_attractions', 'tourism_visits', 'tourism_reports', 'tourism_audit'];
+    }
+
+    private function typeForSection(): string
+    {
+        return ['tourism_destinations' => 'destination', 'tourism_attractions' => 'attraction', 'tourism_visits' => 'visit'][$this->section] ?? abort(404);
+    }
+
+    private function emptyTable(): array
+    {
+        return ['rows' => collect(), 'total' => 0, 'from' => 0, 'to' => 0, 'page' => 1, 'lastPage' => 1];
+    }
+
+    private function resetList(): void
+    {
+        $this->search = '';
+        $this->statusFilter = '';
+        $this->archiveFilter = 'active';
+        $this->page = 1;
+        $this->closeForm();
+        $this->closeDetail();
+    }
+}

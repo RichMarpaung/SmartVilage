@@ -7,12 +7,13 @@ final class SensitiveData
     private const REDACTED_KEYS = [
         'password', 'password_confirmation', 'current_password', 'remember_token',
         'file_content', 'payload', 'document_content',
+        'health_notes', 'clinical_notes', 'diagnosis', 'correction_reason',
     ];
 
     private const MASKED_IDENTIFIER_KEYS = [
         'nik', 'family_card_number', 'no_kk', 'father_nik', 'mother_nik',
         'reporter_nik', 'subject_identifier', 'passport_number',
-        'residence_permit_number',
+        'residence_permit_number', 'document_number', 'npwp',
     ];
 
     public static function maskIdentifier(?string $value, int $visibleStart = 4, int $visibleEnd = 4): string
