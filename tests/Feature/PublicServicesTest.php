@@ -62,12 +62,14 @@ class PublicServicesTest extends TestCase
         $movement = MovementRegistration::query()->where('full_name', 'Warga Pindah')->firstOrFail();
         $movement->update(['status' => 'PENDING']);
 
+        $this->activate('kasi_pemerintahan');
         Livewire::test(MovementRegistrations::class)
             ->call('openReview', $movement->uid)
             ->call('verifyAndIssue')
             ->assertHasNoErrors();
 
-        $this->assertSame('APPROVED', $movement->fresh()->status);
+        $this->assertSame('VERIFIED', $movement->fresh()->status);
+        $this->assertNull($movement->fresh()->approved_at);
     }
 
     public function test_head_only_sees_approval_queue_and_can_open_existing_workflow(): void

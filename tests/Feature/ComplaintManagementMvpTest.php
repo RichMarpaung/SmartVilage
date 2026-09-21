@@ -1,0 +1,184 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Actions\AttachComplaintFile;
+use App\Actions\ManageComplaint;
+use App\Actions\ManageComplaintReferral;
+use App\Actions\ManageVillageLandParcel;
+use App\Livewire\ComplaintWorkspace;
+use App\Livewire\Dashboard;
+use App\Models\ComplaintCategory;
+use App\Models\SocialAssistanceApplication;
+use App\Models\User;
+use App\Models\Village;
+use Database\Seeders\DatabaseSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
+use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
+use Livewire\Livewire;
+use Symfony\Component\HttpKernel\Exception\HttpException;
+use Tests\TestCase;
+
+class ComplaintManagementMvpTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->seed(DatabaseSeeder::class);
+    }
+
+    public function test_menu_and_workspace_are_available_for_staff_and_citizen(): void
+    {
+        $this->activate('operator_desa');
+        Livewire::test(Dashboard::class)->assertSee('Pengaduan Masyarakat')->call('showPage', 'complaint_list')->assertSet('activePage', 'complaint_list');
+        Livewire::test(ComplaintWorkspace::class, ['section' => 'complaint_list'])->assertOk()->call('openCreate')->assertSet('form.type', 'COMPLAINT');
+
+        $this->activate('masyarakat');
+        Livewire::test(Dashboard::class)->assertSee('Buat Pengaduan')->assertSee('Pengaduan Saya');
+        Livewire::test(ComplaintWorkspace::class, ['section' => 'citizen_complaints_mine'])->assertOk();
+    }
+
+    public function test_citizen_can_submit_only_own_complaint_and_get_sequential_ticket(): void
+    {
+        $citizen = $this->activate('masyarakat');
+        $first = app(ManageComplaint::class)->saveDraft($citizen, $this->payload((int) $citizen->resident->village_id));
+        $second = app(ManageComplaint::class)->saveDraft($citizen, $this->payload((int) $citizen->resident->village_id, 'Jalan lingkungan kedua rusak'));
+        app(ManageComplaint::class)->submit($citizen, $first);
+        app(ManageComplaint::class)->submit($citizen, $second);
+
+        $this->assertStringEndsWith('/000001', $first->fresh()->ticket_number);
+        $this->assertStringEndsWith('/000002', $second->fresh()->ticket_number);
+        $this->assertSame($citizen->id, $first->fresh()->reporter_user_id);
+
+        $other = User::query()->where('username', 'masyarakat')->firstOrFail()->replicate(['uid']);
+        $other->uid = null;
+        $other->username = 'warga_lain';
+        $other->email = 'warga.lain@example.test';
+        $other->resident_id = null;
+        $other->phone = '089999999999';
+        $other->save();
+        $other->roles()->sync($citizen->roles()->pluck('roles.id'));
+        $this->actingAs($other);
+        $other->useActiveRole('masyarakat');
+        session(['smart_village_role' => 'citizen', 'smart_village_role_code' => 'masyarakat']);
+        $this->expectException(HttpException::class);
+        app(ManageComplaint::class)->submit($other, $first->fresh());
+    }
+
+    public function test_staff_workflow_assignment_follow_up_resolution_close_and_rating(): void
+    {
+        $citizen = $this->activate('masyarakat');
+        $complaint = app(ManageComplaint::class)->saveDraft($citizen, $this->payload((int) $citizen->resident->village_id));
+        app(ManageComplaint::class)->submit($citizen, $complaint);
+
+        $operator = $this->activate('operator_desa');
+        app(ManageComplaint::class)->review($operator, $complaint->fresh(), 'VERIFIED', 'Data awal sudah lengkap.');
+        app(ManageComplaint::class)->assign($operator, $complaint->fresh(), $operator->id, 'Periksa kondisi di lapangan.', now()->addDay()->toDateTimeString());
+        app(ManageComplaint::class)->followUp($operator, $complaint->fresh(), ['action_type' => 'FIELD_CHECK', 'public_summary' => 'Lokasi sudah diperiksa petugas.', 'internal_notes' => 'Kerusakan terkonfirmasi.', 'result_status' => 'IN_PROGRESS']);
+        app(ManageComplaint::class)->resolve($operator, $complaint->fresh(), 'Jalan lingkungan telah diperbaiki dan dapat digunakan kembali.');
+
+        $head = $this->activate('kepala_desa');
+        app(ManageComplaint::class)->close($head, $complaint->fresh());
+        $this->assertSame('CLOSED', $complaint->fresh()->status);
+        $this->assertDatabaseCount('complaint_assignments', 1);
+        $this->assertDatabaseCount('complaint_follow_ups', 1);
+        $this->assertDatabaseHas('complaint_events', ['complaint_id' => $complaint->id, 'action' => 'CLOSED']);
+
+        $citizen = $this->activate('masyarakat');
+        app(ManageComplaint::class)->rate($citizen, $complaint->fresh(), ['rating' => 5, 'review' => 'Tindak lanjut jelas.', 'improvement_suggestion' => null]);
+        $this->assertDatabaseHas('complaint_ratings', ['complaint_id' => $complaint->id, 'rating' => 5]);
+    }
+
+    public function test_cross_village_scope_and_locked_livewire_state_are_rejected(): void
+    {
+        $operator = $this->activate('operator_desa');
+        $outsideVillage = Village::query()->whereKeyNot($operator->scope_id)->firstOrFail();
+        try {
+            app(ManageComplaint::class)->saveDraft($operator, $this->payload($outsideVillage->id));
+            $this->fail('Pengaduan lintas desa semestinya ditolak.');
+        } catch (HttpException $exception) {
+            $this->assertSame(403, $exception->getStatusCode());
+        }
+
+        $this->expectException(CannotUpdateLockedPropertyException::class);
+        Livewire::test(ComplaintWorkspace::class, ['section' => 'complaint_list'])->set('villageId', $outsideVillage->id);
+    }
+
+    public function test_referral_does_not_mutate_sector_data_and_requires_explicit_link(): void
+    {
+        $operator = $this->activate('operator_desa');
+        $complaint = app(ManageComplaint::class)->saveDraft($operator, $this->payload((int) $operator->scope_id));
+        app(ManageComplaint::class)->submit($operator, $complaint);
+        app(ManageComplaint::class)->review($operator, $complaint->fresh(), 'VERIFIED', null);
+        $before = SocialAssistanceApplication::query()->count();
+        $referral = app(ManageComplaintReferral::class)->request($operator, $complaint->fresh(), ['target_module' => 'BANSOS', 'assigned_user_id' => $operator->id, 'reason' => 'Perlu diperiksa terhadap program bantuan sosial aktif.']);
+
+        $this->assertSame('REQUESTED', $referral->status);
+        $this->assertSame($before, SocialAssistanceApplication::query()->count());
+        $this->assertDatabaseMissing('complaint_social_assistance_links', ['complaint_referral_id' => $referral->id]);
+    }
+
+    public function test_private_attachment_verifies_checksum_and_audits_download(): void
+    {
+        Storage::fake('local');
+        $citizen = $this->activate('masyarakat');
+        $complaint = app(ManageComplaint::class)->saveDraft($citizen, $this->payload((int) $citizen->resident->village_id));
+        $attachment = app(AttachComplaintFile::class)->handle($citizen, $complaint, UploadedFile::fake()->image('jalan.jpg'));
+
+        $response = $this->get(route('complaints.attachments.show', $attachment->uid));
+        $response->assertOk()->assertHeader('X-Content-Type-Options', 'nosniff');
+        $this->assertStringContainsString('no-store', (string) $response->headers->get('Cache-Control'));
+        $this->assertDatabaseHas('user_activity_logs', ['action' => 'COMPLAINT_ATTACHMENT_DOWNLOADED']);
+        Storage::disk('local')->put($attachment->path, 'rusak');
+        $this->get(route('complaints.attachments.show', $attachment->uid))->assertStatus(500);
+    }
+
+    public function test_persil_referral_links_explicitly_without_changing_land_ownership_or_dispute_status(): void
+    {
+        $operator = $this->activate('operator_desa');
+        $complaint = app(ManageComplaint::class)->saveDraft($operator, $this->payload((int) $operator->scope_id));
+        app(ManageComplaint::class)->submit($operator, $complaint);
+        app(ManageComplaint::class)->review($operator, $complaint->fresh(), 'VERIFIED', null);
+        $parcel = app(ManageVillageLandParcel::class)->create($operator, [
+            'village_id' => $operator->scope_id, 'owner_type' => 'STATE', 'total_area_sqm' => 100,
+        ], [['right_type' => 'HM', 'area_sqm' => 100]], [['use_type' => 'HOUSING', 'area_sqm' => 100]]);
+        $ownerBefore = $parcel->owner_name;
+
+        $referral = app(ManageComplaintReferral::class)->request($operator, $complaint->fresh(), [
+            'target_module' => 'PERSIL', 'assigned_user_id' => $operator->id, 'reason' => 'Perlu klarifikasi administrasi bidang tanah terkait laporan warga.',
+        ]);
+        app(ManageComplaintReferral::class)->link($operator, $referral, $parcel->uid);
+
+        $this->assertDatabaseHas('complaint_land_parcel_links', ['complaint_referral_id' => $referral->id, 'village_land_parcel_id' => $parcel->id]);
+        $this->assertSame('CLEAR', $parcel->fresh()->issue_status);
+        $this->assertSame($ownerBefore, $parcel->fresh()->owner_name);
+        $this->assertDatabaseCount('village_land_disputes', 0);
+    }
+
+    private function payload(int $villageId, string $title = 'Jalan lingkungan rusak berat'): array
+    {
+        return [
+            'village_id' => $villageId, 'reporter_user_id' => null, 'reporter_resident_id' => null,
+            'submission_channel' => 'PORTAL', 'type' => 'COMPLAINT',
+            'complaint_category_id' => ComplaintCategory::query()->where('code', 'INFRASTRUKTUR')->value('id'),
+            'priority' => 'NORMAL', 'confidentiality' => 'NORMAL', 'title' => $title,
+            'description' => 'Permukaan jalan berlubang dan mengganggu akses warga setiap hari.',
+            'location_text' => 'Jalan lingkungan dekat balai desa.', 'latitude' => null, 'longitude' => null,
+            'hamlet_id' => null, 'neighborhood_unit_id' => null,
+        ];
+    }
+
+    private function activate(string $username): User
+    {
+        $user = User::query()->where('username', $username)->firstOrFail();
+        $this->actingAs($user);
+        $user->useActiveRole($username);
+        session(['smart_village_role' => $username === 'masyarakat' ? 'citizen' : ($user->scope_type === 'village' ? 'village' : $user->scope_type), 'smart_village_role_code' => $username, 'smart_village_user_id' => $user->id]);
+
+        return $user;
+    }
+}

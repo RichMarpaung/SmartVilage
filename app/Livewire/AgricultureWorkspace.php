@@ -24,13 +24,18 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 
 class AgricultureWorkspace extends Component
 {
+    #[Locked]
     public string $section = 'agriculture_dashboard';
 
+    #[Locked]
     public ?int $villageId = null;
+
+    public string $villageSearch = '';
 
     public string $search = '';
 
@@ -38,10 +43,13 @@ class AgricultureWorkspace extends Component
 
     public bool $formOpen = false;
 
+    #[Locked]
     public ?string $editingUid = null;
 
+    #[Locked]
     public ?string $detailUid = null;
 
+    #[Locked]
     public string $formType = '';
 
     public array $form = [];
@@ -72,7 +80,9 @@ class AgricultureWorkspace extends Component
 
     public function selectVillage(int $id, AgricultureScope $scope): void
     {
-        $this->villageId = $scope->villages($this->user())->findOrFail($id)->id;
+        $village = $scope->villages($this->user())->findOrFail($id);
+        $this->villageId = $village->id;
+        $this->villageSearch = $village->name;
         $this->resetList();
     }
 
@@ -267,6 +277,7 @@ class AgricultureWorkspace extends Component
             $this->groups()->findOrFail($data['agriculture_group_id']);
         }
         if ($data['village_land_parcel_id'] ?? null) {
+            abort_unless($this->user()->hasPermission('tanah_di_desa.view'), 403);
             VillageLandParcel::query()->where('village_id', $this->villageId)->findOrFail($data['village_land_parcel_id']);
         }
 
@@ -400,14 +411,31 @@ class AgricultureWorkspace extends Component
     {
         return view('livewire.agriculture-workspace', [
             'table' => $this->table(), 'stats' => $this->stats(), 'detail' => $this->detail(), 'sectionTitle' => $this->sectionTitle(),
-            'villages' => app(AgricultureScope::class)->villages($this->user())->orderBy('name')->get(),
+            'villageOptions' => $this->villageOptions(),
             'residentOptions' => $this->residentOptions(), 'farmers' => $this->farmers()->with('resident')->orderBy('id')->get(),
             'groups' => $this->groups()->with('organization')->orderBy('code')->get(), 'lands' => $this->lands()->orderBy('name')->get(), 'seasons' => $this->seasons()->orderByDesc('year')->get(),
             'commodities' => AgricultureCommodity::query()->where('is_active', true)->orderBy('name')->get(), 'programs' => $this->programs()->orderByDesc('opens_at')->get(),
-            'landParcels' => $this->villageId ? VillageLandParcel::query()->where('village_id', $this->villageId)->orderBy('id')->get() : collect(),
+            'landParcels' => $this->villageId && $this->user()->hasPermission('tanah_di_desa.view') ? VillageLandParcel::query()->where('village_id', $this->villageId)->orderBy('id')->get() : collect(),
             'canManage' => $this->user()->hasPermission('pertanian.manage'), 'canSubmit' => $this->user()->hasPermission('pertanian.submit'),
             'canVerify' => $this->user()->hasPermission('pertanian.verify'), 'canApprove' => $this->user()->hasPermission('pertanian.approve'), 'canDistribute' => $this->user()->hasPermission('pertanian.distribute'),
         ]);
+    }
+
+    private function villageOptions(): array
+    {
+        if (mb_strlen(trim($this->villageSearch)) < 2) {
+            return [];
+        }
+
+        return app(AgricultureScope::class)->villages($this->user())
+            ->where(fn (Builder $query) => $query
+                ->where('name', 'like', '%'.$this->villageSearch.'%')
+                ->orWhere('code', 'like', '%'.$this->villageSearch.'%'))
+            ->orderBy('name')
+            ->limit(15)
+            ->get()
+            ->map(fn ($village): array => ['value' => $village->id, 'label' => $village->name, 'description' => $village->code])
+            ->all();
     }
 
     private function table(): array

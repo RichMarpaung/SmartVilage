@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\DeathRegistration;
 use App\Models\User;
+use App\Support\VillageLetterPresentation;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Response;
@@ -31,7 +32,7 @@ class PrintDeathLetterController extends Controller
         $registration = $query->with(['resident.village.district.regency.province', 'resident.hamlet', 'resident.neighborhoodUnit', 'familyCard', 'reviewer'])
             ->where('uid', $uid)->firstOrFail();
 
-        return Pdf::loadView('death-registrations.print', compact('registration'))
+        return Pdf::loadView('death-registrations.print', ['registration' => $registration, 'presentation' => app(VillageLetterPresentation::class)->for($registration)])
             ->setPaper('a4')
             ->stream("surat-keterangan-kematian-{$registration->uid}.pdf");
     }

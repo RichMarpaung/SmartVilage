@@ -34,12 +34,15 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 
 class FisheryWorkspace extends Component
 {
+    #[Locked]
     public string $section = 'fishery_dashboard';
 
+    #[Locked]
     public ?int $villageId = null;
 
     public string $search = '';
@@ -48,10 +51,13 @@ class FisheryWorkspace extends Component
 
     public bool $formOpen = false;
 
+    #[Locked]
     public string $formType = '';
 
+    #[Locked]
     public ?string $editingUid = null;
 
+    #[Locked]
     public ?string $detailUid = null;
 
     public array $form = [];
@@ -307,6 +313,7 @@ class FisheryWorkspace extends Component
         if ($d['hamlet_id']) {
             Hamlet::where('village_id', $this->villageId)->findOrFail($d['hamlet_id']);
         } if ($d['village_land_parcel_id']) {
+            abort_unless($this->user()->hasPermission('tanah_di_desa.view'), 403);
             VillageLandParcel::where('village_id', $this->villageId)->findOrFail($d['village_land_parcel_id']);
         }
         $owner = $this->target($d['owner_type'], (int) $d['owner_id']);
@@ -427,7 +434,7 @@ class FisheryWorkspace extends Component
     private function target(string $type, int $id): Model
     {
         return match ($type) {
-            'ACTOR' => $this->actors()->findOrFail($id),'GROUP' => $this->groups()->findOrFail($id),'VILLAGE_ASSET' => VillageAsset::where('village_id', $this->villageId)->findOrFail($id),default => abort(422)
+            'ACTOR' => $this->actors()->findOrFail($id),'GROUP' => $this->groups()->findOrFail($id),'VILLAGE_ASSET' => $this->user()->hasPermission('aset_desa.view') ? VillageAsset::where('village_id', $this->villageId)->findOrFail($id) : abort(403),default => abort(422)
         };
     }
 
@@ -467,7 +474,7 @@ class FisheryWorkspace extends Component
 
     public function render(): View
     {
-        return view('livewire.fishery-workspace', ['table' => $this->table(), 'stats' => $this->stats(), 'detail' => $this->detail(), 'sectionTitle' => $this->sectionTitle(), 'villages' => app(FisheryScope::class)->villages($this->user())->orderBy('name')->get(), 'residentOptions' => $this->residentOptions(), 'actors' => $this->actors()->with('resident')->get(), 'groups' => $this->groups()->with('organization')->get(), 'vessels' => $this->vessels()->get(), 'facilities' => $this->facilities()->get(), 'species' => FishSpecies::where('is_active', true)->orderBy('name')->get(), 'units' => FisheryUnit::where('is_active', true)->get(), 'gearTypes' => FisheryGearType::where('is_active', true)->get(), 'hamlets' => $this->villageId ? Hamlet::where('village_id', $this->villageId)->orderBy('name')->get() : collect(), 'landParcels' => $this->villageId ? VillageLandParcel::where('village_id', $this->villageId)->get() : collect(), 'villageAssets' => $this->villageId ? VillageAsset::where('village_id', $this->villageId)->get() : collect(), 'programs' => $this->programs()->get(), 'canManage' => $this->user()->hasPermission('perikanan.manage'), 'canManageGroup' => $this->user()->hasPermission('perikanan.manage_group'), 'canSubmit' => $this->user()->hasPermission('perikanan.submit'), 'canVerify' => $this->user()->hasPermission('perikanan.verify'), 'canApprove' => $this->user()->hasPermission('perikanan.approve'), 'canDistribute' => $this->user()->hasPermission('perikanan.distribute')]);
+        return view('livewire.fishery-workspace', ['table' => $this->table(), 'stats' => $this->stats(), 'detail' => $this->detail(), 'sectionTitle' => $this->sectionTitle(), 'villages' => app(FisheryScope::class)->villages($this->user())->orderBy('name')->get(), 'residentOptions' => $this->residentOptions(), 'actors' => $this->actors()->with('resident')->get(), 'groups' => $this->groups()->with('organization')->get(), 'vessels' => $this->vessels()->get(), 'facilities' => $this->facilities()->get(), 'species' => FishSpecies::where('is_active', true)->orderBy('name')->get(), 'units' => FisheryUnit::where('is_active', true)->get(), 'gearTypes' => FisheryGearType::where('is_active', true)->get(), 'hamlets' => $this->villageId ? Hamlet::where('village_id', $this->villageId)->orderBy('name')->get() : collect(), 'landParcels' => $this->villageId && $this->user()->hasPermission('tanah_di_desa.view') ? VillageLandParcel::where('village_id', $this->villageId)->get() : collect(), 'villageAssets' => $this->villageId && $this->user()->hasPermission('aset_desa.view') ? VillageAsset::where('village_id', $this->villageId)->get() : collect(), 'programs' => $this->programs()->get(), 'canManage' => $this->user()->hasPermission('perikanan.manage'), 'canManageGroup' => $this->user()->hasPermission('perikanan.manage_group'), 'canSubmit' => $this->user()->hasPermission('perikanan.submit'), 'canVerify' => $this->user()->hasPermission('perikanan.verify'), 'canApprove' => $this->user()->hasPermission('perikanan.approve'), 'canDistribute' => $this->user()->hasPermission('perikanan.distribute')]);
     }
 
     private function table(): array

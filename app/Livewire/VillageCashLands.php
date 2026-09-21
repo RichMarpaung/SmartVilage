@@ -14,6 +14,7 @@ use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 
 class VillageCashLands extends Component
@@ -28,13 +29,19 @@ class VillageCashLands extends Component
 
     public string $selectedRegisterVillageLabel = '';
 
+    #[Locked]
     public ?int $registerVillageId = null;
 
     public bool $formOpen = false;
 
+    #[Locked]
     public ?string $editingUid = null;
 
+    #[Locked]
     public ?string $detailUid = null;
+
+    #[Locked]
+    public ?int $editingVersion = null;
 
     public array $form = [];
 
@@ -109,6 +116,7 @@ class VillageCashLands extends Component
         $this->form = $this->emptyForm();
         $this->initializeAdministrationVillage();
         $this->editingUid = null;
+        $this->editingVersion = null;
         $this->detailUid = null;
         $this->formOpen = true;
         $this->notice = null;
@@ -120,6 +128,7 @@ class VillageCashLands extends Component
         abort_unless($this->user()->hasPermission('tanah_kas_desa.manage'), 403);
         $land = $this->scopedLands()->where('uid', $uid)->firstOrFail();
         $this->editingUid = $land->uid;
+        $this->editingVersion = (int) ($land->landParcel?->version ?? 1);
         $this->form = $land->only([
             'village_id', 'origin_type', 'origin_detail', 'document_type', 'document_number', 'area_sqm', 'land_class', 'land_right_type',
             ...VillageCashLand::AREA_FIELDS, 'hamlet_id', 'location_detail', 'land_use', 'land_use_other', 'mutation_notes', 'notes',
@@ -137,12 +146,16 @@ class VillageCashLands extends Component
         abort_unless($this->user()->hasPermission('tanah_kas_desa.manage'), 403);
         $this->enforceAdministrationVillageScope();
         $payload = $this->validatedForm();
+        if ($this->editingUid) {
+            $payload['expected_parcel_version'] = $this->editingVersion;
+        }
         $land = $this->editingUid
             ? $manager->update($this->user(), $this->scopedLands()->where('uid', $this->editingUid)->firstOrFail(), $payload)
             : $manager->create($this->user(), $payload);
         $wasEditing = (bool) $this->editingUid;
         $this->formOpen = false;
         $this->editingUid = null;
+        $this->editingVersion = null;
         $this->detailUid = $land->uid;
         $this->registerVillageId = (int) $land->village_id;
         $this->registerVillageSearch = $land->village?->name ?? $this->registerVillageSearch;

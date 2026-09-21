@@ -1,6 +1,6 @@
 @php
     $village = $villageData['village'];
-    $statusLabels = ['PENDING' => 'Menunggu Verifikasi', 'VERIFIED' => 'Menunggu Persetujuan', 'APPROVED' => 'Selesai', 'REJECTED' => 'Ditolak'];
+    $statusLabels = ['PENDING' => 'Menunggu Verifikasi', 'VERIFIED' => 'Menunggu Tanda Tangan', 'APPROVED' => 'Selesai', 'REJECTED' => 'Ditolak'];
     $statusClasses = ['PENDING' => 'bg-amber-50 text-amber-700 ring-amber-100', 'VERIFIED' => 'bg-sky-50 text-sky-700 ring-sky-100', 'APPROVED' => 'bg-emerald-50 text-emerald-700 ring-emerald-100', 'REJECTED' => 'bg-rose-50 text-rose-700 ring-rose-100'];
     $verificationWorkspace = $villageData['canVerifyPopulation'] && ! $villageData['canCreatePopulation'];
     $approvalWorkspace = $villageData['canApprovePopulation'] && ! $villageData['canVerifyPopulation'] && ! $villageData['canCreatePopulation'];

@@ -65,6 +65,7 @@ class StuntingWorkspace extends Component
 
     public string $end = '';
 
+    #[Locked]
     public ?int $villageId = null;
 
     public string $villageSearch = '';
@@ -503,8 +504,8 @@ class StuntingWorkspace extends Component
             'ddk_profile_id' => FamilySocioeconomicProfile::where('family_card_id', $e?->family_card_id ?? 0)->where('assessed_at', 'like', '%'.$term.'%'),
             'measurement_record_id' => $scope->apply($actor, StuntingRecord::query())->where('kind', 'MEASUREMENT')->where('status', 'VALIDATED')->whereDoesntHave('replacement')->whereHas('enrollment', fn ($q) => $q->where('family_card_id', $e?->family_card_id ?? 0))->where('recorded_at', 'like', '%'.$term.'%'),
             'education_material_id' => StuntingEducationMaterial::where('village_id', $e?->village_id ?? 0)->where('status', 'PUBLISHED')->where('title', 'like', '%'.$term.'%'),
-            'budget_line_id' => VillageBudgetLine::with('accountCode')->whereHas('budget', fn ($q) => $q->where('village_id', $e?->village_id ?? 0)->where('status', 'APPROVED'))->whereHas('accountCode', fn ($q) => $q->where('name', 'like', '%'.$term.'%')),
-            'finance_transaction_id' => VillageFinanceTransaction::where('village_id', $e?->village_id ?? 0)->where('status', 'POSTED')->where('transaction_type', 'EXPENSE')->where('transaction_number', 'like', '%'.$term.'%'),
+            'budget_line_id' => $actor->hasPermission('apbdes.view') ? VillageBudgetLine::with('accountCode')->whereHas('budget', fn ($q) => $q->where('village_id', $e?->village_id ?? 0)->where('status', 'APPROVED'))->whereHas('accountCode', fn ($q) => $q->where('name', 'like', '%'.$term.'%')) : abort(403),
+            'finance_transaction_id' => $actor->hasPermission('pengeluaran_keuangan.view') ? VillageFinanceTransaction::where('village_id', $e?->village_id ?? 0)->where('status', 'POSTED')->where('transaction_type', 'EXPENSE')->where('transaction_number', 'like', '%'.$term.'%') : abort(403),
             default => abort(422),
         };
 

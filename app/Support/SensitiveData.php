@@ -8,6 +8,10 @@ final class SensitiveData
         'password', 'password_confirmation', 'current_password', 'remember_token',
         'file_content', 'payload', 'document_content',
         'health_notes', 'clinical_notes', 'diagnosis', 'correction_reason',
+        'sktm_details', 'identity_snapshot', 'eligibility_notes', 'proposal_notes', 'verification_notes',
+        'decision_notes', 'review_note', 'social_assistance_notes',
+        'tax_identifier', 'contact_phone_override', 'contact_email_override',
+        'external_identity_reason', 'contact_override_reason',
     ];
 
     private const MASKED_IDENTIFIER_KEYS = [

@@ -104,7 +104,7 @@ class DeathRegistrationsTest extends TestCase
             ->set('approvalReason', 'Keterangan kematian memerlukan persetujuan Kepala Desa.')
             ->call('verifyAndForward')
             ->assertHasNoErrors()
-            ->assertSee('Menunggu Kepala Desa');
+            ->assertSee('Menunggu Tanda Tangan');
 
         $registration->refresh();
         $this->assertSame('VERIFIED', $registration->status);
@@ -113,10 +113,10 @@ class DeathRegistrationsTest extends TestCase
         $this->actingAs($head);
         Livewire::test(DeathRegistrations::class)
             ->call('openReview', $registration->uid)
-            ->assertSee('Keterangan kematian memerlukan persetujuan Kepala Desa')
+            ->assertSee('Verifikasi selesai:')
             ->call('approve')
             ->assertHasNoErrors()
-            ->assertSee('Surat siap');
+            ->assertSee('Siap dicetak');
 
         $registration->refresh();
         $this->assertSame('APPROVED', $registration->status);

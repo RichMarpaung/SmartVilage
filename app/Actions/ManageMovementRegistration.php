@@ -5,7 +5,9 @@ namespace App\Actions;
 use App\Models\MovementRegistration;
 use App\Models\Resident;
 use App\Models\User;
+use App\Support\LetterWorkflow;
 use App\Support\PopulationScope;
+use App\Support\VillageLetterPresentation;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -37,7 +39,7 @@ class ManageMovementRegistration
             $attributes = [
                 ...$payload,
                 'status' => 'PENDING',
-                'approval_required' => false,
+                'approval_required' => true,
                 'approval_reason' => null,
                 'submitted_by' => $user->id,
                 'verified_by' => null,
@@ -54,6 +56,7 @@ class ManageMovementRegistration
                     throw ValidationException::withMessages(['movementForm' => 'Hanya pengajuan yang ditolak yang dapat diperbaiki.']);
                 }
                 $registration->update($attributes);
+                app(LetterWorkflow::class)->start($registration->fresh(), $user, true);
                 $this->audit($user, 'population.movement.resubmit', 'Pengajuan perpindahan diperbaiki dan diajukan ulang.', $registration);
 
                 return $registration->fresh();
@@ -63,6 +66,7 @@ class ManageMovementRegistration
                 ...$attributes,
                 'registration_number' => $this->registrationNumber($payload['movement_type']),
             ]);
+            app(LetterWorkflow::class)->start($registration->fresh(), $user);
             $this->audit($user, 'population.movement.submit', 'Pengajuan perpindahan dibuat.', $registration);
 
             return $registration;
@@ -96,41 +100,41 @@ class ManageMovementRegistration
 
     public function verify(User $reviewer, MovementRegistration $registration, bool $requiresHeadApproval, ?string $reason = null): void
     {
-        abort_unless($this->can($reviewer, 'verify'), 403);
+        abort_unless(app(LetterWorkflow::class)->canAct($reviewer, $registration, 'verify'), 403);
         abort_unless($this->allowsRegistration($reviewer, $registration), 403);
-        DB::transaction(function () use ($reviewer, $registration, $requiresHeadApproval, $reason): void {
+        DB::transaction(function () use ($reviewer, $registration): void {
             $registration = MovementRegistration::query()->lockForUpdate()->findOrFail($registration->id);
             $this->ensurePending($registration);
-            if ($requiresHeadApproval && blank($reason)) {
-                throw ValidationException::withMessages(['approvalReason' => 'Alasan persetujuan Kepala Desa wajib diisi.']);
-            }
-            $registration->update(['status' => $requiresHeadApproval ? 'VERIFIED' : 'APPROVED', 'approval_required' => $requiresHeadApproval,
-                'approval_reason' => $requiresHeadApproval ? trim((string) $reason) : null, 'verified_by' => $reviewer->id, 'verified_at' => now(),
-                'approved_by' => $requiresHeadApproval ? null : $reviewer->id, 'approved_at' => $requiresHeadApproval ? null : now(),
-                'reviewed_by' => $requiresHeadApproval ? null : $reviewer->id, 'reviewed_at' => $requiresHeadApproval ? null : now(), 'review_note' => null]);
-            if (! $requiresHeadApproval) {
-                app(RecordPopulationRegisterEvent::class)->handle($reviewer, $registration->fresh());
-            }
+            $run = app(LetterWorkflow::class)->advance($reviewer, $registration, 'verify');
+            $registration->update([
+                'status' => $run->state === 'SIGNING' ? 'VERIFIED' : 'PENDING',
+                'approval_required' => true, 'approval_reason' => 'Sesuai alur surat desa',
+                'verified_by' => $reviewer->id, 'verified_at' => now(),
+                'approved_by' => null, 'approved_at' => null,
+                'reviewed_by' => null, 'reviewed_at' => null, 'review_note' => null,
+            ]);
             $this->audit($reviewer, 'population.movement.verify', 'Pengajuan perpindahan diverifikasi desa.', $registration);
         });
     }
 
     public function approve(User $approver, MovementRegistration $registration): void
     {
-        abort_unless($this->can($approver, 'approve'), 403);
+        abort_unless(app(LetterWorkflow::class)->canAct($approver, $registration, 'sign'), 403);
         abort_unless($this->allowsRegistration($approver, $registration), 403);
         DB::transaction(function () use ($approver, $registration): void {
             $registration = MovementRegistration::query()->lockForUpdate()->findOrFail($registration->id);
             $this->ensureVerified($registration);
+            app(LetterWorkflow::class)->advance($approver, $registration, 'sign');
             $registration->update(['status' => 'APPROVED', 'approved_by' => $approver->id, 'approved_at' => now(), 'reviewed_by' => $approver->id, 'reviewed_at' => now(), 'review_note' => null]);
             app(RecordPopulationRegisterEvent::class)->handle($approver, $registration->fresh());
+            app(VillageLetterPresentation::class)->for($registration->fresh());
             $this->audit($approver, 'population.movement.approve', 'Pengajuan perpindahan disetujui sebagai surat desa.', $registration);
         });
     }
 
     public function reject(User $reviewer, MovementRegistration $registration, string $note): void
     {
-        $allowed = ($registration->status === 'PENDING' && $this->can($reviewer, 'verify')) || ($registration->status === 'VERIFIED' && $this->can($reviewer, 'approve'));
+        $allowed = app(LetterWorkflow::class)->canAct($reviewer, $registration, 'verify') || app(LetterWorkflow::class)->canAct($reviewer, $registration, 'sign');
         abort_unless($allowed, 403);
         abort_unless($this->allowsRegistration($reviewer, $registration), 403);
         DB::transaction(function () use ($reviewer, $registration, $note): void {
@@ -138,6 +142,7 @@ class ManageMovementRegistration
             if (! in_array($registration->status, ['PENDING', 'VERIFIED'], true)) {
                 throw ValidationException::withMessages(['review' => 'Pengajuan pindah ini sudah diproses.']);
             }
+            app(LetterWorkflow::class)->returnForCorrection($reviewer, $registration, $note);
             $registration->update(['status' => 'REJECTED', 'reviewed_by' => $reviewer->id, 'reviewed_at' => now(), 'review_note' => trim($note)]);
             $this->audit($reviewer, 'population.movement.reject', 'Pengajuan perpindahan ditolak.', $registration);
         });

@@ -5,7 +5,9 @@ namespace App\Actions;
 use App\Models\DeathRegistration;
 use App\Models\Resident;
 use App\Models\User;
+use App\Support\LetterWorkflow;
 use App\Support\PopulationScope;
+use App\Support\VillageLetterPresentation;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -31,7 +33,7 @@ class ManageDeathRegistration
                 ...$payload,
                 'family_card_id' => $resident->familyCard?->id,
                 'status' => 'PENDING',
-                'approval_required' => false,
+                'approval_required' => true,
                 'approval_reason' => null,
                 'submitted_by' => $user->id,
                 'verified_by' => null,
@@ -48,6 +50,7 @@ class ManageDeathRegistration
                     throw ValidationException::withMessages(['deathForm' => 'Hanya pengajuan yang ditolak yang dapat diperbaiki.']);
                 }
                 $registration->update($attributes);
+                app(LetterWorkflow::class)->start($registration->fresh(), $user, true);
                 $this->audit($user, 'population.death.resubmit', 'Pengajuan kematian diperbaiki dan diajukan ulang.', $registration, $resident->village_id);
 
                 return $registration->fresh();
@@ -57,6 +60,7 @@ class ManageDeathRegistration
                 ...$attributes,
                 'registration_number' => $this->registrationNumber(),
             ]);
+            app(LetterWorkflow::class)->start($registration->fresh(), $user);
             $this->audit($user, 'population.death.submit', 'Pengajuan kematian dibuat.', $registration, $resident->village_id);
 
             return $registration;
@@ -65,49 +69,41 @@ class ManageDeathRegistration
 
     public function verify(User $reviewer, DeathRegistration $registration, bool $requiresHeadApproval, ?string $reason = null): void
     {
-        abort_unless($this->can($reviewer, 'verify'), 403);
+        abort_unless(app(LetterWorkflow::class)->canAct($reviewer, $registration, 'verify'), 403);
         abort_unless(app(PopulationScope::class)->allowsResident($reviewer, $registration->resident), 403);
-        DB::transaction(function () use ($reviewer, $registration, $requiresHeadApproval, $reason): void {
+        DB::transaction(function () use ($reviewer, $registration): void {
             $registration = DeathRegistration::query()->lockForUpdate()->findOrFail($registration->id);
             $this->ensurePending($registration);
-            if ($requiresHeadApproval && blank($reason)) {
-                throw ValidationException::withMessages(['approvalReason' => 'Alasan persetujuan Kepala Desa wajib diisi.']);
-            }
+            $run = app(LetterWorkflow::class)->advance($reviewer, $registration, 'verify');
             $registration->update([
-                'status' => $requiresHeadApproval ? 'VERIFIED' : 'APPROVED',
-                'approval_required' => $requiresHeadApproval,
-                'approval_reason' => $requiresHeadApproval ? trim((string) $reason) : null,
-                'verified_by' => $reviewer->id,
-                'verified_at' => now(),
-                'approved_by' => $requiresHeadApproval ? null : $reviewer->id,
-                'approved_at' => $requiresHeadApproval ? null : now(),
-                'reviewed_by' => $requiresHeadApproval ? null : $reviewer->id,
-                'reviewed_at' => $requiresHeadApproval ? null : now(),
-                'review_note' => null,
+                'status' => $run->state === 'SIGNING' ? 'VERIFIED' : 'PENDING',
+                'approval_required' => true, 'approval_reason' => 'Sesuai alur surat desa',
+                'verified_by' => $reviewer->id, 'verified_at' => now(),
+                'approved_by' => null, 'approved_at' => null,
+                'reviewed_by' => null, 'reviewed_at' => null, 'review_note' => null,
             ]);
-            if (! $requiresHeadApproval) {
-                app(RecordPopulationRegisterEvent::class)->handle($reviewer, $registration->fresh());
-            }
             $this->audit($reviewer, 'population.death.verify', 'Pengajuan kematian diverifikasi desa.', $registration, $registration->resident->village_id);
         });
     }
 
     public function approve(User $approver, DeathRegistration $registration): void
     {
-        abort_unless($this->can($approver, 'approve'), 403);
+        abort_unless(app(LetterWorkflow::class)->canAct($approver, $registration, 'sign'), 403);
         abort_unless(app(PopulationScope::class)->allowsResident($approver, $registration->resident), 403);
         DB::transaction(function () use ($approver, $registration): void {
             $registration = DeathRegistration::query()->lockForUpdate()->findOrFail($registration->id);
             $this->ensureVerified($registration);
+            app(LetterWorkflow::class)->advance($approver, $registration, 'sign');
             $registration->update(['status' => 'APPROVED', 'approved_by' => $approver->id, 'approved_at' => now(), 'reviewed_by' => $approver->id, 'reviewed_at' => now(), 'review_note' => null]);
             app(RecordPopulationRegisterEvent::class)->handle($approver, $registration->fresh());
+            app(VillageLetterPresentation::class)->for($registration->fresh());
             $this->audit($approver, 'population.death.approve', 'Pengajuan kematian disetujui sebagai surat desa.', $registration, $registration->resident->village_id);
         });
     }
 
     public function reject(User $reviewer, DeathRegistration $registration, string $note): void
     {
-        $allowed = ($registration->status === 'PENDING' && $this->can($reviewer, 'verify')) || ($registration->status === 'VERIFIED' && $this->can($reviewer, 'approve'));
+        $allowed = app(LetterWorkflow::class)->canAct($reviewer, $registration, 'verify') || app(LetterWorkflow::class)->canAct($reviewer, $registration, 'sign');
         abort_unless($allowed, 403);
         abort_unless(app(PopulationScope::class)->allowsResident($reviewer, $registration->resident), 403);
         DB::transaction(function () use ($reviewer, $registration, $note): void {
@@ -115,6 +111,7 @@ class ManageDeathRegistration
             if (! in_array($registration->status, ['PENDING', 'VERIFIED'], true)) {
                 throw ValidationException::withMessages(['review' => 'Pengajuan kematian ini sudah diproses.']);
             }
+            app(LetterWorkflow::class)->returnForCorrection($reviewer, $registration, $note);
             $registration->update([
                 'status' => 'REJECTED',
                 'reviewed_by' => $reviewer->id,

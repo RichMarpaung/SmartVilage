@@ -5,8 +5,10 @@ namespace App\Livewire;
 use App\Models\BirthRegistration;
 use App\Models\DeathRegistration;
 use App\Models\MovementRegistration;
+use App\Models\OutgoingLetter;
 use App\Models\User;
 use App\Models\Village;
+use App\Support\AdministrationScope;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
@@ -52,7 +54,7 @@ class PublicServices extends Component
             $this->statusFilter = $legacyStatus;
         }
 
-        abort_unless(in_array($this->statusFilter, ['', 'PENDING', 'VERIFIED', 'APPROVED', 'REJECTED'], true), 422);
+        abort_unless(in_array($this->statusFilter, ['', 'PENDING', 'VERIFIED', 'APPROVED', 'REJECTED', 'DRAFT', 'SIGNED'], true), 422);
     }
 
     public function updatedSearch(): void
@@ -62,13 +64,13 @@ class PublicServices extends Component
 
     public function updatedServiceFilter(): void
     {
-        abort_unless(in_array($this->serviceFilter, ['', 'BIRTH', 'DEATH', 'MOVEMENT'], true), 422);
+        abort_unless(in_array($this->serviceFilter, ['', 'BIRTH', 'DEATH', 'MOVEMENT', 'SKTM'], true), 422);
         $this->page = 1;
     }
 
     public function updatedStatusFilter(): void
     {
-        abort_unless(in_array($this->statusFilter, ['', 'PENDING', 'VERIFIED', 'APPROVED', 'REJECTED'], true), 422);
+        abort_unless(in_array($this->statusFilter, ['', 'PENDING', 'VERIFIED', 'APPROVED', 'REJECTED', 'DRAFT', 'SIGNED'], true), 422);
         $this->page = 1;
     }
 
@@ -141,7 +143,16 @@ class PublicServices extends Component
             'icon' => 'arrow-right',
         ]);
 
-        return $births->concat($deaths)->concat($movements)->sortByDesc('date')->values();
+        $sktm = app(AdministrationScope::class)->apply($this->user(), OutgoingLetter::query(), 'outgoing_letters.village_id')
+            ->where('letter_type', 'SKTM')->with(['village', 'creator'])->get()->map(fn ($item) => [
+                'uid' => $item->uid, 'service' => 'SKTM', 'serviceLabel' => 'Surat Keterangan Tidak Mampu',
+                'number' => $item->letter_number ?: 'Belum bernomor', 'subject' => $item->recipient_name,
+                'status' => $item->serviceStatus(), 'display_status' => $item->status, 'status_context' => 'outgoing_letter',
+                'submitter' => $item->creator?->name ?? '-', 'village' => $item->village?->name ?? '-',
+                'date' => $item->created_at, 'page' => 'public_service_sktm', 'icon' => 'file',
+            ]);
+
+        return $births->concat($deaths)->concat($movements)->concat($sktm)->sortByDesc('date')->values();
     }
 
     private function tableData(?Collection $applications = null): array
@@ -184,6 +195,8 @@ class PublicServices extends Component
     {
         return [
             'total' => $applications->count(),
+            'draft' => $applications->where('status', 'DRAFT')->count(),
+            'signed' => $applications->where('status', 'SIGNED')->count(),
             'pending' => $applications->where('status', 'PENDING')->count(),
             'verified' => $applications->where('status', 'VERIFIED')->count(),
             'approved' => $applications->where('status', 'APPROVED')->count(),
@@ -194,6 +207,7 @@ class PublicServices extends Component
     private function serviceCatalog(): array
     {
         return [
+            ['code' => 'SKTM', 'name' => 'Surat Keterangan Tidak Mampu', 'description' => 'Pengajuan SKTM oleh petugas desa, verifikasi, tanda tangan, dan penerbitan.', 'icon' => 'file', 'page' => 'public_service_sktm'],
             ['code' => 'BIRTH', 'name' => 'Surat Kelahiran', 'description' => 'Pelaporan kelahiran dan penerbitan surat keterangan.', 'icon' => 'spark', 'page' => 'public_service_births'],
             ['code' => 'DEATH', 'name' => 'Surat Kematian', 'description' => 'Pelaporan kematian dan penerbitan surat keterangan.', 'icon' => 'file', 'page' => 'public_service_deaths'],
             ['code' => 'MOVEMENT', 'name' => 'Pindah Datang/Keluar', 'description' => 'Pengajuan perpindahan penduduk dan surat pindah.', 'icon' => 'arrow-right', 'page' => 'public_service_movements'],

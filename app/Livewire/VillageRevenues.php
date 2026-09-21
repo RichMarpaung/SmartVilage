@@ -8,10 +8,13 @@ use App\Models\Resident;
 use App\Models\User;
 use App\Models\Village;
 use App\Models\VillageRevenueBill;
+use App\Models\VillageRevenuePayment;
 use App\Models\VillageRevenueType;
 use App\Support\AdministrationScope;
+use App\Support\SensitiveData;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 use Livewire\WithFileUploads;
 use Livewire\WithPagination;
@@ -34,6 +37,7 @@ class VillageRevenues extends Component
 
     public string $selectedSubjectLabel = '';
 
+    #[Locked]
     public ?string $detailUid = null;
 
     public bool $billFormOpen = false;
@@ -47,6 +51,11 @@ class VillageRevenues extends Component
     public $paymentProof;
 
     public ?string $notice = null;
+
+    #[Locked]
+    public ?string $voidPaymentUid = null;
+
+    public string $voidReason = '';
 
     public function mount(): void
     {
@@ -140,12 +149,7 @@ class VillageRevenues extends Component
         ]);
         $data = $validated['payment'];
         if ($this->paymentProof) {
-            $bill = $this->findBill($this->detailUid);
-            $data += [
-                'proof_disk' => 'local',
-                'proof_path' => $this->paymentProof->store('administration/'.$bill->village_id.'/revenues/proofs', 'local'),
-                'proof_original_name' => $this->paymentProof->getClientOriginalName(),
-            ];
+            $data['proof'] = $this->paymentProof;
         }
         $created = $manager->recordPayment($this->user(), $this->findBill($this->detailUid), $data);
         $this->paymentFormOpen = false;
@@ -153,17 +157,42 @@ class VillageRevenues extends Component
         $this->resetPaymentForm();
     }
 
+    public function verifyPayment(string $uid, ManageVillageRevenue $manager): void
+    {
+        $payment = $this->findPayment($uid);
+        $manager->verifyPayment($this->user(), $payment);
+        $this->notice = 'Pembayaran '.$payment->receipt_number.' berhasil diverifikasi.';
+    }
+
+    public function openVoidPayment(string $uid): void
+    {
+        abort_unless($this->user()->hasPermission('pajak_retribusi.void_payment'), 403);
+        $this->voidPaymentUid = $this->findPayment($uid)->uid;
+        $this->voidReason = '';
+    }
+
+    public function saveVoidPayment(ManageVillageRevenue $manager): void
+    {
+        abort_unless($this->voidPaymentUid, 404);
+        $payment = $this->findPayment($this->voidPaymentUid);
+        $manager->voidPayment($this->user(), $payment, $this->voidReason);
+        $this->voidPaymentUid = null;
+        $this->voidReason = '';
+        $this->notice = 'Pembayaran '.$payment->receipt_number.' berhasil dibatalkan.';
+    }
+
     public function export(AdministrationScope $scope)
     {
         abort_unless($this->user()->hasPermission('pajak_retribusi.export'), 403);
         $rows = $this->billQuery($scope)->with(['revenueType', 'payments'])->orderBy('due_date')->get();
+        $canViewIdentity = $this->user()->hasPermission('pajak_retribusi.view_identity');
 
-        return response()->streamDownload(function () use ($rows): void {
+        return response()->streamDownload(function () use ($rows, $canViewIdentity): void {
             $handle = fopen('php://output', 'w');
             fwrite($handle, "\xEF\xBB\xBF");
             fputcsv($handle, ['Nomor Tagihan', 'Jenis', 'Wajib Bayar', 'NIK/KK', 'Nomor Objek', 'Tahun', 'Periode', 'Jatuh Tempo', 'Tagihan', 'Dibayar', 'Sisa', 'Status']);
             foreach ($rows as $row) {
-                fputcsv($handle, [$row->bill_number, $row->revenueType->name, $row->subject_name, $row->subject_identifier, $row->object_number, $row->tax_year, $row->period, $row->due_date->format('d/m/Y'), $row->amount_due, $row->paidAmount(), $row->outstandingAmount(), $row->status]);
+                fputcsv($handle, array_map($this->csvValue(...), [$row->bill_number, $row->revenueType->name, $canViewIdentity ? $row->subject_name : $this->maskedSubjectName($row->subject_name), $canViewIdentity ? $row->subject_identifier : SensitiveData::maskIdentifier($row->subject_identifier), $row->object_number, $row->tax_year, $row->period, $row->due_date->format('d/m/Y'), $row->amount_due, $row->paidAmount(), $row->outstandingAmount(), $row->status]));
             }
             fclose($handle);
         }, 'pajak-retribusi-'.$this->year.'.csv', ['Content-Type' => 'text/csv']);
@@ -180,17 +209,25 @@ class VillageRevenues extends Component
         return view('livewire.village-revenues', [
             'bills' => $bills,
             'summary' => ['count' => $all->count(), 'billed' => $all->sum('amount_due'), 'paid' => $all->sum(fn ($item) => $item->paidAmount()), 'outstanding' => $all->sum(fn ($item) => $item->outstandingAmount()), 'overdue' => $all->whereNotIn('status', ['PAID', 'CANCELLED'])->filter(fn ($item) => $item->due_date->isPast())->count()],
-            'detail' => $this->detailUid ? $this->findBill($this->detailUid)->load(['revenueType', 'payments.receiver']) : null,
-            'types' => VillageRevenueType::query()->where('is_active', true)->where(fn ($query) => $query->whereNull('village_id')->orWhereIn('village_id', clone $scopedVillageIds))->orderBy('category')->orderBy('name')->get(),
+            'detail' => $this->detailUid ? $this->findBill($this->detailUid)->load(['revenueType', 'payments.receiver', 'payments.currentEvidence']) : null,
+            'types' => VillageRevenueType::query()->where('is_active', true)->where(fn ($query) => $query->whereNull('village_id')->orWhereIn('village_id', clone $scopedVillageIds))->whereHas('settings', fn ($query) => $query->whereIn('village_id', clone $scopedVillageIds)->where('is_enabled', true)->where('review_status', 'APPROVED'))->orderBy('category')->orderBy('name')->get(),
             'subjectOptions' => $this->subjectOptions($scope),
             'canManage' => $this->user()->hasPermission('pajak_retribusi.manage'), 'canPay' => $this->user()->hasPermission('pajak_retribusi.payment'), 'canExport' => $this->user()->hasPermission('pajak_retribusi.export'),
+            'canDownload' => $this->user()->hasPermission('pajak_retribusi.download'),
+            'canVerify' => $this->user()->hasPermission('pajak_retribusi.verify'),
+            'canVoid' => $this->user()->hasPermission('pajak_retribusi.void_payment'),
+            'canViewIdentity' => $this->user()->hasPermission('pajak_retribusi.view_identity'),
+            'maskIdentifier' => SensitiveData::maskIdentifier(...),
+            'subjectName' => fn (string $name): string => $this->user()->hasPermission('pajak_retribusi.view_identity') ? $name : $this->maskedSubjectName($name),
         ]);
     }
 
     private function billQuery(AdministrationScope $scope): Builder
     {
+        $canViewIdentity = $this->user()->hasPermission('pajak_retribusi.view_identity');
+
         return $scope->apply($this->user(), VillageRevenueBill::query())
-            ->when($this->search, fn (Builder $query) => $query->where(fn (Builder $nested) => $nested->where('bill_number', 'like', '%'.$this->search.'%')->orWhere('subject_name', 'like', '%'.$this->search.'%')->orWhere('subject_identifier', 'like', '%'.$this->search.'%')->orWhere('object_number', 'like', '%'.$this->search.'%')))
+            ->when($this->search, fn (Builder $query) => $query->where(fn (Builder $nested) => $nested->where('bill_number', 'like', '%'.$this->search.'%')->orWhere('subject_name', 'like', '%'.$this->search.'%')->when($canViewIdentity, fn (Builder $identity) => $identity->orWhere('subject_identifier', 'like', '%'.$this->search.'%'))->orWhere('object_number', 'like', '%'.$this->search.'%')))
             ->when($this->status, fn (Builder $query) => $query->where('status', $this->status))
             ->when($this->category, fn (Builder $query) => $query->whereHas('revenueType', fn (Builder $type) => $type->where('category', $this->category)))
             ->when($this->year, fn (Builder $query) => $query->where('tax_year', $this->year));
@@ -203,6 +240,11 @@ class VillageRevenues extends Component
         return app(AdministrationScope::class)->apply($this->user(), VillageRevenueBill::query())->where('uid', $uid)->firstOrFail();
     }
 
+    private function findPayment(string $uid): VillageRevenuePayment
+    {
+        return VillageRevenuePayment::query()->where('uid', $uid)->whereHas('bill', fn (Builder $query) => app(AdministrationScope::class)->apply($this->user(), $query))->firstOrFail();
+    }
+
     private function subjectOptions(AdministrationScope $scope): array
     {
         if (! $this->billFormOpen) {
@@ -213,8 +255,9 @@ class VillageRevenues extends Component
             return [];
         }
 
-        $residents = $scope->apply($this->user(), Resident::query())->where(fn (Builder $n) => $n->where('full_name', 'like', '%'.$term.'%')->orWhere('nik', 'like', '%'.$term.'%'))->orderBy('full_name')->limit(20)->get()->map(fn ($r) => ['value' => 'RESIDENT:'.$r->id, 'label' => $r->full_name, 'description' => 'Penduduk · NIK '.$r->nik])->all();
-        $cards = $scope->apply($this->user(), FamilyCard::query())->with('head')->where(fn (Builder $n) => $n->where('number', 'like', '%'.$term.'%')->orWhereHas('head', fn (Builder $h) => $h->where('full_name', 'like', '%'.$term.'%')))->orderBy('number')->limit(20)->get()->map(fn ($c) => ['value' => 'FAMILY:'.$c->id, 'label' => $c->head?->full_name ?: 'Kartu Keluarga', 'description' => 'Keluarga · Nomor KK '.$c->number])->all();
+        $canViewIdentity = $this->user()->hasPermission('pajak_retribusi.view_identity');
+        $residents = $scope->apply($this->user(), Resident::query())->where(fn (Builder $n) => $n->where('full_name', 'like', '%'.$term.'%')->when($canViewIdentity, fn (Builder $identity) => $identity->orWhere('nik', 'like', '%'.$term.'%')))->orderBy('full_name')->limit(20)->get()->map(fn ($r) => ['value' => 'RESIDENT:'.$r->id, 'label' => $r->full_name, 'description' => 'Penduduk · NIK '.($canViewIdentity ? $r->nik : SensitiveData::maskIdentifier($r->nik))])->all();
+        $cards = $scope->apply($this->user(), FamilyCard::query())->with('head')->where(fn (Builder $n) => $n->whereHas('head', fn (Builder $h) => $h->where('full_name', 'like', '%'.$term.'%'))->when($canViewIdentity, fn (Builder $identity) => $identity->orWhere('number', 'like', '%'.$term.'%')))->orderBy('number')->limit(20)->get()->map(fn ($c) => ['value' => 'FAMILY:'.$c->id, 'label' => $c->head?->full_name ?: 'Kartu Keluarga', 'description' => 'Keluarga · Nomor KK '.($canViewIdentity ? $c->number : SensitiveData::maskIdentifier($c->number))])->all();
 
         return [...$residents, ...$cards];
     }
@@ -260,5 +303,19 @@ class VillageRevenues extends Component
         abort_unless($user instanceof User, 401);
 
         return $user;
+    }
+
+    private function csvValue(mixed $value): mixed
+    {
+        if (is_string($value) && preg_match('/^[=+\-@]/', ltrim($value))) {
+            return "'".$value;
+        }
+
+        return $value;
+    }
+
+    private function maskedSubjectName(string $name): string
+    {
+        return preg_replace_callback('/\b\d{16}\b/u', fn (array $match) => SensitiveData::maskIdentifier($match[0]), $name) ?? $name;
     }
 }

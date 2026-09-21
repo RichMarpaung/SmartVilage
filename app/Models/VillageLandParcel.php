@@ -9,7 +9,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
-#[Fillable(['uid', 'village_id', 'owner_type', 'resident_id', 'institution_id', 'owner_name', 'external_owner_reason', 'total_area_sqm', 'mutation_notes', 'notes', 'created_by', 'updated_by'])]
+#[Fillable(['uid', 'village_id', 'parcel_number', 'field_number', 'hamlet_id', 'community_unit_id', 'neighborhood_unit_id', 'location_text', 'owner_type', 'resident_id', 'institution_id', 'owner_name', 'external_owner_reason', 'total_area_sqm', 'status', 'version', 'certification_status', 'issue_status', 'mutation_notes', 'notes', 'created_by', 'updated_by', 'submitted_by', 'submitted_at', 'verified_by', 'verified_at', 'review_notes'])]
 class VillageLandParcel extends Model
 {
     use HasUid;
@@ -22,7 +22,7 @@ class VillageLandParcel extends Model
 
     protected function casts(): array
     {
-        return ['total_area_sqm' => 'decimal:2'];
+        return ['total_area_sqm' => 'decimal:2', 'version' => 'integer', 'submitted_at' => 'datetime', 'verified_at' => 'datetime'];
     }
 
     public function village(): BelongsTo
@@ -42,12 +42,82 @@ class VillageLandParcel extends Model
 
     public function rights(): HasMany
     {
+        return $this->hasMany(VillageLandRightAllocation::class)->where('current_key', 'CURRENT');
+    }
+
+    public function rightHistory(): HasMany
+    {
         return $this->hasMany(VillageLandRightAllocation::class);
     }
 
     public function uses(): HasMany
     {
+        return $this->hasMany(VillageLandUseAllocation::class)->where('current_key', 'CURRENT');
+    }
+
+    public function useHistory(): HasMany
+    {
         return $this->hasMany(VillageLandUseAllocation::class);
+    }
+
+    public function events(): HasMany
+    {
+        return $this->hasMany(VillageLandParcelEvent::class);
+    }
+
+    public function ownerships(): HasMany
+    {
+        return $this->hasMany(VillageLandParcelOwnership::class)->where('current_key', 'CURRENT');
+    }
+
+    public function ownershipHistory(): HasMany
+    {
+        return $this->hasMany(VillageLandParcelOwnership::class);
+    }
+
+    public function identifiers(): HasMany
+    {
+        return $this->hasMany(VillageLandParcelIdentifier::class)->where('current_key', 'CURRENT');
+    }
+
+    public function identifierHistory(): HasMany
+    {
+        return $this->hasMany(VillageLandParcelIdentifier::class);
+    }
+
+    public function occupancies(): HasMany
+    {
+        return $this->hasMany(VillageLandParcelOccupancy::class)->where('current_key', 'CURRENT');
+    }
+
+    public function occupancyHistory(): HasMany
+    {
+        return $this->hasMany(VillageLandParcelOccupancy::class);
+    }
+
+    public function geometries(): HasMany
+    {
+        return $this->hasMany(VillageLandParcelGeometry::class);
+    }
+
+    public function surveys(): HasMany
+    {
+        return $this->hasMany(VillageLandParcelSurvey::class);
+    }
+
+    public function legalities(): HasMany
+    {
+        return $this->hasMany(VillageLandLegality::class)->where('current_key', 'CURRENT');
+    }
+
+    public function disputes(): HasMany
+    {
+        return $this->hasMany(VillageLandDispute::class);
+    }
+
+    public function assetLinks(): HasMany
+    {
+        return $this->hasMany(VillageLandAssetLink::class)->where('current_key', 'CURRENT');
     }
 
     public function cashLand(): HasOne

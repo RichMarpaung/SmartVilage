@@ -39,7 +39,7 @@ return new class extends Migration
             $table->timestamps();
 
             $table->index(['nik', 'status']);
-            $table->index(['origin_village_id', 'destination_village_id']);
+            $table->index(['origin_village_id', 'destination_village_id'], 'move_reg_origin_destination_idx');
             $table->index(['movement_date', 'movement_type']);
         });
     }

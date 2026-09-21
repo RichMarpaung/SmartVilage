@@ -8,14 +8,14 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-#[Fillable(['uid', 'village_id', 'revenue_type_id', 'resident_id', 'family_card_id', 'bill_number', 'subject_name', 'subject_identifier', 'object_number', 'tax_year', 'period', 'amount_due', 'due_date', 'status', 'notes', 'created_by', 'cancelled_by', 'cancelled_at', 'cancellation_reason'])]
+#[Fillable(['uid', 'village_id', 'revenue_type_id', 'resident_id', 'family_card_id', 'taxpayer_id', 'tax_object_id', 'source', 'bill_number', 'subject_name', 'subject_identifier', 'object_number', 'tax_year', 'period', 'amount_due', 'calculation_basis', 'calculation_notes', 'due_date', 'published_at', 'published_by', 'status', 'version', 'notes', 'created_by', 'updated_by', 'cancelled_by', 'cancelled_at', 'cancellation_reason'])]
 class VillageRevenueBill extends Model
 {
     use HasUid;
 
     protected function casts(): array
     {
-        return ['amount_due' => 'decimal:2', 'due_date' => 'date', 'cancelled_at' => 'datetime'];
+        return ['amount_due' => 'decimal:2', 'due_date' => 'date', 'published_at' => 'datetime', 'cancelled_at' => 'datetime', 'version' => 'integer'];
     }
 
     public function village(): BelongsTo
@@ -38,6 +38,16 @@ class VillageRevenueBill extends Model
         return $this->belongsTo(FamilyCard::class);
     }
 
+    public function taxpayer(): BelongsTo
+    {
+        return $this->belongsTo(VillageTaxpayer::class);
+    }
+
+    public function taxObject(): BelongsTo
+    {
+        return $this->belongsTo(VillageTaxObject::class);
+    }
+
     public function creator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');
@@ -55,7 +65,9 @@ class VillageRevenueBill extends Model
 
     public function paidAmount(): float
     {
-        return (float) ($this->relationLoaded('payments') ? $this->payments->sum('amount') : $this->payments()->sum('amount'));
+        return (float) ($this->relationLoaded('payments')
+            ? $this->payments->where('status', '!=', 'VOIDED')->sum('amount')
+            : $this->payments()->where('status', '!=', 'VOIDED')->sum('amount'));
     }
 
     public function outstandingAmount(): float

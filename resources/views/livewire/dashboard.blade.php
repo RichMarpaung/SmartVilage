@@ -144,6 +144,9 @@
             {{-- Area konten: satu-satunya bagian yang scroll --}}
             <div class="flex-1 p-4 sm:p-6 lg:p-8">
                 @if ($activePage === 'dashboard')
+                @if ($role !== 'citizen' && auth()->check())
+                    <livewire:executive-summary />
+                @endif
                 @if ($role === 'citizen')
                     @include('livewire.partials.citizen-home')
                 @elseif ($role === 'village')
@@ -344,8 +347,12 @@
                     <livewire:umkm-workspace :section="$activePage" :key="$activePage" />
                 @elseif (str_starts_with($activePage, 'tourism_'))
                     <livewire:tourism-workspace :section="$activePage" :key="$activePage" />
+                @elseif (str_starts_with($activePage, 'bansos_'))
+                    <livewire:social-assistance-workspace :section="$activePage" :key="$activePage" />
                 @elseif (str_starts_with($activePage, 'stunting_'))
                     <livewire:stunting-workspace :section="$activePage" :key="$activePage" />
+                @elseif (str_starts_with($activePage, 'complaint_') || str_starts_with($activePage, 'citizen_complaints_'))
+                    <livewire:complaint-workspace :section="$activePage" :key="$activePage" />
                 @elseif (in_array($activePage, ['finance_budget', 'finance_receipts', 'finance_expenses', 'finance_cash_book', 'finance_reports']))
                     <livewire:village-finance :section="$activePage" :key="$activePage" />
                 @elseif (in_array($activePage, ['administration_government', 'administration_organization', 'administration_officials']))
@@ -360,6 +367,10 @@
                     <livewire:administration-workspace :section="$activePage" :key="'administration-workspace'" />
                 @elseif (in_array($activePage, ['public_service_dashboard', 'public_service_applications', 'public_service_verification', 'public_service_approval', 'public_service_documents']))
                     <livewire:public-services :section="$activePage" :key="$activePage" />
+                @elseif ($activePage === 'public_service_sktm')
+                    <livewire:outgoing-letters service-type="SKTM" key="public-service-sktm" />
+                @elseif ($activePage === 'public_service_workflows')
+                    <livewire:letter-workflow-settings />
                 @elseif ($activePage === 'public_service_births')
                     <livewire:birth-registrations />
                 @elseif ($activePage === 'public_service_deaths')

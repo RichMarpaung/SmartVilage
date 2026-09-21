@@ -33,6 +33,7 @@ class ManageStuntingFollowUp
             ])->validate();
             $this->recipient($d['responsible_user_id'], $e);
             if (! empty($d['budget_line_id'])) {
+                abort_unless($actor->hasPermission('apbdes.view'), 403);
                 VillageBudgetLine::whereHas('budget', fn ($q) => $q->where('village_id', $e->village_id)->where('status', 'APPROVED'))->findOrFail($d['budget_line_id']);
             }
             $existing = StuntingIntervention::where('submission_token', $token)->first();

@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\BirthRegistration;
 use App\Models\User;
+use App\Support\VillageLetterPresentation;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Response;
@@ -30,7 +31,7 @@ class PrintBirthLetterController extends Controller
 
         $registration = $query->with(['familyCard.village.district.regency.province', 'familyCard.hamlet', 'familyCard.neighborhoodUnit', 'mother', 'father', 'reviewer'])->where('uid', $uid)->firstOrFail();
 
-        return Pdf::loadView('birth-registrations.print', compact('registration'))
+        return Pdf::loadView('birth-registrations.print', ['registration' => $registration, 'presentation' => app(VillageLetterPresentation::class)->for($registration)])
             ->setPaper('a4')
             ->stream("surat-keterangan-kelahiran-{$registration->uid}.pdf");
     }

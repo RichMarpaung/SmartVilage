@@ -296,6 +296,9 @@ class Dashboard extends Component
         if (str_starts_with($this->activePage, 'stunting_')) {
             return 'Stunting';
         }
+        if (str_starts_with($this->activePage, 'complaint_') || str_starts_with($this->activePage, 'citizen_complaints_')) {
+            return 'Pengaduan Masyarakat';
+        }
         if ($this->role !== 'citizen') {
             if (str_starts_with($this->activePage, 'agriculture_')) {
                 return 'Pertanian';
@@ -308,6 +311,9 @@ class Dashboard extends Component
             }
             if (str_starts_with($this->activePage, 'tourism_')) {
                 return 'Pariwisata Desa';
+            }
+            if (str_starts_with($this->activePage, 'bansos_')) {
+                return 'Bantuan Sosial';
             }
 
             return str_starts_with($this->activePage, 'master_') ? 'Master Data' : (str_starts_with($this->activePage, 'user_') ? 'Manajemen Pengguna' : (str_starts_with($this->activePage, 'population_') ? 'Kependudukan' : (str_starts_with($this->activePage, 'public_service_') ? 'Pelayanan Publik' : (str_starts_with($this->activePage, 'administration_') ? 'Administrasi Desa' : (str_starts_with($this->activePage, 'finance_') ? 'Keuangan Desa' : (str_starts_with($this->activePage, 'bumdes_') ? 'BUM Desa' : 'Dashboard'))))));
@@ -364,7 +370,7 @@ class Dashboard extends Component
             ->unique();
 
         if ($this->canViewPublicServices()) {
-            $pages->push('public_service_births', 'public_service_deaths', 'public_service_movements');
+            $pages->push('public_service_births', 'public_service_deaths', 'public_service_movements', 'public_service_sktm');
 
             // URL versi lama tetap dapat dibuka tanpa menampilkan kembali menu duplikat.
             $pages->push('public_service_documents');
@@ -478,6 +484,10 @@ class Dashboard extends Component
             ['key' => 'public_service_applications', 'label' => 'Permohonan', 'icon' => 'file'],
         ];
 
+        if ($this->hasPermission('profil_desa.manage') || $this->hasPermission('profil_desa.approve')) {
+            $children[] = ['key' => 'public_service_workflows', 'label' => 'Pengaturan Alur Surat', 'icon' => 'settings'];
+        }
+
         if (! $this->hasPermission('population.view') && $this->hasPermission('dokumen_penduduk.view')) {
             $children[] = ['key' => 'population_documents', 'label' => 'Pengajuan Dokumen Kependudukan', 'icon' => 'file-plus'];
         }
@@ -488,6 +498,46 @@ class Dashboard extends Component
             'icon' => 'file-plus',
             'children' => $children,
         ];
+    }
+
+    private function socialAssistanceMenu(): array
+    {
+        $children = [
+            ['key' => 'bansos_programs', 'label' => 'Program', 'icon' => 'folder'],
+            ['key' => 'bansos_recipients', 'label' => 'Calon & Penerima', 'icon' => 'users'],
+            ['key' => 'bansos_verification', 'label' => 'Verifikasi', 'icon' => 'check'],
+            ['key' => 'bansos_distributions', 'label' => 'Penyaluran', 'icon' => 'arrow-right'],
+        ];
+        if ($this->hasPermission('bansos.export')) {
+            $children[] = ['key' => 'bansos_reports', 'label' => 'Laporan', 'icon' => 'file'];
+        }
+
+        return [
+            'key' => 'bansos', 'label' => 'Bantuan Sosial', 'icon' => 'spark',
+            'children' => $children,
+        ];
+    }
+
+    private function complaintMenu(): array
+    {
+        $children = [
+            ['key' => 'complaint_dashboard', 'label' => 'Dashboard', 'icon' => 'home'],
+            ['key' => 'complaint_list', 'label' => 'Daftar Pengaduan', 'icon' => 'file'],
+        ];
+        if ($this->hasPermission('pengaduan.verify')) {
+            $children[] = ['key' => 'complaint_verification', 'label' => 'Verifikasi', 'icon' => 'check'];
+        }
+        if ($this->hasPermission('pengaduan.follow_up')) {
+            $children[] = ['key' => 'complaint_assignments', 'label' => 'Tugas Saya', 'icon' => 'clock'];
+        }
+        if ($this->hasPermission('pengaduan.link')) {
+            $children[] = ['key' => 'complaint_referrals', 'label' => 'Referral Sektoral', 'icon' => 'arrow-right'];
+        }
+        if ($this->hasPermission('pengaduan.export')) {
+            $children[] = ['key' => 'complaint_reports', 'label' => 'Laporan', 'icon' => 'chart'];
+        }
+
+        return ['key' => 'complaints', 'label' => 'Pengaduan Masyarakat', 'icon' => 'bell', 'children' => $children];
     }
 
     private function administrationMenu(): array
@@ -1153,7 +1203,7 @@ class Dashboard extends Component
             if ($user->hasPermission('pajak_retribusi.view')) {
                 $openBills = VillageRevenueBill::query()->where('village_id', $village->id)->whereNotIn('status', ['PAID', 'CANCELLED']);
                 $administrationStats[] = ['label' => 'Tagihan Belum Lunas', 'value' => (clone $openBills)->count()];
-                $administrationStats[] = ['label' => 'Penerimaan Bulan Ini (Rp)', 'value' => (float) VillageRevenuePayment::query()->whereHas('bill', fn (Builder $query) => $query->where('village_id', $village->id))->whereBetween('paid_at', [now()->startOfMonth(), now()->endOfMonth()])->sum('amount')];
+                $administrationStats[] = ['label' => 'Penerimaan Bulan Ini (Rp)', 'value' => (float) VillageRevenuePayment::query()->where('status', '!=', 'VOIDED')->whereHas('bill', fn (Builder $query) => $query->where('village_id', $village->id))->whereBetween('paid_at', [now()->startOfMonth(), now()->endOfMonth()])->sum('amount')];
             }
         }
 
@@ -1202,6 +1252,8 @@ class Dashboard extends Component
                         'children' => $this->masterMenu(),
                     ],
                     ...($this->canViewPopulation() ? [$this->populationMenu()] : []),
+                    ...($this->hasPermission('bansos.view') ? [$this->socialAssistanceMenu()] : []),
+                    ...($this->hasPermission('pengaduan.view') ? [$this->complaintMenu()] : []),
                     ...($this->canViewPublicServices() ? [$this->publicServiceMenu()] : []),
                     ...($this->canViewAdministration() ? [$this->administrationMenu()] : []),
                     ...($this->canViewFinance() ? [$this->financeMenu()] : []),
@@ -1255,6 +1307,13 @@ class Dashboard extends Component
                         ],
                     ],
                     ['key' => 'citizen_status', 'label' => 'Status Pengajuan', 'icon' => 'clock'],
+                    ...($this->hasPermission('pengaduan.view') ? [[
+                        'key' => 'citizen_complaints', 'label' => 'Pengaduan Masyarakat', 'icon' => 'bell',
+                        'children' => [
+                            ['key' => 'citizen_complaints_new', 'label' => 'Buat Pengaduan', 'icon' => 'file-plus'],
+                            ['key' => 'citizen_complaints_mine', 'label' => 'Pengaduan Saya', 'icon' => 'clock'],
+                        ],
+                    ]] : []),
                     ['key' => 'citizen_profile', 'label' => 'Profil Saya', 'icon' => 'user'],
                     ['key' => 'citizen_help', 'label' => 'Bantuan', 'icon' => 'help'],
                 ],
@@ -1281,6 +1340,8 @@ class Dashboard extends Component
                     ]] : []),
                     ...($this->canViewPublicServices() ? [$this->publicServiceMenu()] : []),
                     ...($this->canViewPopulation() ? [$this->populationMenu()] : []),
+                    ...($this->hasPermission('bansos.view') ? [$this->socialAssistanceMenu()] : []),
+                    ...($this->hasPermission('pengaduan.view') ? [$this->complaintMenu()] : []),
                     ...($this->canViewAdministration() ? [$this->administrationMenu()] : []),
                     ...($this->canViewFinance() ? [$this->financeMenu()] : []),
                     ...($this->hasPermission('bumdes.view') ? [$this->bumdesMenu()] : []),
@@ -1309,6 +1370,8 @@ class Dashboard extends Component
                     ],
                     ...($this->canViewPublicServices() ? [$this->publicServiceMenu()] : []),
                     ...($this->canViewPopulation() ? [$this->populationMenu()] : []),
+                    ...($this->hasPermission('bansos.view') ? [$this->socialAssistanceMenu()] : []),
+                    ...($this->hasPermission('pengaduan.view') ? [$this->complaintMenu()] : []),
                     ...($this->canViewAdministration() ? [$this->administrationMenu()] : []),
                     ...($this->canViewFinance() ? [$this->financeMenu()] : []),
                     ...($this->hasPermission('bumdes.view') ? [$this->bumdesMenu()] : []),
@@ -1337,6 +1400,8 @@ class Dashboard extends Component
                     ],
                     ...($this->canViewPublicServices() ? [$this->publicServiceMenu()] : []),
                     ...($this->canViewPopulation() ? [$this->populationMenu()] : []),
+                    ...($this->hasPermission('bansos.view') ? [$this->socialAssistanceMenu()] : []),
+                    ...($this->hasPermission('pengaduan.view') ? [$this->complaintMenu()] : []),
                     ...($this->canViewAdministration() ? [$this->administrationMenu()] : []),
                     ...($this->canViewFinance() ? [$this->financeMenu()] : []),
                     ...($this->hasPermission('bumdes.view') ? [$this->bumdesMenu()] : []),

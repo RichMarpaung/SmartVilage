@@ -40,9 +40,11 @@ class WorkflowStatus
     private static function contexts(): array
     {
         $service = [
+            'DRAFT' => self::item('Draft', 'Lengkapi draft sebelum mengajukan verifikasi.', 'stone'),
+            'SIGNED' => self::item('Menunggu Penomoran', 'Sudah ditandatangani. Menunggu nomor surat sebelum diterbitkan.', 'sky'),
             'PENDING' => self::item('Menunggu Verifikasi', 'Menunggu verifikasi oleh petugas pelayanan desa.', 'amber'),
-            'VERIFIED' => self::item('Menunggu Kepala Desa', 'Verifikasi selesai. Menunggu persetujuan Kepala Desa.', 'sky'),
-            'APPROVED' => self::item('Selesai / Siap Cetak', 'Permohonan telah disetujui dan dokumen siap dicetak.', 'emerald'),
+            'VERIFIED' => self::item('Menunggu Tanda Tangan', 'Verifikasi selesai. Menunggu tindakan penandatangan yang ditugaskan.', 'sky'),
+            'APPROVED' => self::item('Diterbitkan', 'Surat telah selesai diproses dan siap dicetak.', 'emerald'),
             'REJECTED' => self::item('Perlu Perbaikan', 'Menunggu perbaikan data oleh pemohon atau petugas pengaju.', 'rose'),
         ];
 
@@ -82,13 +84,13 @@ class WorkflowStatus
             ],
             'outgoing_letter' => [
                 'DRAFT' => self::item('Draft', 'Draft masih disusun oleh pembuat surat.', 'stone'),
-                'IN_PRECHECK' => self::item('Pemeriksaan Awal', 'Menunggu pemeriksaan awal oleh Kaur Tata Usaha.', 'amber'),
-                'IN_REVIEW' => self::item('Dalam Review', 'Menunggu review oleh Sekretaris Desa.', 'amber'),
-                'PENDING_APPROVAL' => self::item('Menunggu Persetujuan', 'Menunggu persetujuan oleh :assignee.', 'sky'),
+                'IN_PRECHECK' => self::item('Menunggu Verifikasi', 'Menunggu pemeriksa tahap pertama sesuai alur surat.', 'amber'),
+                'IN_REVIEW' => self::item('Verifikasi Lanjutan', 'Menunggu pemeriksa tahap berikutnya sesuai alur surat.', 'amber'),
+                'PENDING_APPROVAL' => self::item('Menunggu Tanda Tangan', 'Menunggu persetujuan dan tanda tangan oleh :assignee.', 'sky'),
                 'REVISION_REQUIRED' => self::item('Perlu Perbaikan', 'Menunggu perbaikan draft oleh pembuat surat.', 'rose'),
-                'APPROVED' => self::item('Disetujui', 'Surat disetujui dan menunggu penandatanganan oleh :assignee.', 'sky'),
+                'APPROVED' => self::item('Menunggu Tanda Tangan', 'Surat disetujui dan menunggu penandatanganan oleh :assignee.', 'sky'),
                 'SIGNED' => self::item('Ditandatangani', 'Surat telah ditandatangani dan menunggu penomoran oleh Kaur Tata Usaha.', 'sky'),
-                'NUMBERED' => self::item('Sudah Bernomor', 'Menunggu distribusi oleh petugas administrasi desa.', 'sky'),
+                'NUMBERED' => self::item('Diterbitkan / Bernomor', 'Surat siap dicetak dan didistribusikan oleh petugas administrasi desa.', 'sky'),
                 'DISTRIBUTED' => self::item('Terdistribusi', 'Surat telah didistribusikan dan menunggu pengarsipan oleh petugas administrasi desa.', 'emerald'),
                 'ARCHIVED' => self::item('Diarsipkan', 'Seluruh proses surat keluar telah selesai dan surat sudah diarsipkan.', 'emerald'),
             ],

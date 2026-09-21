@@ -20,7 +20,7 @@ class AdministrationWorkspace extends Component
             'administration_incoming' => 'incoming-letters',
             'administration_outgoing' => 'outgoing-letters',
             'administration_archives' => 'digital-archives',
-            'administration_revenues' => 'village-revenues',
+            'administration_revenues' => 'village-tax-workspace',
             'administration_agendas' => 'village-agendas',
             'administration_announcements' => 'village-announcements',
             'administration_reports' => 'administration-reports',

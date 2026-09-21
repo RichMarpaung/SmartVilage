@@ -1,2 +1,12 @@
 <!doctype html>
-<html lang="id"><head><meta charset="utf-8"><title>{{ $letter->subject }}</title><style>@page{size:A4;margin:18mm}body{font-family:DejaVu Serif,serif;color:#111;line-height:1.65}.head{text-align:center;border-bottom:3px double #111;padding-bottom:16px}.meta{margin:28px 0}.body{white-space:pre-line;text-align:justify}.signature-wrap{text-align:right}.sign{display:inline-block;margin-top:50px;width:280px;text-align:center}</style></head><body><header class="head"><strong>PEMERINTAH {{ strtoupper($letter->village->district->regency->type ?? 'KABUPATEN') }} {{ $letter->village->district->regency->name }}</strong><br><strong>KECAMATAN {{ strtoupper($letter->village->district->name) }}</strong><br><strong>{{ strtoupper($letter->village->type) }} {{ strtoupper($letter->village->name) }}</strong></header><div class="meta"><table><tr><td>Nomor</td><td>: {{ $letter->letter_number ?: 'Belum diterbitkan' }}</td></tr><tr><td>Perihal</td><td>: {{ $letter->subject }}</td></tr></table><p>Kepada Yth.<br><strong>{{ $letter->recipient_name }}</strong><br>{{ $letter->recipient_institution }}<br>di Tempat</p></div><div class="body">{{ $letter->body }}</div><div class="signature-wrap"><div class="sign">{{ $letter->village->name }}, {{ ($letter->letter_date ?? now())->translatedFormat('d F Y') }}<br>Kepala Desa<br><br><br><br><strong><u>{{ $letter->signer?->name }}</u></strong></div></div></body></html>
+<html lang="id"><head><meta charset="utf-8"><title>{{ $letter->subject }}</title>@include('letters.partials.style')</head><body>
+@include('letters.partials.header')
+@if($letter->letter_type === 'SKTM')
+@include('sktm.content')
+@else
+<table class="details"><tr><td style="width:15%">Nomor</td><td class="colon">:</td><td>{{ $letter->letter_number ?: 'Belum diterbitkan' }}</td></tr><tr><td>Perihal</td><td>:</td><td>{{ $letter->subject }}</td></tr></table>
+<p>Kepada Yth.<br><strong>{{ $letter->recipient_name }}</strong><br>{{ $letter->recipient_institution }}<br>di Tempat</p>
+<div style="white-space:pre-line;text-align:justify">{{ $letter->body }}</div>
+@include('letters.partials.signature')
+@endif
+</body></html>

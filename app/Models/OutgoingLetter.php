@@ -10,7 +10,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
 #[Fillable([
-    'uid', 'village_id', 'letter_number', 'number_year', 'number_sequence',
+    'letter_type', 'resident_id', 'sktm_details', 'uid', 'village_id', 'letter_number', 'number_year', 'number_sequence',
     'letter_date', 'recipient_name', 'recipient_institution', 'recipient_address',
     'subject', 'body', 'classification_code', 'security_level', 'priority',
     'status', 'signer_id', 'created_by', 'prechecked_by', 'prechecked_at',
@@ -22,14 +22,32 @@ class OutgoingLetter extends Model
 {
     use HasUid;
 
+    protected $attributes = ['letter_type' => 'GENERAL'];
+
     protected function casts(): array
     {
         return [
-            'letter_date' => 'date', 'prechecked_at' => 'datetime',
+            'sktm_details' => 'array', 'letter_date' => 'date', 'prechecked_at' => 'datetime',
             'reviewed_at' => 'datetime', 'approved_at' => 'datetime',
             'signed_at' => 'datetime', 'numbered_at' => 'datetime',
             'archived_at' => 'datetime', 'revision_requested_at' => 'datetime',
         ];
+    }
+
+    public function serviceStatus(): string
+    {
+        return match ($this->status) {
+            'IN_PRECHECK', 'IN_REVIEW' => 'PENDING',
+            'PENDING_APPROVAL', 'APPROVED' => 'VERIFIED',
+            'NUMBERED', 'DISTRIBUTED', 'ARCHIVED' => 'APPROVED',
+            'REVISION_REQUIRED' => 'REJECTED',
+            default => $this->status,
+        };
+    }
+
+    public function resident(): BelongsTo
+    {
+        return $this->belongsTo(Resident::class);
     }
 
     public function village(): BelongsTo

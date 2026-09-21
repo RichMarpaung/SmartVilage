@@ -7,12 +7,17 @@ use App\Actions\ManageOutgoingLetter;
 use App\Livewire\Concerns\InteractsWithAdministrationVillage;
 use App\Models\OutgoingLetter;
 use App\Models\OutgoingLetterVersion;
+use App\Models\Resident;
 use App\Models\User;
 use App\Models\Village;
 use App\Support\AdministrationScope;
+use App\Support\LetterWorkflow;
+use App\Support\OutgoingLetterAccess;
+use App\Support\SensitiveData;
 use App\Support\UploadedFileMetadata;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\DB;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 use Livewire\WithFileUploads;
 use Livewire\WithPagination;
@@ -20,6 +25,14 @@ use Livewire\WithPagination;
 class OutgoingLetters extends Component
 {
     use InteractsWithAdministrationVillage, WithFileUploads, WithPagination;
+
+    #[Locked]
+    public string $serviceType = 'GENERAL';
+
+    #[Locked]
+    public ?string $editingUid = null;
+
+    public string $residentSearch = '';
 
     public string $search = '';
 
@@ -43,9 +56,11 @@ class OutgoingLetters extends Component
 
     public ?string $notice = null;
 
-    public function mount(): void
+    public function mount(string $serviceType = 'GENERAL'): void
     {
-        abort_unless($this->user()->hasPermission('surat_keluar.view'), 403);
+        abort_unless(in_array($serviceType, ['GENERAL', 'SKTM'], true), 404);
+        $this->serviceType = $serviceType;
+        abort_unless(OutgoingLetterAccess::allows($this->user(), $serviceType, 'view'), 403);
     }
 
     public function updatedSearch(): void
@@ -60,8 +75,11 @@ class OutgoingLetters extends Component
 
     public function openCreate(): void
     {
-        abort_unless($this->user()->hasPermission('surat_keluar.create'), 403);
+        abort_unless(OutgoingLetterAccess::allows($this->user(), $this->serviceType, 'create'), 403);
+        $this->editingUid = null;
+        $this->residentSearch = '';
         $this->form = [
+            'letter_type' => $this->serviceType, 'resident_id' => '', 'purpose' => '', 'economic_condition' => '', 'supporting_reference' => '',
             'recipient_name' => '', 'recipient_institution' => '', 'recipient_address' => '',
             'subject' => '', 'body' => '', 'classification_code' => '',
             'security_level' => 'NORMAL', 'priority' => 'NORMAL', 'signer_id' => '',
@@ -76,26 +94,80 @@ class OutgoingLetters extends Component
     public function save(ManageOutgoingLetter $workflow): void
     {
         $this->enforceAdministrationVillageScope();
-        $validated = $this->validate([
+        $isSktm = ($this->form['letter_type'] ?? 'GENERAL') === 'SKTM';
+        $rules = [
             'form.village_id' => ['required', 'integer', 'exists:villages,id'],
-            'form.recipient_name' => ['required', 'string', 'max:255'],
-            'form.recipient_institution' => ['nullable', 'string', 'max:255'],
-            'form.recipient_address' => ['nullable', 'string', 'max:2000'],
-            'form.subject' => ['required', 'string', 'max:255'],
-            'form.body' => ['required', 'string', 'max:30000'],
+            'form.letter_type' => ['sometimes', 'in:GENERAL,SKTM'],
             'form.classification_code' => ['nullable', 'string', 'max:64'],
             'form.security_level' => ['required', 'in:NORMAL,RESTRICTED,CONFIDENTIAL'],
             'form.priority' => ['required', 'in:NORMAL,HIGH,URGENT'],
-            'form.signer_id' => ['required', 'integer', 'exists:users,id'],
             'documentFile' => ['nullable', 'file', 'mimes:pdf,doc,docx,jpg,jpeg,png', 'max:10240'],
-        ]);
-        $letter = $workflow->create($this->user(), $validated['form']);
+        ];
+        if ($isSktm) {
+            $rules += [
+                'form.resident_id' => ['required', 'integer'],
+                'form.purpose' => ['required', 'string', 'min:5', 'max:500'],
+                'form.economic_condition' => ['required', 'string', 'min:5', 'max:1000'],
+                'form.supporting_reference' => ['required', 'string', 'min:5', 'max:1000'],
+            ];
+        } else {
+            $rules += [
+                'form.recipient_name' => ['required', 'string', 'max:255'],
+                'form.recipient_institution' => ['nullable', 'string', 'max:255'],
+                'form.recipient_address' => ['nullable', 'string', 'max:2000'],
+                'form.subject' => ['required', 'string', 'max:255'],
+                'form.body' => ['required', 'string', 'max:30000'],
+            ];
+        }
+        $validated = $this->validate($rules);
+        if ($this->editingUid) {
+            $existing = $this->scopedLetters()->where('uid', $this->editingUid)->firstOrFail();
+            abort_unless(($existing->letter_type === 'SKTM') === $isSktm, 422);
+            $letter = $workflow->update($this->user(), $existing, $validated['form']);
+        } else {
+            $letter = $workflow->create($this->user(), $validated['form']);
+        }
         if ($this->documentFile) {
             $this->storeVersion($letter, 'DRAFT');
         }
         $this->formOpen = false;
         $this->detailUid = $letter->uid;
-        $this->notice = 'Draft surat keluar berhasil dibuat.';
+        $this->notice = $this->editingUid ? 'Perubahan surat disimpan. Silakan ajukan kembali untuk verifikasi.' : ($isSktm ? 'Draft SKTM berhasil dibuat. Silakan ajukan untuk verifikasi.' : 'Draft surat keluar berhasil dibuat.');
+    }
+
+    public function openEdit(string $uid): void
+    {
+        abort_unless(OutgoingLetterAccess::allows($this->user(), $this->serviceType, 'update'), 403);
+        $letter = $this->scopedLetters()->where('uid', $uid)->firstOrFail();
+        abort_unless(in_array($letter->status, ['DRAFT', 'REVISION_REQUIRED'], true), 403);
+        $this->editingUid = $uid;
+        $this->form = $letter->only(['village_id', 'letter_type', 'resident_id', 'recipient_name', 'recipient_institution', 'recipient_address', 'subject', 'body', 'classification_code', 'security_level', 'priority', 'signer_id']);
+        $this->form += array_intersect_key($letter->sktm_details ?? [], array_flip(['purpose', 'economic_condition', 'supporting_reference']));
+        $this->residentSearch = $letter->letter_type === 'SKTM' ? $letter->recipient_name : '';
+        $this->detailUid = null;
+        $this->formOpen = true;
+        $this->documentFile = null;
+        $this->resetValidation();
+    }
+
+    public function selectResident(int $id): void
+    {
+        abort_unless(OutgoingLetterAccess::allows($this->user(), $this->serviceType, 'create') || OutgoingLetterAccess::allows($this->user(), $this->serviceType, 'update'), 403);
+        $this->enforceAdministrationVillageScope();
+        $resident = $this->residents()->findOrFail($id);
+        $this->form['resident_id'] = $resident->id;
+        $this->residentSearch = $resident->full_name;
+    }
+
+    public function updatedResidentSearch(): void
+    {
+        $this->form['resident_id'] = '';
+    }
+
+    private function residents()
+    {
+        return app(AdministrationScope::class)->apply($this->user(), Resident::query(), 'residents.village_id')
+            ->where('village_id', (int) ($this->form['village_id'] ?? 0))->where('life_status', 'ALIVE');
     }
 
     public function showDetail(string $uid): void
@@ -116,7 +188,7 @@ class OutgoingLetters extends Component
     public function submit(ManageOutgoingLetter $workflow): void
     {
         $workflow->submit($this->user(), $this->detailLetter());
-        $this->notice = 'Draft diajukan kepada Kaur Tata Usaha.';
+        $this->notice = 'Surat diajukan kepada pemeriksa sesuai alur desa.';
     }
 
     public function precheck(bool $accepted, ManageOutgoingLetter $workflow): void
@@ -130,13 +202,19 @@ class OutgoingLetters extends Component
     {
         $workflow->review($this->user(), $this->detailLetter(), $accepted, $this->reviewNote);
         $this->reviewNote = '';
-        $this->notice = $accepted ? 'Surat diteruskan kepada Kepala Desa.' : 'Draft dikembalikan untuk diperbaiki.';
+        $this->notice = $accepted ? 'Verifikasi selesai. Surat diteruskan ke tahap berikutnya.' : 'Draft dikembalikan untuk diperbaiki.';
     }
 
     public function approve(ManageOutgoingLetter $workflow): void
     {
         $workflow->approve($this->user(), $this->detailLetter());
-        $this->notice = 'Surat keluar disetujui.';
+        $this->notice = 'Surat ditandatangani. Menunggu penomoran oleh petugas.';
+    }
+
+    public function returnBySigner(ManageOutgoingLetter $workflow): void
+    {
+        $workflow->returnBySigner($this->user(), $this->detailLetter(), $this->reviewNote);
+        $this->notice = 'Surat dikembalikan untuk perbaikan.';
     }
 
     public function sign(ManageOutgoingLetter $workflow): void
@@ -179,7 +257,7 @@ class OutgoingLetters extends Component
 
     public function uploadVersion(): void
     {
-        abort_unless($this->user()->hasPermission('surat_keluar.update'), 403);
+        abort_unless(OutgoingLetterAccess::allows($this->user(), $this->serviceType, 'update'), 403);
         $this->validate(['documentFile' => ['required', 'file', 'mimes:pdf,doc,docx,jpg,jpeg,png', 'max:10240']]);
         $letter = $this->detailLetter();
         abort_unless(in_array($letter->status, ['DRAFT', 'REVISION_REQUIRED'], true), 403);
@@ -191,7 +269,7 @@ class OutgoingLetters extends Component
     public function render(AdministrationScope $scope): View
     {
         $user = $this->user();
-        $query = $scope->apply($user, OutgoingLetter::query(), 'outgoing_letters.village_id')
+        $query = $this->scopedLetters()
             ->with(['creator', 'signer', 'versions', 'distributions'])
             ->when($this->search, fn ($builder) => $builder->where(function ($nested) {
                 $term = '%'.$this->search.'%';
@@ -200,17 +278,19 @@ class OutgoingLetters extends Component
             }))
             ->when($this->status, fn ($builder) => $builder->where('status', $this->status))
             ->latest();
-        $detail = $this->detailUid ? (clone $query)->where('uid', $this->detailUid)->firstOrFail() : null;
+        $detail = $this->detailUid ? $this->detailLetter()->load(['versions', 'distributions', 'signer']) : null;
 
         return view('livewire.outgoing-letters', [
-            'letters' => $query->paginate(10), 'detail' => $detail, 'heads' => $this->heads(),
+            'selectedResident' => $this->formOpen && ($this->form['resident_id'] ?? null) ? $this->residents()->find($this->form['resident_id']) : null,
+            'residentOptions' => $this->formOpen && mb_strlen(trim($this->residentSearch)) >= 2 ? $this->residents()->where(fn ($q) => $q->where('full_name', 'like', '%'.mb_substr($this->residentSearch, 0, 100).'%')->orWhere('nik', 'like', '%'.mb_substr($this->residentSearch, 0, 100).'%'))->orderBy('full_name')->limit(15)->get()->map(fn ($r) => ['value' => $r->id, 'label' => $r->full_name, 'description' => SensitiveData::maskIdentifier($r->nik)])->all() : [],
+            'letters' => $query->paginate(10), 'detail' => $detail, 'heads' => $this->formOpen ? $this->heads() : collect(),
             'villageOptions' => $this->administrationVillageOptions($scope),
             'requiresVillageSelection' => $this->requiresAdministrationVillageSelection(),
-            'canCreate' => $user->hasPermission('surat_keluar.create'),
-            'canUpdate' => $user->hasPermission('surat_keluar.update'),
-            'canPrecheck' => $user->hasPermission('surat_keluar.precheck'),
-            'canReview' => $user->hasPermission('surat_keluar.review'),
-            'canApprove' => $user->hasPermission('surat_keluar.approve'),
+            'canCreate' => OutgoingLetterAccess::allows($user, $this->serviceType, 'create'),
+            'canUpdate' => OutgoingLetterAccess::allows($user, $this->serviceType, 'update'),
+            'canPrecheck' => $detail ? app(LetterWorkflow::class)->canAct($user, $detail, 'verify') : false,
+            'canReview' => $detail ? app(LetterWorkflow::class)->canAct($user, $detail, 'verify') : false,
+            'canApprove' => $detail ? app(LetterWorkflow::class)->canAct($user, $detail, 'sign') : false,
             'canSign' => $user->hasPermission('surat_keluar.sign'),
             'canNumber' => $user->hasPermission('surat_keluar.number'),
             'canDistribute' => $user->hasPermission('surat_keluar.distribute'),
@@ -237,18 +317,27 @@ class OutgoingLetters extends Component
     {
         $villageId = (int) ($this->form['village_id'] ?? ($this->user()->scope_type === 'village' ? $this->user()->scope_id : 0));
 
-        return User::query()->where('scope_type', 'village')->where('scope_id', $villageId)
-            ->where('is_active', true)->whereHas('roles', fn ($query) => $query->where('code', 'kepala_desa'))->orderBy('name')->get();
+        if (! $villageId) {
+            return collect();
+        }
+        $steps = app(LetterWorkflow::class)->definition($villageId, ($this->form['letter_type'] ?? $this->serviceType) === 'SKTM' ? 'sktm' : 'outgoing');
+
+        return User::whereKey(end($steps)['user_id'])->get();
     }
 
     protected function administrationVillageChanged(?Village $village): void
     {
+        $this->residentSearch = '';
+        $this->form['resident_id'] = '';
         $this->form['signer_id'] = $village ? $this->heads()->first()?->id ?? '' : '';
     }
 
     private function scopedLetters()
     {
-        return app(AdministrationScope::class)->apply($this->user(), OutgoingLetter::query(), 'outgoing_letters.village_id');
+        abort_unless(OutgoingLetterAccess::allows($this->user(), $this->serviceType, 'view'), 403);
+
+        return app(AdministrationScope::class)->apply($this->user(), OutgoingLetter::query(), 'outgoing_letters.village_id')
+            ->when($this->serviceType === 'SKTM', fn ($q) => $q->where('letter_type', 'SKTM'));
     }
 
     private function detailLetter(): OutgoingLetter

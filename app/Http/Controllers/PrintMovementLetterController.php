@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\MovementRegistration;
 use App\Models\User;
 use App\Models\Village;
+use App\Support\VillageLetterPresentation;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Response;
@@ -37,7 +38,7 @@ class PrintMovementLetterController extends Controller
 
     private function pdf(MovementRegistration $registration): Response
     {
-        return Pdf::loadView('movement-registrations.print', compact('registration'))
+        return Pdf::loadView('movement-registrations.print', ['registration' => $registration, 'presentation' => app(VillageLetterPresentation::class)->for($registration)])
             ->setPaper('a4')
             ->stream("surat-keterangan-pindah-{$registration->uid}.pdf");
     }

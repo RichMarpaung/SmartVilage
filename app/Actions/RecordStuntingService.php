@@ -88,6 +88,7 @@ class RecordStuntingService
                 StuntingEducationMaterial::where('village_id', $e->village_id)->where('status', 'PUBLISHED')->findOrFail($d['education_material_id']);
             }
             if (! empty($d['finance_transaction_id'])) {
+                abort_unless($actor->hasPermission('pengeluaran_keuangan.view'), 403);
                 VillageFinanceTransaction::where('village_id', $e->village_id)->where('status', 'POSTED')->where('transaction_type', 'EXPENSE')->findOrFail($d['finance_transaction_id']);
             }
             if ($kind === 'MEASUREMENT') {

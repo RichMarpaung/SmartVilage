@@ -111,6 +111,8 @@ class CitizenPortalTest extends TestCase
         $this->assertSame($citizen->name, $registration->reporter_name);
 
         app(ManageBirthRegistration::class)->verify(User::query()->where('username', 'kasi_pemerintahan')->firstOrFail(), $registration, false);
+        $this->get(route('birth-registrations.print', $registration->uid))->assertNotFound();
+        app(ManageBirthRegistration::class)->approve(User::where('username', 'kepala_desa')->firstOrFail(), $registration->fresh());
         $this->assertPdfResponse($this->get(route('birth-registrations.print', $registration->uid)));
 
         Livewire::test(CitizenPortal::class, ['section' => 'status'])

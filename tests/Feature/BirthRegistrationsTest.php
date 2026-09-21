@@ -91,7 +91,7 @@ class BirthRegistrationsTest extends TestCase
             ->set('approvalReason', 'Memerlukan penetapan Kepala Desa karena dokumen pendukung perlu pengesahan.')
             ->call('verifyAndForward')
             ->assertHasNoErrors()
-            ->assertSee('Menunggu Kepala Desa');
+            ->assertSee('Menunggu Tanda Tangan');
 
         $registration->refresh();
         $this->assertSame('VERIFIED', $registration->status);
@@ -101,10 +101,10 @@ class BirthRegistrationsTest extends TestCase
         $this->actingAs($head);
         Livewire::test(BirthRegistrations::class)
             ->call('openReview', $registration->uid)
-            ->assertSee('Memerlukan penetapan Kepala Desa')
+            ->assertSee('Verifikasi selesai:')
             ->call('approve')
             ->assertHasNoErrors()
-            ->assertSee('Surat siap');
+            ->assertSee('Siap dicetak');
 
         $registration->refresh();
         $this->assertSame('APPROVED', $registration->status);

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Actions\ManageVillageCashLand;
 use App\Livewire\Dashboard;
 use App\Livewire\VillageCashLands;
 use App\Models\Hamlet;
@@ -9,10 +10,12 @@ use App\Models\Permission;
 use App\Models\User;
 use App\Models\Village;
 use App\Models\VillageCashLand;
+use App\Models\VillageLandParcel;
 use App\Support\PermissionCatalog;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 use Tests\TestCase;
 
@@ -135,6 +138,39 @@ class VillageCashLandsTest extends TestCase
         Livewire::test(Dashboard::class)->assertDontSee('Tanah Kas Desa');
     }
 
+    public function test_cash_land_action_validates_breakdowns_without_livewire(): void
+    {
+        $operator = $this->activate('operator_desa');
+        $payload = $this->validPayload($operator, 'ACTION-INVALID');
+        $payload['village_purchase_sqm'] = 90;
+
+        $this->expectException(ValidationException::class);
+        app(ManageVillageCashLand::class)->create($operator, $payload);
+    }
+
+    public function test_cash_land_update_versions_parcel_allocations(): void
+    {
+        $operator = $this->activate('operator_desa');
+        $manager = app(ManageVillageCashLand::class);
+        $land = $manager->create($operator, $this->validPayload($operator, 'ACTION-HISTORY'));
+        $payload = $this->validPayload($operator, 'ACTION-HISTORY');
+        $payload['expected_parcel_version'] = 1;
+        $payload['land_right_type'] = 'HP';
+        $manager->update($operator, $land, $payload);
+
+        $parcel = VillageLandParcel::query()->findOrFail($land->village_land_parcel_id);
+        $this->assertSame(2, $parcel->version);
+        $this->assertSame(2, $parcel->rightHistory()->count());
+        $this->assertSame(2, $parcel->useHistory()->count());
+        $this->assertSame(2, $parcel->events()->count());
+        $this->assertDatabaseHas('village_land_right_allocations', [
+            'village_land_parcel_id' => $parcel->id, 'right_type' => 'HM', 'current_key' => null,
+        ]);
+        $this->assertDatabaseHas('village_land_right_allocations', [
+            'village_land_parcel_id' => $parcel->id, 'right_type' => 'HP', 'current_key' => 'CURRENT',
+        ]);
+    }
+
     private function createLand(User $actor, string $number, string $location, ?int $villageId = null): VillageCashLand
     {
         return VillageCashLand::query()->create([
@@ -145,6 +181,22 @@ class VillageCashLandsTest extends TestCase
             'location_detail' => $location, 'land_use' => 'AGRICULTURE',
             'created_by' => $actor->id, 'updated_by' => $actor->id,
         ]);
+    }
+
+    private function validPayload(User $actor, string $number): array
+    {
+        return [
+            'village_id' => $actor->scope_id, 'origin_type' => 'ORIGINAL', 'origin_detail' => null,
+            'document_type' => 'LETTER_C', 'document_number' => $number, 'area_sqm' => 100,
+            'land_class' => null, 'land_right_type' => 'HM', 'village_purchase_sqm' => 100,
+            'government_aid_sqm' => 0, 'province_aid_sqm' => 0, 'regency_aid_sqm' => 0,
+            'other_acquisition_sqm' => 0, 'acquired_at' => '2026-09-01', 'rice_field_sqm' => 100,
+            'dry_field_sqm' => 0, 'garden_sqm' => 0, 'pond_sqm' => 0, 'dry_land_sqm' => 0,
+            'boundary_marked_sqm' => 100, 'boundary_unmarked_sqm' => 0,
+            'name_board_present_sqm' => 100, 'name_board_absent_sqm' => 0, 'hamlet_id' => null,
+            'location_detail' => 'Lokasi action test', 'land_use' => 'AGRICULTURE', 'land_use_other' => null,
+            'mutation_notes' => null, 'notes' => null,
+        ];
     }
 
     private function activate(string $username): User

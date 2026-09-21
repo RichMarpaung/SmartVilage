@@ -16,6 +16,7 @@ use App\Models\UmkmMonthlyMetric;
 use App\Models\UmkmProduct;
 use App\Models\User;
 use App\Models\UserActivityLog;
+use App\Support\ArchiveAccess;
 use App\Support\FinanceScope;
 use App\Support\UmkmScope;
 use Illuminate\Contracts\View\View;
@@ -23,12 +24,15 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 
 class UmkmWorkspace extends Component
 {
+    #[Locked]
     public string $section = 'umkm_dashboard';
 
+    #[Locked]
     public ?int $villageId = null;
 
     public string $villageSearch = '';
@@ -41,10 +45,13 @@ class UmkmWorkspace extends Component
 
     public bool $formOpen = false;
 
+    #[Locked]
     public string $formType = '';
 
+    #[Locked]
     public ?string $editingUid = null;
 
+    #[Locked]
     public ?string $detailUid = null;
 
     public array $form = [];
@@ -123,7 +130,9 @@ class UmkmWorkspace extends Component
 
     public function selectArchive(int $id): void
     {
-        $archive = DigitalArchive::query()->where('village_id', $this->villageId)->findOrFail($id);
+        abort_unless($this->user()->hasPermission('arsip_digital.view'), 403);
+        $archive = app(ArchiveAccess::class)->apply($this->user(), DigitalArchive::query())
+            ->where('village_id', $this->villageId)->where('status', 'ACTIVE')->findOrFail($id);
         $this->form['digital_archive_id'] = $archive->id;
         $this->archiveSearch = $archive->title;
     }
@@ -255,6 +264,11 @@ class UmkmWorkspace extends Component
 
     public function render(FinanceScope $villageScope): View
     {
+        abort_unless($this->user()->hasPermission('umkm.view'), 403);
+        if ($this->section === 'umkm_audit') {
+            abort_unless($this->user()->hasPermission('umkm.audit'), 403);
+        }
+
         return view('livewire.umkm-workspace', [
             'table' => $this->table(), 'stats' => $this->stats(), 'detail' => $this->detail(),
             'sectionTitle' => $this->sectionTitle(), 'businessCategories' => BusinessCategory::query()->where('is_active', true)->orderBy('name')->get(),
@@ -465,11 +479,14 @@ class UmkmWorkspace extends Component
 
     private function archiveOptions(): array
     {
+        if (! $this->user()->hasPermission('arsip_digital.view')) {
+            return [];
+        }
         if (! $this->villageId || mb_strlen($this->archiveSearch) < 2) {
             return [];
         }
 
-        return DigitalArchive::query()->where('village_id', $this->villageId)->where('status', 'ACTIVE')->where(fn ($q) => $q->where('title', 'like', '%'.$this->archiveSearch.'%')->orWhere('archive_number', 'like', '%'.$this->archiveSearch.'%'))->limit(12)->get()->map(fn ($archive) => ['value' => $archive->id, 'label' => $archive->title, 'description' => $archive->archive_number])->all();
+        return app(ArchiveAccess::class)->apply($this->user(), DigitalArchive::query())->where('village_id', $this->villageId)->where('status', 'ACTIVE')->where(fn ($q) => $q->where('title', 'like', '%'.$this->archiveSearch.'%')->orWhere('archive_number', 'like', '%'.$this->archiveSearch.'%'))->limit(12)->get()->map(fn ($archive) => ['value' => $archive->id, 'label' => $archive->title, 'description' => $archive->archive_number])->all();
     }
 
     private function villageOptions(FinanceScope $scope): array

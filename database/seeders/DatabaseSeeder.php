@@ -19,6 +19,7 @@ class DatabaseSeeder extends Seeder
             LocalAreaSeeder::class,
             RolePermissionSeeder::class,
             MasterDataSeeder::class,
+            VillageRevenueTypeSettingSeeder::class,
             FisheryMasterDataSeeder::class,
             UmkmMasterDataSeeder::class,
             TourismMasterDataSeeder::class,

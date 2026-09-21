@@ -71,6 +71,11 @@ class VillageAsset extends Model
         return $this->hasMany(FisheryFacilityAssignment::class);
     }
 
+    public function landParcelLinks(): HasMany
+    {
+        return $this->hasMany(VillageLandAssetLink::class);
+    }
+
     public function creator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');

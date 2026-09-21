@@ -4,11 +4,13 @@ namespace App\Livewire;
 
 use App\Actions\ManageMovementRegistration;
 use App\Models\Hamlet;
+use App\Models\LetterWorkflowRun;
 use App\Models\MovementRegistration;
 use App\Models\NeighborhoodUnit;
 use App\Models\Resident;
 use App\Models\User;
 use App\Models\Village;
+use App\Support\LetterWorkflow;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Validation\Rule;
@@ -266,31 +268,30 @@ class MovementRegistrations extends Component
     public function verifyAndIssue(ManageMovementRegistration $workflow): void
     {
         $registration = $this->reviewRegistration();
-        abort_unless($registration->status === 'PENDING' && $this->canVerify(), 403);
-        $workflow->verify($this->user(), $registration, false);
+        abort_unless($registration->status === 'PENDING' && app(LetterWorkflow::class)->canAct($this->user(), $registration, 'verify'), 403);
+        $workflow->verify($this->user(), $registration, true);
         $this->closeReview();
-        $this->notice = 'Pengajuan telah diverifikasi dan Surat Keterangan Pindah siap dicetak.';
+        $this->notice = 'Verifikasi selesai. Pengajuan diteruskan ke tahap berikutnya; surat belum diterbitkan.';
         $this->flash++;
     }
 
     public function verifyAndForward(ManageMovementRegistration $workflow): void
     {
         $registration = $this->reviewRegistration();
-        abort_unless($registration->status === 'PENDING' && $this->canVerify(), 403);
-        $this->validate(['approvalReason' => ['required', 'string', 'min:5', 'max:1000']], [], ['approvalReason' => 'alasan persetujuan Kepala Desa']);
+        abort_unless($registration->status === 'PENDING' && app(LetterWorkflow::class)->canAct($this->user(), $registration, 'verify'), 403);
         $workflow->verify($this->user(), $registration, true, $this->approvalReason);
         $this->closeReview();
-        $this->notice = 'Pengajuan telah diverifikasi dan diteruskan kepada Kepala Desa.';
+        $this->notice = 'Verifikasi selesai. Pengajuan diteruskan ke tahap berikutnya; surat belum diterbitkan.';
         $this->flash++;
     }
 
     public function approve(ManageMovementRegistration $workflow): void
     {
         $registration = $this->reviewRegistration();
-        abort_unless($registration->status === 'VERIFIED' && $this->canApprove(), 403);
+        abort_unless($registration->status === 'VERIFIED' && app(LetterWorkflow::class)->canAct($this->user(), $registration, 'sign'), 403);
         $workflow->approve($this->user(), $registration);
         $this->closeReview();
-        $this->notice = 'Pengajuan disetujui Kepala Desa. Surat Keterangan Pindah siap dicetak.';
+        $this->notice = 'Surat telah ditandatangani dan diterbitkan. Siap dicetak.';
         $this->flash++;
     }
 
@@ -591,19 +592,21 @@ class MovementRegistrations extends Component
 
     private function canVerify(): bool
     {
-        return $this->user()->hasPermission('population.verify')
+        return LetterWorkflowRun::where('state', 'VERIFYING')->where('village_id', $this->user()->scope_id)->get()->contains(fn ($run) => (int) ($run->steps[$run->current_step]['user_id'] ?? 0) === $this->user()->id)
+            || $this->user()->hasPermission('population.verify')
             || $this->user()->hasPermission('pelayanan_publik.verify');
     }
 
     private function canApprove(): bool
     {
-        return $this->user()->hasPermission('population.approve')
+        return LetterWorkflowRun::where('state', 'SIGNING')->where('village_id', $this->user()->scope_id)->get()->contains(fn ($run) => (int) ($run->steps[$run->current_step]['user_id'] ?? 0) === $this->user()->id)
+            || $this->user()->hasPermission('population.approve')
             || $this->user()->hasPermission('pelayanan_publik.approve');
     }
 
     private function authorizeReview(MovementRegistration $registration): void
     {
-        abort_unless(($registration->status === 'PENDING' && $this->canVerify()) || ($registration->status === 'VERIFIED' && $this->canApprove()), 403);
+        abort_unless(($registration->status === 'PENDING' && app(LetterWorkflow::class)->canAct($this->user(), $registration, 'verify')) || ($registration->status === 'VERIFIED' && app(LetterWorkflow::class)->canAct($this->user(), $registration, 'sign')), 403);
     }
 
     private function authorizePermission(string $permission): void

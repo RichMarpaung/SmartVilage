@@ -34,7 +34,7 @@
         <div class="overflow-x-auto border-t border-stone-100">
             <table class="min-w-full text-left text-sm">
                 <thead class="bg-stone-50/70 text-xs font-bold uppercase tracking-[0.12em] text-stone-500">
-                    <tr><th class="px-5 py-3">Jenis</th><th class="px-5 py-3">Kategori</th><th class="px-5 py-3">Siklus</th><th class="px-5 py-3">Cakupan</th><th class="px-5 py-3">Status</th>@if($canManage)<th class="px-5 py-3 text-right">Aksi</th>@endif</tr>
+                    <tr><th class="px-5 py-3">Jenis</th><th class="px-5 py-3">Kategori</th><th class="px-5 py-3">Siklus</th><th class="px-5 py-3">Cakupan</th><th class="px-5 py-3">Status</th>@if($canManage || $canConfigure || $canReviewMapping)<th class="px-5 py-3 text-right">Aksi</th>@endif</tr>
                 </thead>
                 <tbody class="divide-y divide-stone-100">
                     @forelse ($types as $item)
@@ -43,13 +43,14 @@
                             <td class="px-5 py-4"><x-badge :tone="$item->category === 'TAX' ? 'sky' : 'amber'">{{ $item->category === 'TAX' ? 'Pajak' : 'Retribusi' }}</x-badge></td>
                             <td class="px-5 py-4 font-medium text-stone-600">{{ $cycles[$item->billing_cycle] ?? $item->billing_cycle }}</td>
                             <td class="px-5 py-4"><p class="font-semibold text-stone-700">{{ $item->is_system ? 'Semua desa' : ($item->village?->name ?? 'Desa lokal') }}</p><p class="text-xs text-stone-400">{{ $item->is_system ? 'Bawaan sistem' : 'Lokal desa' }}</p></td>
-                            <td class="px-5 py-4"><x-badge :tone="$item->is_active ? 'emerald' : 'stone'">{{ $item->is_active ? 'Aktif' : 'Nonaktif' }}</x-badge></td>
-                            @if($canManage)
-                                <td class="px-5 py-4"><div class="flex justify-end gap-2">@if(!$item->is_system && $item->village_id)<x-button variant="soft" size="sm" wire:click="openEdit('{{ $item->uid }}')"><x-icon name="pencil" class="h-3.5 w-3.5" /> Edit</x-button><x-button variant="{{ $item->is_active ? 'danger' : 'secondary' }}" size="sm" wire:click="toggleStatus('{{ $item->uid }}')">{{ $item->is_active ? 'Nonaktifkan' : 'Aktifkan' }}</x-button>@else<span class="text-xs font-semibold text-stone-400">Dilindungi</span>@endif</div></td>
+                            @php($setting = $item->settings->first())
+                            <td class="px-5 py-4"><x-badge :tone="$item->is_active ? 'emerald' : 'stone'">{{ $item->is_active ? 'Katalog aktif' : 'Nonaktif' }}</x-badge>@if($activeVillageId)<p class="mt-1 text-xs font-semibold {{ $setting?->is_enabled && $setting?->review_status === 'APPROVED' ? 'text-emerald-600' : 'text-amber-600' }}">{{ $setting?->is_enabled && $setting?->review_status === 'APPROVED' ? 'Aktif di desa' : 'Belum disetujui di desa' }}</p>@endif</td>
+                            @if($canManage || $canConfigure || $canReviewMapping)
+                                <td class="px-5 py-4"><div class="flex justify-end gap-2">@if($canConfigure || $canReviewMapping)<x-button variant="secondary" size="sm" wire:click="openConfiguration('{{ $item->uid }}')">Konfigurasi</x-button>@endif @if($canManage && !$item->is_system && $item->village_id)<x-button variant="soft" size="sm" wire:click="openEdit('{{ $item->uid }}')"><x-icon name="pencil" class="h-3.5 w-3.5" /> Edit</x-button><x-button variant="{{ $item->is_active ? 'danger' : 'secondary' }}" size="sm" wire:click="toggleStatus('{{ $item->uid }}')">{{ $item->is_active ? 'Nonaktifkan' : 'Aktifkan' }}</x-button>@endif</div></td>
                             @endif
                         </tr>
                     @empty
-                        <tr><td colspan="{{ $canManage ? 6 : 5 }}" class="px-6 py-14 text-center"><p class="font-bold text-stone-700">Jenis pungutan tidak ditemukan</p><p class="mt-1 text-sm text-stone-400">Ubah filter atau tambahkan jenis pungutan lokal.</p></td></tr>
+                        <tr><td colspan="{{ $canManage || $canConfigure || $canReviewMapping ? 6 : 5 }}" class="px-6 py-14 text-center"><p class="font-bold text-stone-700">Jenis pungutan tidak ditemukan</p><p class="mt-1 text-sm text-stone-400">Ubah filter atau tambahkan jenis pungutan lokal.</p></td></tr>
                     @endforelse
                 </tbody>
             </table>
@@ -75,6 +76,49 @@
                     @error('type.code')<p class="sm:col-span-2 text-sm text-rose-600">{{ $message }}</p>@enderror
                 </div>
                 <footer class="flex justify-end gap-3 border-t border-stone-100 p-5 sm:px-6"><x-button type="button" variant="secondary" wire:click="closeForm">Batal</x-button><x-button type="submit">{{ $editingUid ? 'Simpan Perubahan' : 'Simpan Jenis' }}</x-button></footer>
+            </form>
+        </x-modal>
+    @endif
+
+    @if($configurationOpen && $configurationType)
+        <x-modal maxWidth="max-w-3xl">
+            <form wire:submit="saveConfiguration" class="max-h-[90vh] overflow-y-auto">
+                <header class="sticky top-0 z-10 flex items-center justify-between border-b border-stone-100 bg-white p-5 sm:px-6"><div><p class="text-xs font-bold uppercase tracking-wide text-emerald-600">Konfigurasi Desa</p><h3 class="mt-1 text-xl font-bold">{{ $configurationType->name }}</h3><p class="text-sm text-stone-500">Master global tidak otomatis memberi kewenangan pemungutan kepada desa.</p></div><x-button type="button" variant="ghost" wire:click="$set('configurationOpen',false)">Tutup</x-button></header>
+                <div class="grid gap-4 p-5 sm:grid-cols-2 sm:p-6">
+                    @if($configurationType->authority_type === 'VILLAGE_LEVY')
+                        <label class="sm:col-span-2 text-sm font-bold">Peraturan Desa<x-select class="mt-1" wire:model="configuration.village_regulation_id"><option value="">Pilih dasar hukum</option>@foreach($regulations as $regulation)<option value="{{ $regulation->id }}">{{ $regulation->regulation_number }} · {{ $regulation->title }}</option>@endforeach</x-select></label>
+                        <input type="hidden" wire:model="configuration.legal_basis_source">
+                        <label class="flex items-center gap-2 text-sm font-bold"><input type="checkbox" wire:model="configuration.is_payable_in_village" class="rounded border-stone-300 text-emerald-600"> Dapat dibayar di desa</label>
+                    @else
+                        <label class="sm:col-span-2 text-sm font-bold">Referensi Internal<x-input class="mt-1" wire:model="configuration.legal_basis_reference" /></label>
+                        <label class="sm:col-span-2 text-sm font-bold">Alasan Referensi Manual<x-textarea class="mt-1" wire:model="configuration.manual_reference_reason" /></label>
+                    @endif
+                    <label class="flex items-center gap-2 text-sm font-bold"><input type="checkbox" wire:model="configuration.is_enabled" class="rounded border-stone-300 text-emerald-600"> Aktifkan untuk desa</label>
+                    <label class="sm:col-span-2 text-sm font-bold">Catatan Review<x-textarea class="mt-1" wire:model="configuration.review_notes" /></label>
+                    @error('village_regulation_id')<p class="sm:col-span-2 text-sm text-rose-600">{{ $message }}</p>@enderror
+
+                    @if($configurationType->authority_type === 'VILLAGE_LEVY')
+                        <div class="sm:col-span-2 mt-2 rounded-2xl border border-stone-200 bg-stone-50 p-4">
+                            <p class="text-sm font-bold text-stone-800">Mapping penerimaan APBDes</p>
+                            <p class="mt-1 text-xs leading-5 text-stone-500">Mapping hanya membuat draft penerimaan setelah pembayaran diverifikasi. Pencatatan ke Buku Kas tetap mengikuti alur Keuangan Desa.</p>
+                            @if($financeMapping)
+                                <div class="mt-3 rounded-xl bg-white p-3 text-sm ring-1 ring-stone-200">
+                                    <p class="font-semibold text-stone-800">{{ $financeMapping->fiscalYear->year }} · {{ $financeMapping->budgetLine->accountCode->code }} — {{ $financeMapping->budgetLine->accountCode->name }}</p>
+                                    <p class="mt-1 text-xs {{ $financeMapping->approved_at ? 'text-emerald-700' : 'text-amber-700' }}">{{ $financeMapping->approved_at ? 'Disetujui oleh '.($financeMapping->approver?->name ?? 'pejabat berwenang') : 'Menunggu persetujuan Kepala Desa' }}</p>
+                                </div>
+                            @endif
+                            @if($canConfigure)
+                                <label class="mt-3 block text-sm font-bold">Akun penerimaan<x-select class="mt-1" wire:model="mappingBudgetLineId"><option value="">Pilih akun APBDes</option>@foreach($receiptBudgetLines as $line)<option value="{{ $line->id }}">{{ $line->budget->fiscalYear->year }} · {{ $line->accountCode->code }} — {{ $line->accountCode->name }}</option>@endforeach</x-select></label>
+                                @error('mappingBudgetLineId')<p class="mt-1 text-xs font-semibold text-rose-600">{{ $message }}</p>@enderror
+                                <x-button type="button" variant="secondary" size="sm" class="mt-3" wire:click="saveFinanceMapping">Simpan Usulan Mapping</x-button>
+                            @endif
+                            @if($canReviewMapping && $financeMapping && !$financeMapping->approved_at)
+                                <x-button type="button" size="sm" class="mt-3" wire:click="approveFinanceMapping">Setujui Mapping</x-button>
+                            @endif
+                        </div>
+                    @endif
+                </div>
+                <footer class="sticky bottom-0 flex justify-end gap-3 border-t border-stone-100 bg-white p-5 sm:px-6"><x-button type="button" variant="secondary" wire:click="$set('configurationOpen',false)">Tutup</x-button>@if($canConfigure)<x-button type="submit">Simpan Konfigurasi</x-button>@endif</footer>
             </form>
         </x-modal>
     @endif

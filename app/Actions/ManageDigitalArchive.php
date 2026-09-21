@@ -16,6 +16,7 @@ use App\Models\User;
 use App\Models\VillageDocument;
 use App\Support\AdministrationScope;
 use App\Support\ArchiveAccess;
+use App\Support\VillageLetterPresentation;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
@@ -151,7 +152,7 @@ class ManageDigitalArchive
             $this->addGeneratedVersionRecord(
                 $actor,
                 $archive,
-                Pdf::loadView('outgoing-letters.print', compact('letter'))->setPaper('a4')->output(),
+                Pdf::loadView('outgoing-letters.print', ['letter' => $letter, 'presentation' => app(VillageLetterPresentation::class)->for($letter)])->setPaper('a4')->output(),
                 'surat-keluar-'.$letter->uid.'.pdf',
                 'FINAL_DOCUMENT',
             );

@@ -18,6 +18,7 @@ use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 use Livewire\Features\SupportFileUploads\WithFileUploads;
 
@@ -25,8 +26,10 @@ class TourismWorkspace extends Component
 {
     use WithFileUploads;
 
+    #[Locked]
     public string $section = 'tourism_dashboard';
 
+    #[Locked]
     public ?int $villageId = null;
 
     public string $villageSearch = '';
@@ -41,10 +44,13 @@ class TourismWorkspace extends Component
 
     public bool $formOpen = false;
 
+    #[Locked]
     public string $formType = '';
 
+    #[Locked]
     public ?string $editingUid = null;
 
+    #[Locked]
     public ?string $detailUid = null;
 
     public array $form = [];
@@ -258,6 +264,10 @@ class TourismWorkspace extends Component
 
     public function render(FinanceScope $villages): View
     {
+        abort_unless($this->user()->hasPermission('pariwisata.view'), 403);
+        if ($this->section === 'tourism_audit') {
+            abort_unless($this->user()->hasPermission('pariwisata.audit'), 403);
+        }
         $detail = $this->detail();
 
         return view('livewire.tourism-workspace', ['table' => $this->table(), 'stats' => $this->stats(), 'detail' => $detail, 'missingVisitDates' => $detail instanceof TourismDestination ? $this->missingVisitDates($detail) : [], 'categories' => TourismCategory::query()->where('is_active', true)->orderBy('name')->get(), 'destinationOptions' => $this->destinations()->orderBy('name')->get(), 'villageOptions' => $this->villageOptions($villages), 'canManage' => $this->user()->hasPermission('pariwisata.manage'), 'canExport' => $this->user()->hasPermission('pariwisata.export'), 'canAudit' => $this->user()->hasPermission('pariwisata.audit'), 'today' => LocalTime::now()->toDateString()]);

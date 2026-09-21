@@ -6,9 +6,13 @@ use App\Models\BirthRegistration;
 use App\Models\DeathRegistration;
 use App\Models\DocumentApplication;
 use App\Models\MovementRegistration;
+use App\Models\OutgoingLetter;
 use App\Models\PopulationChangeRequest;
 use App\Models\PopulationReconciliation;
 use App\Models\User;
+use App\Support\AdministrationScope;
+use App\Support\LetterWorkflow;
+use App\Support\OutgoingLetterAccess;
 use App\Support\PopulationScope;
 use App\Support\VoterDataQuery;
 use Illuminate\Contracts\View\View;
@@ -70,14 +74,20 @@ class PopulationWorkflowInbox extends Component
             $items->push($this->item('RESIDENT_CHANGE', 'Perubahan Penduduk', $item->resident?->full_name ?? '-', $item->uid, $item->status, $item->created_at, 'population_residents', 'Verifikasi usulan perubahan'));
         });
         BirthRegistration::query()->with('familyCard')->whereIn('status', ['PENDING', 'VERIFIED'])->whereHas('familyCard', fn (Builder $query) => $query->whereIn('village_id', clone $villageIds))->latest()->limit(100)->get()->each(function ($item) use ($items): void {
-            $items->push($this->item('BIRTH', 'Kelahiran', $item->child_name, $item->registration_number, $item->status, $item->created_at, 'public_service_births', $item->status === 'VERIFIED' ? 'Persetujuan Kepala Desa' : 'Verifikasi data kelahiran'));
+            $items->push($this->item('BIRTH', 'Kelahiran', $item->child_name, $item->registration_number, $item->status, $item->created_at, 'public_service_births', app(LetterWorkflow::class)->description($item)));
         });
         DeathRegistration::query()->with('resident')->whereIn('status', ['PENDING', 'VERIFIED'])->whereHas('resident', fn (Builder $query) => $query->whereIn('village_id', clone $villageIds))->latest()->limit(100)->get()->each(function ($item) use ($items): void {
-            $items->push($this->item('DEATH', 'Kematian', $item->resident?->full_name ?? '-', $item->registration_number, $item->status, $item->created_at, 'public_service_deaths', $item->status === 'VERIFIED' ? 'Persetujuan Kepala Desa' : 'Verifikasi data kematian'));
+            $items->push($this->item('DEATH', 'Kematian', $item->resident?->full_name ?? '-', $item->registration_number, $item->status, $item->created_at, 'public_service_deaths', app(LetterWorkflow::class)->description($item)));
         });
         MovementRegistration::query()->whereIn('status', ['PENDING', 'VERIFIED'])->where(fn (Builder $query) => $query->whereIn('origin_village_id', clone $villageIds)->orWhereIn('destination_village_id', clone $villageIds))->latest()->limit(100)->get()->each(function ($item) use ($items): void {
-            $items->push($this->item('MOVEMENT', 'Pindah/Datang', $item->full_name, $item->registration_number, $item->status, $item->created_at, 'public_service_movements', $item->status === 'VERIFIED' ? 'Persetujuan Kepala Desa' : 'Verifikasi data perpindahan'));
+            $items->push($this->item('MOVEMENT', 'Pindah/Datang', $item->full_name, $item->registration_number, $item->status, $item->created_at, 'public_service_movements', app(LetterWorkflow::class)->description($item)));
         });
+        if (OutgoingLetterAccess::allows($this->user(), 'SKTM', 'view')) {
+            app(AdministrationScope::class)->apply($this->user(), OutgoingLetter::query(), 'outgoing_letters.village_id')
+                ->where('letter_type', 'SKTM')->whereIn('status', ['IN_PRECHECK', 'IN_REVIEW', 'PENDING_APPROVAL', 'SIGNED'])->latest()->limit(100)->get()->each(function ($item) use ($items): void {
+                    $items->push($this->item('SKTM', 'Surat Tidak Mampu', $item->recipient_name, $item->letter_number ?: $item->uid, $item->serviceStatus(), $item->created_at, 'public_service_sktm', app(LetterWorkflow::class)->description($item)));
+                });
+        }
         DocumentApplication::query()->with('resident')->whereIn('village_id', clone $villageIds)->whereNotIn('status', ['DOCUMENT_RECEIVED'])->latest()->limit(100)->get()->each(function ($item) use ($items): void {
             $items->push($this->item('DOCUMENT', 'Dokumen Dukcapil', $item->resident?->full_name ?? '-', $item->uid, $item->status, $item->created_at, 'population_documents', 'Perbarui status manual Dukcapil'));
         });

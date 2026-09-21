@@ -23,6 +23,8 @@ class RolePermissionSeeder extends Seeder
             'kaur_keuangan' => ['Kaur Keuangan', 'Mengelola APBDes, transaksi kas, dan laporan keuangan desa.'],
             'kasi_pemerintahan' => ['Kasi Pemerintahan', 'Memverifikasi perubahan data penduduk, kartu keluarga, data khusus, dan layanan kependudukan.'],
             'operator_desa' => ['Operator Desa', 'Mencatat data penduduk, KK, kesehatan, layanan, tagihan, pembayaran, dan administrasi harian.'],
+            'petugas_survei_persil' => ['Petugas Survei Persil', 'Melaksanakan pendataan dan pengukuran persil berdasarkan penugasan aktif.'],
+            'auditor_persil' => ['Auditor Persil', 'Membaca data dan histori Persil tanpa kewenangan perubahan.'],
             'petugas_loket' => ['Petugas Loket', 'Menerima pengajuan dan melakukan pemeriksaan awal layanan masyarakat.'],
             'operator_pelayanan' => ['Operator Pelayanan', 'Memproses, memperbarui, dan memverifikasi pengajuan pelayanan publik.'],
             'ketua_rw' => ['Ketua RW', 'Mengakses informasi operasional terbatas pada RW yang dipimpin.'],
@@ -46,6 +48,8 @@ class RolePermissionSeeder extends Seeder
             'pelaku_umkm' => ['Pelaku UMKM', 'Mengelola dan mengajukan data usaha milik sendiri.'],
             'dinas_umkm' => ['Dinas Koperasi dan UMKM', 'Memantau data UMKM sesuai cakupan kabupaten.'],
             'auditor_umkm' => ['Auditor UMKM', 'Membaca laporan dan audit UMKM sesuai cakupan.'],
+            'petugas_pendataan_pajak' => ['Petugas Pendataan Pajak', 'Melakukan pendataan dan survei objek pajak internal sesuai penugasan aktif.'],
+            'auditor_pajak' => ['Auditor Pajak', 'Membaca data dan audit Pajak Desa sesuai cakupan tanpa mengubah data.'],
         ];
 
         $roleModels = collect($roles)->mapWithKeys(fn ($role, $code) => [
@@ -99,7 +103,7 @@ class RolePermissionSeeder extends Seeder
                 'gis_penduduk.view',
                 'pelayanan_publik.view', 'pelayanan_publik.approve',
                 'administrasi_desa.view', 'keuangan_desa.view',
-                'administrasi_dashboard.view', 'peraturan_desa.view', 'keputusan_kepala_desa.view', 'aparatur_pemerintah_desa.view', 'tanah_di_desa.view', 'gis_wilayah.view', 'inventaris_desa.view', 'tanah_kas_desa.view', 'surat_masuk.view',
+                'administrasi_dashboard.view', 'peraturan_desa.view', 'keputusan_kepala_desa.view', 'aparatur_pemerintah_desa.view', 'tanah_di_desa.view', 'tanah_di_desa.view_identity', 'gis_wilayah.view', 'inventaris_desa.view', 'tanah_kas_desa.view', 'surat_masuk.view',
                 'disposisi.view', 'disposisi.create', 'disposisi.forward', 'disposisi.complete',
                 'surat_keluar.view', 'surat_keluar.approve', 'surat_keluar.sign',
                 'arsip_digital.view', 'arsip_digital.download', 'agenda_desa.view',
@@ -119,7 +123,7 @@ class RolePermissionSeeder extends Seeder
                 'peraturan_desa.view', 'peraturan_desa.manage',
                 'keputusan_kepala_desa.view', 'keputusan_kepala_desa.manage',
                 'aparatur_pemerintah_desa.view', 'aparatur_pemerintah_desa.manage',
-                'tanah_di_desa.view', 'tanah_di_desa.manage',
+                'tanah_di_desa.view', 'tanah_di_desa.view_identity', 'tanah_di_desa.manage',
                 'gis_wilayah.view', 'gis_wilayah.manage',
                 'inventaris_desa.view', 'inventaris_desa.manage',
                 'tanah_kas_desa.view', 'tanah_kas_desa.manage',
@@ -146,7 +150,7 @@ class RolePermissionSeeder extends Seeder
                 'peraturan_desa.view', 'peraturan_desa.manage',
                 'keputusan_kepala_desa.view', 'keputusan_kepala_desa.manage',
                 'aparatur_pemerintah_desa.view', 'aparatur_pemerintah_desa.manage',
-                'tanah_di_desa.view', 'tanah_di_desa.manage',
+                'tanah_di_desa.view', 'tanah_di_desa.view_identity', 'tanah_di_desa.manage',
                 'gis_wilayah.view', 'gis_wilayah.manage',
                 'inventaris_desa.view', 'inventaris_desa.manage',
                 'tanah_kas_desa.view', 'tanah_kas_desa.manage',
@@ -186,7 +190,7 @@ class RolePermissionSeeder extends Seeder
                 'peraturan_desa.view', 'peraturan_desa.manage',
                 'keputusan_kepala_desa.view', 'keputusan_kepala_desa.manage',
                 'aparatur_pemerintah_desa.view', 'aparatur_pemerintah_desa.manage',
-                'tanah_di_desa.view', 'tanah_di_desa.manage',
+                'tanah_di_desa.view', 'tanah_di_desa.view_identity', 'tanah_di_desa.manage',
                 'gis_wilayah.view', 'gis_wilayah.manage',
                 'inventaris_desa.view', 'inventaris_desa.manage',
                 'tanah_kas_desa.view', 'tanah_kas_desa.manage',
@@ -244,6 +248,13 @@ class RolePermissionSeeder extends Seeder
         $rolePermissionMap['kepala_desa'] = [...$rolePermissionMap['kepala_desa'], 'pertanian.view', 'pertanian.approve', 'pertanian.export'];
         $rolePermissionMap['sekretaris_desa'] = [...$rolePermissionMap['sekretaris_desa'], 'pertanian.view', 'pertanian.verify', 'pertanian.export'];
         $rolePermissionMap['operator_desa'] = [...$rolePermissionMap['operator_desa'], 'pertanian.view', 'pertanian.manage', 'pertanian.submit', 'pertanian.distribute', 'pertanian.export'];
+
+        foreach (['admin_kabupaten', 'admin_kecamatan'] as $roleCode) {
+            $rolePermissionMap[$roleCode] = [...$rolePermissionMap[$roleCode], 'bansos.view', 'bansos.download', 'bansos.audit', 'bansos.export'];
+        }
+        $rolePermissionMap['kepala_desa'] = [...$rolePermissionMap['kepala_desa'], 'bansos.view', 'bansos.download', 'bansos.approve', 'bansos.audit', 'bansos.export'];
+        $rolePermissionMap['sekretaris_desa'] = [...$rolePermissionMap['sekretaris_desa'], 'bansos.view', 'bansos.download', 'bansos.verify', 'bansos.audit', 'bansos.export'];
+        $rolePermissionMap['operator_desa'] = [...$rolePermissionMap['operator_desa'], 'bansos.view', 'bansos.download', 'bansos.manage', 'bansos.submit', 'bansos.distribute', 'bansos.export'];
 
         foreach (['admin_kabupaten', 'admin_kecamatan'] as $roleCode) {
             $rolePermissionMap[$roleCode] = [...$rolePermissionMap[$roleCode], 'perikanan.view', 'perikanan.audit', 'perikanan.export'];
@@ -328,6 +339,50 @@ class RolePermissionSeeder extends Seeder
         }
         foreach (['sekretaris_desa', 'kaur_tata_usaha', 'kaur_keuangan', 'operator_desa'] as $roleCode) {
             $rolePermissionMap[$roleCode] = array_values(array_unique([...$rolePermissionMap[$roleCode], ...$assetRead, 'aset_desa.manage']));
+        }
+
+        $complaintAccess = [
+            'admin_kabupaten' => ['pengaduan.view', 'pengaduan.audit', 'pengaduan.export'],
+            'admin_kecamatan' => ['pengaduan.view', 'pengaduan.audit', 'pengaduan.export'],
+            'kepala_desa' => ['pengaduan.view', 'pengaduan.view_identity', 'pengaduan.assign', 'pengaduan.close', 'pengaduan.link', 'pengaduan.download', 'pengaduan.audit', 'pengaduan.export'],
+            'sekretaris_desa' => collect(PermissionCatalog::modules()['pengaduan']['actions'])->map(fn (string $action) => 'pengaduan.'.$action)->all(),
+            'operator_desa' => ['pengaduan.view', 'pengaduan.view_identity', 'pengaduan.register', 'pengaduan.verify', 'pengaduan.assign', 'pengaduan.follow_up', 'pengaduan.resolve', 'pengaduan.link', 'pengaduan.download', 'pengaduan.audit', 'pengaduan.export'],
+            'petugas_loket' => ['pengaduan.view', 'pengaduan.view_identity', 'pengaduan.register', 'pengaduan.verify', 'pengaduan.download'],
+            'operator_pelayanan' => ['pengaduan.view', 'pengaduan.view_identity', 'pengaduan.register', 'pengaduan.verify', 'pengaduan.assign', 'pengaduan.follow_up', 'pengaduan.resolve', 'pengaduan.link', 'pengaduan.download'],
+            'ketua_rw' => ['pengaduan.view', 'pengaduan.follow_up', 'pengaduan.download'],
+            'ketua_rt' => ['pengaduan.view', 'pengaduan.follow_up', 'pengaduan.download'],
+            'masyarakat' => ['pengaduan.view', 'pengaduan.submit', 'pengaduan.download', 'pengaduan.rate'],
+        ];
+        foreach ($complaintAccess as $roleCode => $codes) {
+            $rolePermissionMap[$roleCode] = array_values(array_unique([...$rolePermissionMap[$roleCode], ...$codes]));
+        }
+
+        $taxAccess = [
+            'admin_kabupaten' => ['pajak_retribusi.view', 'pajak_retribusi.export', 'pajak_retribusi.audit'],
+            'admin_kecamatan' => ['pajak_retribusi.view', 'pajak_retribusi.export', 'pajak_retribusi.audit'],
+            'kepala_desa' => ['pajak_retribusi.view', 'pajak_retribusi.view_identity', 'pajak_retribusi.view_map_detail', 'pajak_retribusi.verify', 'pajak_retribusi.download', 'pajak_retribusi.audit', 'pajak_retribusi.export', 'pajak_retribusi.approve_finance_mapping'],
+            'sekretaris_desa' => ['pajak_retribusi.view', 'pajak_retribusi.manage', 'pajak_retribusi.payment', 'pajak_retribusi.export', 'pajak_retribusi.view_identity', 'pajak_retribusi.view_map_detail', 'pajak_retribusi.manage_taxpayer', 'pajak_retribusi.manage_object', 'pajak_retribusi.survey', 'pajak_retribusi.verify', 'pajak_retribusi.manage_obligation', 'pajak_retribusi.void_payment', 'pajak_retribusi.download', 'pajak_retribusi.notify', 'pajak_retribusi.audit', 'pajak_retribusi.configure'],
+            'kaur_tata_usaha' => ['pajak_retribusi.view', 'pajak_retribusi.manage', 'pajak_retribusi.payment', 'pajak_retribusi.export', 'pajak_retribusi.view_identity', 'pajak_retribusi.view_map_detail', 'pajak_retribusi.manage_taxpayer', 'pajak_retribusi.manage_object', 'pajak_retribusi.survey', 'pajak_retribusi.manage_obligation', 'pajak_retribusi.download', 'pajak_retribusi.notify'],
+            'kaur_keuangan' => ['pajak_retribusi.view', 'pajak_retribusi.payment', 'pajak_retribusi.export', 'pajak_retribusi.view_identity', 'pajak_retribusi.void_payment', 'pajak_retribusi.download', 'pajak_retribusi.create_finance_receipt', 'pajak_retribusi.audit'],
+            'operator_desa' => ['pajak_retribusi.view', 'pajak_retribusi.manage', 'pajak_retribusi.payment', 'pajak_retribusi.export', 'pajak_retribusi.view_identity', 'pajak_retribusi.view_map_detail', 'pajak_retribusi.manage_taxpayer', 'pajak_retribusi.manage_object', 'pajak_retribusi.survey', 'pajak_retribusi.manage_obligation', 'pajak_retribusi.download', 'pajak_retribusi.notify'],
+            'petugas_pendataan_pajak' => ['pajak_retribusi.view', 'pajak_retribusi.view_identity', 'pajak_retribusi.view_map_detail', 'pajak_retribusi.manage_taxpayer', 'pajak_retribusi.manage_object', 'pajak_retribusi.survey', 'pajak_retribusi.download'],
+            'auditor_pajak' => ['pajak_retribusi.view', 'pajak_retribusi.audit', 'pajak_retribusi.export'],
+        ];
+        foreach ($taxAccess as $roleCode => $codes) {
+            $rolePermissionMap[$roleCode] = array_values(array_unique([...($rolePermissionMap[$roleCode] ?? []), ...$codes]));
+        }
+
+        $landAccess = [
+            'kepala_desa' => ['tanah_di_desa.view', 'tanah_di_desa.view_identity', 'tanah_di_desa.view_map_detail', 'tanah_di_desa.verify', 'tanah_di_desa.download', 'tanah_di_desa.audit', 'tanah_di_desa.export'],
+            'sekretaris_desa' => collect(PermissionCatalog::modules()['tanah_di_desa']['actions'])->map(fn (string $action) => 'tanah_di_desa.'.$action)->all(),
+            'kaur_tata_usaha' => ['tanah_di_desa.view', 'tanah_di_desa.view_identity', 'tanah_di_desa.view_map_detail', 'tanah_di_desa.manage', 'tanah_di_desa.submit', 'tanah_di_desa.assign_survey', 'tanah_di_desa.survey', 'tanah_di_desa.manage_ownership', 'tanah_di_desa.manage_legality', 'tanah_di_desa.download', 'tanah_di_desa.link_asset', 'tanah_di_desa.link_sector', 'tanah_di_desa.manage_dispute', 'tanah_di_desa.export'],
+            'operator_desa' => ['tanah_di_desa.view', 'tanah_di_desa.view_identity', 'tanah_di_desa.view_map_detail', 'tanah_di_desa.manage', 'tanah_di_desa.submit', 'tanah_di_desa.survey', 'tanah_di_desa.manage_ownership', 'tanah_di_desa.manage_legality', 'tanah_di_desa.download', 'tanah_di_desa.link_asset', 'tanah_di_desa.link_sector', 'tanah_di_desa.manage_dispute', 'tanah_di_desa.export'],
+            'petugas_survei_persil' => ['administrasi_desa.view', 'tanah_di_desa.view', 'tanah_di_desa.view_identity', 'tanah_di_desa.view_map_detail', 'tanah_di_desa.survey', 'tanah_di_desa.download'],
+            'auditor_persil' => ['administrasi_desa.view', 'tanah_di_desa.view', 'tanah_di_desa.audit', 'tanah_di_desa.export'],
+            'masyarakat' => ['administrasi_desa.view', 'tanah_di_desa.view'],
+        ];
+        foreach ($landAccess as $roleCode => $codes) {
+            $rolePermissionMap[$roleCode] = array_values(array_unique([...($rolePermissionMap[$roleCode] ?? []), ...$codes]));
         }
 
         foreach ($rolePermissionMap as $roleCode => $permissionCodes) {

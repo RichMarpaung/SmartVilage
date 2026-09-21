@@ -15,10 +15,12 @@ const parseGeometry = (value) => {
 
 const makeBaseMap = (element, options) => {
     const map = L.map(element, { scrollWheelZoom: false });
-    L.tileLayer(options.tileUrl, {
-        attribution: options.attribution,
-        maxZoom: 19,
-    }).addTo(map);
+    if (options.tileUrl) {
+        L.tileLayer(options.tileUrl, {
+            attribution: options.attribution || '',
+            maxZoom: 19,
+        }).addTo(map);
+    }
     map.setView([options.defaultLatitude, options.defaultLongitude], options.defaultZoom);
 
     return map;

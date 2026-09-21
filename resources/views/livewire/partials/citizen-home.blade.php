@@ -1,7 +1,7 @@
 @php
     $resident = $citizenHome['resident'];
     $recentSubmissions = $citizenHome['recentSubmissions'];
-    $statusLabels = ['PENDING' => 'Menunggu Verifikasi', 'VERIFIED' => 'Menunggu Kepala Desa', 'APPROVED' => 'Selesai', 'REJECTED' => 'Perlu Perbaikan'];
+    $statusLabels = ['PENDING' => 'Menunggu Verifikasi', 'VERIFIED' => 'Menunggu Tanda Tangan', 'APPROVED' => 'Selesai', 'REJECTED' => 'Perlu Perbaikan'];
     $statusClasses = ['PENDING' => 'bg-amber-50 text-amber-700 ring-amber-100', 'VERIFIED' => 'bg-sky-50 text-sky-700 ring-sky-100', 'APPROVED' => 'bg-emerald-50 text-emerald-700 ring-emerald-100', 'REJECTED' => 'bg-rose-50 text-rose-700 ring-rose-100'];
 @endphp
 

@@ -5,9 +5,7 @@
     @if($user->scope_type !== 'village')
         <section class="mb-6 overflow-hidden rounded-[1.7rem] border border-white/80 bg-white/90 p-5 shadow-lg shadow-emerald-950/5">
             <p class="text-xs font-bold uppercase tracking-[0.14em] text-emerald-700">Cakupan data</p>
-            <div class="mt-3 flex flex-wrap gap-2">
-                @foreach($villages as $village)<x-button size="sm" :variant="$villageId === $village->id ? 'primary' : 'secondary'" wire:click="selectVillage({{ $village->id }})">{{ $village->name }}</x-button>@endforeach
-            </div>
+            <div class="mt-3 max-w-xl"><x-searchable-select label="Desa" search-model="villageSearch" select-action="selectVillage" :options="$villageOptions" :search-value="$villageSearch" :selected-value="$villageId" placeholder="Ketik nama atau kode desa..." empty-text="Desa tidak ditemukan dalam cakupan akses Anda." /></div>
         </section>
     @endif
     @endif

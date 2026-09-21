@@ -60,6 +60,7 @@ class DashboardMenuAuthorizationTest extends TestCase
             ->assertDontSee('Dokumen Terbit')
             ->assertDontSee('Pengajuan Surat Kelahiran')
             ->assertDontSee('Pengajuan Surat Kematian')
+            ->assertDontSee('Surat Tidak Mampu (SKTM)')
             ->assertDontSee('Mutasi Penduduk');
 
         $items = collect($component->get('config')['menus'])
@@ -67,8 +68,14 @@ class DashboardMenuAuthorizationTest extends TestCase
 
         $this->assertSame(1, $items->where('key', 'population_inbox')->count());
         $this->assertSame(1, $items->where('key', 'population_documents')->count());
+        $this->assertSame(0, $items->where('key', 'public_service_sktm')->count());
         $this->assertSame(0, $items->whereIn('key', ['master_hamlets', 'master_neighborhoods'])->count());
         $this->assertSame(1, $items->where('key', 'administration_regions')->count());
+
+        Livewire::test(Dashboard::class)
+            ->call('showPage', 'public_service_sktm')
+            ->assertSet('activePage', 'public_service_sktm')
+            ->assertSee('Surat Keterangan Tidak Mampu (SKTM)');
 
         Livewire::test(Dashboard::class)
             ->call('showPage', 'population_mutations')

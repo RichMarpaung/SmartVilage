@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Actions\ManageVillageLandParcel;
 use App\Livewire\Dashboard;
 use App\Livewire\VillageCashLands;
 use App\Livewire\VillageLands;
@@ -10,8 +11,10 @@ use App\Models\Resident;
 use App\Models\User;
 use App\Models\VillageLandParcel;
 use App\Support\PermissionCatalog;
+use App\Support\SensitiveData;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 use Tests\TestCase;
 
@@ -82,6 +85,57 @@ class VillageLandsTest extends TestCase
         $permission = Permission::where('code', 'tanah_di_desa.view')->firstOrFail();
         $head->roles()->where('code', 'kepala_desa')->firstOrFail()->permissions()->detach($permission);
         Livewire::test(Dashboard::class)->assertDontSee('Buku Tanah di Desa');
+    }
+
+    public function test_action_rejects_inconsistent_allocations_without_livewire(): void
+    {
+        $operator = $this->activate('operator_desa');
+
+        $this->expectException(ValidationException::class);
+        app(ManageVillageLandParcel::class)->create($operator, [
+            'village_id' => $operator->scope_id, 'owner_type' => 'STATE', 'total_area_sqm' => 100,
+        ], [['right_type' => 'HM', 'area_sqm' => 90]], [['use_type' => 'HOUSING', 'area_sqm' => 100]]);
+    }
+
+    public function test_update_preserves_allocation_history_and_rejects_stale_version(): void
+    {
+        $operator = $this->activate('operator_desa');
+        $manager = app(ManageVillageLandParcel::class);
+        $parcel = $manager->create($operator, [
+            'village_id' => $operator->scope_id, 'owner_type' => 'STATE', 'total_area_sqm' => 100,
+        ], [['right_type' => 'HM', 'area_sqm' => 100]], [['use_type' => 'HOUSING', 'area_sqm' => 100]]);
+
+        $updated = $manager->update($operator, $parcel, [
+            'village_id' => $operator->scope_id, 'owner_type' => 'STATE', 'total_area_sqm' => 100,
+            'expected_version' => 1,
+        ], [['right_type' => 'HP', 'area_sqm' => 100]], [['use_type' => 'OFFICE', 'area_sqm' => 100]]);
+
+        $this->assertSame(2, $updated->version);
+        $this->assertSame(2, $updated->rightHistory()->count());
+        $this->assertSame(2, $updated->useHistory()->count());
+        $this->assertSame(1, $updated->rightHistory()->whereNotNull('ended_at')->count());
+        $this->assertSame(2, $updated->events()->count());
+
+        $this->expectException(ValidationException::class);
+        $manager->update($operator, $updated, [
+            'village_id' => $operator->scope_id, 'owner_type' => 'STATE', 'total_area_sqm' => 100,
+            'expected_version' => 1,
+        ], [['right_type' => 'HP', 'area_sqm' => 100]], [['use_type' => 'OFFICE', 'area_sqm' => 100]]);
+    }
+
+    public function test_resident_identity_is_masked_and_not_searchable_without_permission(): void
+    {
+        $operator = $this->activate('operator_desa');
+        $permission = Permission::query()->where('code', 'tanah_di_desa.view_identity')->firstOrFail();
+        $operator->roles()->where('code', 'operator_desa')->firstOrFail()->permissions()->detach($permission);
+        $resident = Resident::query()->where('village_id', $operator->scope_id)->where('life_status', 'ALIVE')->firstOrFail();
+
+        Livewire::test(VillageLands::class)->call('openCreate')
+            ->set('residentSearch', mb_substr($resident->full_name, 0, 3))
+            ->assertSee(SensitiveData::maskIdentifier($resident->nik))
+            ->assertDontSee($resident->nik)
+            ->set('residentSearch', $resident->nik)
+            ->assertDontSee($resident->full_name);
     }
 
     private function activate(string $username): User
