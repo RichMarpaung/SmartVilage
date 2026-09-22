@@ -50,7 +50,7 @@ return new class extends Migration
             $table->boolean('is_current')->default(true);
             $table->foreignId('uploaded_by')->constrained('users')->restrictOnDelete();
             $table->timestamps();
-            $table->unique(['digital_archive_id', 'version_number']);
+            $table->unique(['digital_archive_id', 'version_number'], 'digital_archive_version_unique');
             $table->index(['digital_archive_id', 'is_current']);
         });
 

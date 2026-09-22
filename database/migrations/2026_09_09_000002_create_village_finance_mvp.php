@@ -116,7 +116,7 @@ return new class extends Migration
         Schema::create('village_finance_transaction_lines', function (Blueprint $table) {
             $table->id();
             $table->string('uid', 26)->unique();
-            $table->foreignId('village_finance_transaction_id')->constrained()->restrictOnDelete();
+            $table->foreignId('village_finance_transaction_id')->constrained(indexName: 'finance_transaction_line_tx_fk')->restrictOnDelete();
             $table->foreignId('village_budget_line_id')->constrained()->restrictOnDelete();
             $table->decimal('amount', 18, 2);
             $table->text('notes')->nullable();

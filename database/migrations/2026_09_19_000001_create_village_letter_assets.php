@@ -20,7 +20,7 @@ return new class extends Migration
         Schema::create('official_letter_signatures', function (Blueprint $table) {
             $table->id();
             $table->foreignId('village_id')->constrained()->cascadeOnDelete();
-            $table->foreignId('village_official_assignment_id')->unique()->constrained()->cascadeOnDelete();
+            $table->foreignId('village_official_assignment_id')->unique()->constrained(indexName: 'official_letter_signature_assignment_fk')->cascadeOnDelete();
             $table->foreignId('user_id')->constrained()->restrictOnDelete();
             $table->string('image_path');
             $table->unsignedSmallInteger('size_mm')->default(25);

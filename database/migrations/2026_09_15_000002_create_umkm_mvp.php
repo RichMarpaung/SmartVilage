@@ -88,7 +88,7 @@ return new class extends Migration
             $table->text('basis');
             $table->foreignId('recorded_by')->constrained('users')->restrictOnDelete();
             $table->timestamps();
-            $table->unique(['umkm_business_id', 'effective_on']);
+            $table->unique(['umkm_business_id', 'effective_on'], 'umkm_scale_history_unique');
         });
 
         Schema::create('umkm_legalities', function (Blueprint $table): void {

@@ -10,8 +10,8 @@ return new class extends Migration
     public function up(): void
     {
         Schema::table('agriculture_land_actors', function (Blueprint $table): void {
-            $table->dropUnique('agri_land_actor_unique');
             $table->index(['agriculture_land_id', 'agriculture_farmer_id', 'role'], 'agri_land_actor_history_idx');
+            $table->dropUnique('agri_land_actor_unique');
         });
 
         if (DB::getDriverName() === 'sqlite') {

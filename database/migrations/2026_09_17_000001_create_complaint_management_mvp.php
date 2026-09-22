@@ -193,10 +193,10 @@ return new class extends Migration
 
     private function createLinkTable(string $tableName, string $targetColumn, string $targetTable): void
     {
-        Schema::create($tableName, function (Blueprint $table) use ($targetColumn, $targetTable): void {
+        Schema::create($tableName, function (Blueprint $table) use ($tableName, $targetColumn, $targetTable): void {
             $table->id();
             $table->foreignId('complaint_referral_id')->unique()->constrained()->restrictOnDelete();
-            $table->foreignId($targetColumn)->constrained($targetTable)->restrictOnDelete();
+            $table->foreignId($targetColumn)->constrained($targetTable, indexName: $tableName.'_target_fk')->restrictOnDelete();
             $table->foreignId('linked_by')->constrained('users')->restrictOnDelete();
             $table->timestamp('linked_at');
             $table->foreignId('ended_by')->nullable()->constrained('users')->nullOnDelete();

@@ -91,7 +91,7 @@ return new class extends Migration
             $table->timestamp('cancelled_at')->nullable();
             $table->timestamps();
             $table->unique(['village_id', 'year', 'sequence'], 'temporary_resident_sequence_unique');
-            $table->index(['village_id', 'arrived_on', 'departed_on']);
+            $table->index(['village_id', 'arrived_on', 'departed_on'], 'temporary_resident_visit_dates_idx');
         });
 
         Schema::create('population_monthly_recaps', function (Blueprint $table): void {
@@ -113,7 +113,7 @@ return new class extends Migration
 
         Schema::create('population_monthly_recap_rows', function (Blueprint $table): void {
             $table->id();
-            $table->foreignId('population_monthly_recap_id')->constrained()->cascadeOnDelete();
+            $table->foreignId('population_monthly_recap_id')->constrained(indexName: 'population_recap_row_recap_fk')->cascadeOnDelete();
             $table->foreignId('hamlet_id')->nullable()->constrained()->nullOnDelete();
             $table->string('area_name_snapshot');
             foreach (['opening', 'closing'] as $phase) {

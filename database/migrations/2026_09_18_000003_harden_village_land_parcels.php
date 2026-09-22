@@ -16,6 +16,7 @@ return new class extends Migration
 
         foreach (['village_land_right_allocations', 'village_land_use_allocations'] as $tableName) {
             Schema::table($tableName, function (Blueprint $table) use ($tableName): void {
+                $table->index('village_land_parcel_id', $tableName === 'village_land_right_allocations' ? 'land_right_parcel_idx' : 'land_use_parcel_idx');
                 $table->dropUnique($tableName === 'village_land_right_allocations' ? 'village_land_right_unique' : 'village_land_use_unique');
                 $table->string('current_key', 16)->nullable()->default('CURRENT');
                 $table->string('source', 24)->default('LAND_REGISTER');
@@ -62,6 +63,8 @@ return new class extends Migration
         }
         Schema::table('village_land_right_allocations', fn (Blueprint $table) => $table->unique(['village_land_parcel_id', 'right_type'], 'village_land_right_unique'));
         Schema::table('village_land_use_allocations', fn (Blueprint $table) => $table->unique(['village_land_parcel_id', 'use_type'], 'village_land_use_unique'));
+        Schema::table('village_land_right_allocations', fn (Blueprint $table) => $table->dropIndex('land_right_parcel_idx'));
+        Schema::table('village_land_use_allocations', fn (Blueprint $table) => $table->dropIndex('land_use_parcel_idx'));
         Schema::table('village_land_parcels', fn (Blueprint $table) => $table->dropColumn(['status', 'version']));
     }
 };

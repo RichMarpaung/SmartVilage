@@ -43,7 +43,7 @@ return new class extends Migration
             $table->foreignId('family_socioeconomic_profile_id')
                 ->nullable()
                 ->after('family_card_id')
-                ->constrained('family_socioeconomic_profiles')
+                ->constrained('family_socioeconomic_profiles', indexName: 'special_population_profile_fk')
                 ->nullOnDelete();
         });
     }

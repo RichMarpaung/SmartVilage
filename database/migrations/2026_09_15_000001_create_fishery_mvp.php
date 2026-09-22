@@ -84,7 +84,7 @@ return new class extends Migration
             $table->date('valid_until')->nullable();
             $table->boolean('is_active')->default(true);
             $table->timestamps();
-            $table->index(['fishery_group_id', 'fishery_actor_id', 'role']);
+            $table->index(['fishery_group_id', 'fishery_actor_id', 'role'], 'fishery_group_member_role_idx');
         });
         Schema::create('fishery_vessels', function (Blueprint $table): void {
             $table->id();
@@ -114,7 +114,7 @@ return new class extends Migration
             $table->date('valid_until')->nullable();
             $table->boolean('is_active')->default(true);
             $table->timestamps();
-            $table->index(['fishery_vessel_id', 'role', 'is_active']);
+            $table->index(['fishery_vessel_id', 'role', 'is_active'], 'fishery_vessel_role_active_idx');
         });
         Schema::create('fishery_vessel_gears', function (Blueprint $table): void {
             $table->id();
@@ -122,7 +122,7 @@ return new class extends Migration
             $table->foreignId('fishery_gear_type_id')->constrained()->restrictOnDelete();
             $table->unsignedInteger('quantity')->default(1);
             $table->timestamps();
-            $table->unique(['fishery_vessel_id', 'fishery_gear_type_id']);
+            $table->unique(['fishery_vessel_id', 'fishery_gear_type_id'], 'fishery_vessel_gear_unique');
         });
         Schema::create('fishery_facilities', function (Blueprint $table): void {
             $table->id();
@@ -155,7 +155,7 @@ return new class extends Migration
             $table->date('valid_until')->nullable();
             $table->boolean('is_active')->default(true);
             $table->timestamps();
-            $table->index(['fishery_facility_id', 'role', 'is_active']);
+            $table->index(['fishery_facility_id', 'role', 'is_active'], 'fishery_facility_role_active_idx');
         });
         Schema::create('fishery_capture_trips', function (Blueprint $table): void {
             $table->id();
@@ -240,7 +240,7 @@ return new class extends Migration
         Schema::create('fishery_assistance_applications', function (Blueprint $table): void {
             $table->id();
             $table->string('uid', 26)->unique();
-            $table->foreignId('fishery_assistance_program_id')->constrained()->restrictOnDelete();
+            $table->foreignId('fishery_assistance_program_id')->constrained(indexName: 'fishery_assistance_app_program_fk')->restrictOnDelete();
             $table->foreignId('fishery_actor_id')->nullable()->constrained()->restrictOnDelete();
             $table->foreignId('fishery_group_id')->nullable()->constrained()->restrictOnDelete();
             $table->decimal('requested_quantity', 16, 3);
@@ -259,7 +259,7 @@ return new class extends Migration
         Schema::create('fishery_assistance_distributions', function (Blueprint $table): void {
             $table->id();
             $table->string('uid', 26)->unique();
-            $table->foreignId('fishery_assistance_application_id')->constrained()->restrictOnDelete();
+            $table->foreignId('fishery_assistance_application_id')->constrained(indexName: 'fishery_assistance_distribution_app_fk')->restrictOnDelete();
             $table->date('distributed_at');
             $table->decimal('quantity', 16, 3);
             $table->text('notes')->nullable();
@@ -269,7 +269,7 @@ return new class extends Migration
         Schema::create('fishery_assistance_events', function (Blueprint $table): void {
             $table->id();
             $table->string('uid', 26)->unique();
-            $table->foreignId('fishery_assistance_application_id')->constrained()->restrictOnDelete();
+            $table->foreignId('fishery_assistance_application_id')->constrained(indexName: 'fishery_assistance_event_app_fk')->restrictOnDelete();
             $table->foreignId('actor_id')->nullable()->constrained('users')->nullOnDelete();
             $table->string('from_status', 32)->nullable();
             $table->string('to_status', 32);

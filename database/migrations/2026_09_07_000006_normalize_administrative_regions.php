@@ -61,7 +61,7 @@ return new class extends Migration
             $address = $table->foreignId('administrative_address_area_id')->nullable()->after('neighborhood_unit_id');
             if (DB::getDriverName() !== 'sqlite') {
                 $community->constrained()->restrictOnDelete();
-                $address->constrained()->restrictOnDelete();
+                $address->constrained(indexName: 'area_geometry_address_area_fk')->restrictOnDelete();
             }
         });
     }

@@ -45,7 +45,7 @@ return new class extends Migration
             $table->date('joined_at')->nullable();
             $table->boolean('is_active')->default(true);
             $table->timestamps();
-            $table->unique(['agriculture_group_id', 'agriculture_farmer_id']);
+            $table->unique(['agriculture_group_id', 'agriculture_farmer_id'], 'agri_group_member_unique');
         });
         Schema::create('agriculture_commodities', function (Blueprint $table): void {
             $table->id();
@@ -108,7 +108,7 @@ return new class extends Migration
             $table->text('notes')->nullable();
             $table->foreignId('created_by')->constrained('users')->restrictOnDelete();
             $table->timestamps();
-            $table->unique(['agriculture_land_id', 'agriculture_commodity_id', 'agriculture_season_id']);
+            $table->unique(['agriculture_land_id', 'agriculture_commodity_id', 'agriculture_season_id'], 'agri_cultivation_base_unique');
         });
         Schema::create('agriculture_assistance_programs', function (Blueprint $table): void {
             $table->id();
@@ -127,8 +127,8 @@ return new class extends Migration
             $table->id();
             $table->string('uid', 26)->unique();
             $table->foreignId('village_id')->constrained()->restrictOnDelete();
-            $table->foreignId('agriculture_assistance_program_id')->constrained('agriculture_assistance_programs')->restrictOnDelete();
-            $table->foreignId('agriculture_farmer_id')->nullable()->constrained('agriculture_farmers')->restrictOnDelete();
+            $table->foreignId('agriculture_assistance_program_id')->constrained('agriculture_assistance_programs', indexName: 'agri_assistance_app_program_fk')->restrictOnDelete();
+            $table->foreignId('agriculture_farmer_id')->nullable()->constrained('agriculture_farmers', indexName: 'agri_assistance_app_farmer_fk')->restrictOnDelete();
             $table->foreignId('agriculture_group_id')->nullable()->constrained('agriculture_groups')->restrictOnDelete();
             $table->decimal('requested_quantity', 14, 3);
             $table->string('unit', 24);

@@ -75,7 +75,7 @@ return new class extends Migration
         Schema::create('village_revenue_payment_evidences', function (Blueprint $table): void {
             $table->id();
             $table->string('uid', 26)->unique();
-            $table->foreignId('village_revenue_payment_id')->constrained('village_revenue_payments')->restrictOnDelete();
+            $table->foreignId('village_revenue_payment_id')->constrained('village_revenue_payments', indexName: 'revenue_payment_evidence_payment_fk')->restrictOnDelete();
             $table->string('disk', 32)->default('local');
             $table->string('path', 500);
             $table->string('original_name');

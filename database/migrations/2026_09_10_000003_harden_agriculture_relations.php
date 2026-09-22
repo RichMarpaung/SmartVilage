@@ -32,7 +32,8 @@ return new class extends Migration
             $table->string('distribution_unit', 24)->nullable()->after('type');
         });
         Schema::table('agriculture_cultivations', function (Blueprint $table): void {
-            $table->dropUnique(['agriculture_land_id', 'agriculture_commodity_id', 'agriculture_season_id']);
+            $table->index('agriculture_land_id', 'agri_cultivation_land_idx');
+            $table->dropUnique('agri_cultivation_base_unique');
             $table->unsignedSmallInteger('cycle_number')->default(1)->after('agriculture_season_id');
             $table->unique(['agriculture_land_id', 'agriculture_commodity_id', 'agriculture_season_id', 'cycle_number'], 'agri_cultivation_cycle_unique');
         });
@@ -69,7 +70,7 @@ return new class extends Migration
         Schema::create('agriculture_assistance_distributions', function (Blueprint $table): void {
             $table->id();
             $table->string('uid', 26)->unique();
-            $table->foreignId('agriculture_assistance_application_id')->constrained('agriculture_assistance_applications')->cascadeOnDelete();
+            $table->foreignId('agriculture_assistance_application_id')->constrained('agriculture_assistance_applications', indexName: 'agri_assistance_event_app_fk')->cascadeOnDelete();
             $table->date('distributed_at');
             $table->decimal('quantity', 14, 3);
             $table->text('notes')->nullable();
@@ -79,7 +80,7 @@ return new class extends Migration
         Schema::create('agriculture_assistance_events', function (Blueprint $table): void {
             $table->id();
             $table->string('uid', 26)->unique();
-            $table->foreignId('agriculture_assistance_application_id')->constrained('agriculture_assistance_applications')->cascadeOnDelete();
+            $table->foreignId('agriculture_assistance_application_id')->constrained('agriculture_assistance_applications', indexName: 'agri_assistance_distribution_app_fk')->cascadeOnDelete();
             $table->foreignId('actor_id')->nullable()->constrained('users')->nullOnDelete();
             $table->string('from_status', 16)->nullable();
             $table->string('to_status', 16);
@@ -108,7 +109,9 @@ return new class extends Migration
             $table->dropColumn(['harvest_date', 'harvest_quantity', 'quality_grade', 'selling_price']);
         });
         Schema::table('agriculture_assistance_applications', function (Blueprint $table): void {
-            $table->dropIndex(['village_id', 'status']);
+            if (DB::getDriverName() === 'sqlite') {
+                $table->dropIndex(['village_id', 'status']);
+            }
             $table->dropConstrainedForeignId('village_id');
             $table->dropConstrainedForeignId('distributed_by');
             $table->dropColumn(['unit', 'distributed_quantity', 'distributed_at']);
@@ -244,7 +247,8 @@ return new class extends Migration
         Schema::table('agriculture_cultivations', function (Blueprint $table): void {
             $table->dropUnique('agri_cultivation_cycle_unique');
             $table->dropColumn('cycle_number');
-            $table->unique(['agriculture_land_id', 'agriculture_commodity_id', 'agriculture_season_id']);
+            $table->unique(['agriculture_land_id', 'agriculture_commodity_id', 'agriculture_season_id'], 'agri_cultivation_base_unique');
+            $table->dropIndex('agri_cultivation_land_idx');
         });
         Schema::dropIfExists('agriculture_assistance_events');
         Schema::dropIfExists('agriculture_assistance_distributions');

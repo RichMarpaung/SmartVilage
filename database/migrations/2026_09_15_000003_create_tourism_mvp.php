@@ -66,7 +66,7 @@ return new class extends Migration
             $table->softDeletes();
             $table->timestamps();
             $table->unique(['disk', 'path']);
-            $table->index(['tourism_destination_id', 'deleted_at']);
+            $table->index(['tourism_destination_id', 'deleted_at'], 'tourism_destination_media_idx');
         });
         Schema::create('tourism_daily_visits', function (Blueprint $table): void {
             $table->id();

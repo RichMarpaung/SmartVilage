@@ -39,7 +39,7 @@ return new class extends Migration
 
         Schema::create('village_official_documents', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('village_official_assignment_id')->constrained()->cascadeOnDelete();
+            $table->foreignId('village_official_assignment_id')->constrained(indexName: 'official_doc_assignment_fk')->cascadeOnDelete();
             $table->foreignId('digital_archive_id')->constrained()->restrictOnDelete();
             $table->string('document_type', 24);
             $table->timestamps();

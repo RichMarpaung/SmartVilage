@@ -63,3 +63,24 @@ for (const account of accounts) {
         expect(failures, failures.join('\n')).toEqual([]);
     });
 }
+
+test('super_admin can open Pengaduan from the sidebar without a blank modal', async ({ page }) => {
+    const failures: string[] = [];
+
+    page.on('pageerror', (error) => failures.push(`JavaScript: ${error.message}`));
+    page.on('response', (response) => {
+        if (response.status() >= 500) {
+            failures.push(`HTTP ${response.status()}: ${response.url()}`);
+        }
+    });
+
+    await signIn(page, 'super_admin');
+    await page.getByRole('button', { name: 'Pengaduan Masyarakat' }).click();
+    await expect(page.getByRole('button', { name: 'Daftar Pengaduan' })).toBeVisible();
+    await page.getByRole('button', { name: 'Daftar Pengaduan' }).click();
+
+    await expect(page.getByRole('heading', { name: 'Daftar Pengaduan' })).toBeVisible();
+    await expect(page.locator('[role="dialog"]')).toHaveCount(0);
+    await expect(page.locator('body')).not.toContainText('Server Error');
+    expect(failures, failures.join('\n')).toEqual([]);
+});

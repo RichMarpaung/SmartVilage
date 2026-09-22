@@ -43,14 +43,14 @@ return new class extends Migration
         Schema::create('social_assistance_applications', function (Blueprint $table): void {
             $table->id();
             $table->ulid('uid')->unique();
-            $table->foreignId('social_assistance_program_id')->constrained()->restrictOnDelete();
+            $table->foreignId('social_assistance_program_id')->constrained(indexName: 'social_assistance_app_program_fk')->restrictOnDelete();
             $table->foreignId('family_card_id')->constrained()->restrictOnDelete();
             $table->string('recipient_type', 16);
             $table->foreignId('resident_id')->nullable()->constrained()->restrictOnDelete();
             $table->string('recipient_key', 64);
             $table->string('active_recipient_key', 64)->nullable();
-            $table->foreignId('family_socioeconomic_profile_id')->nullable()->constrained()->restrictOnDelete();
-            $table->foreignId('special_population_record_id')->nullable()->constrained()->restrictOnDelete();
+            $table->foreignId('family_socioeconomic_profile_id')->nullable()->constrained(indexName: 'social_assistance_app_profile_fk')->restrictOnDelete();
+            $table->foreignId('special_population_record_id')->nullable()->constrained(indexName: 'social_assistance_app_special_fk')->restrictOnDelete();
             $table->string('source', 32);
             $table->text('eligibility_notes')->nullable();
             $table->text('proposal_notes')->nullable();
@@ -86,7 +86,7 @@ return new class extends Migration
         Schema::create('social_assistance_application_events', function (Blueprint $table): void {
             $table->id();
             $table->ulid('uid')->unique();
-            $table->foreignId('social_assistance_application_id')->constrained()->restrictOnDelete();
+            $table->foreignId('social_assistance_application_id')->constrained(indexName: 'social_assistance_event_app_fk')->restrictOnDelete();
             $table->foreignId('actor_id')->nullable()->constrained('users')->nullOnDelete();
             $table->string('from_status', 32)->nullable();
             $table->string('to_status', 32);
@@ -101,7 +101,7 @@ return new class extends Migration
         Schema::create('social_assistance_distributions', function (Blueprint $table): void {
             $table->id();
             $table->ulid('uid')->unique();
-            $table->foreignId('social_assistance_application_id')->constrained()->restrictOnDelete();
+            $table->foreignId('social_assistance_application_id')->constrained(indexName: 'social_assistance_distribution_app_fk')->restrictOnDelete();
             $table->unsignedSmallInteger('sequence_number');
             $table->date('scheduled_for')->nullable();
             $table->date('distributed_at');

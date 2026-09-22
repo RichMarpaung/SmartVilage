@@ -62,7 +62,7 @@ return new class extends Migration
             $table->string('checksum', 64);
             $table->foreignId('created_by')->constrained('users')->restrictOnDelete();
             $table->timestamps();
-            $table->unique(['outgoing_letter_id', 'version_number']);
+            $table->unique(['outgoing_letter_id', 'version_number'], 'outgoing_letter_version_unique');
         });
 
         Schema::create('letter_distributions', function (Blueprint $table) {

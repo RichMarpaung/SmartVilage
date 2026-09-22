@@ -56,8 +56,8 @@ return new class extends Migration
         });
 
         Schema::create('village_revenue_type_object_classifications', function (Blueprint $table): void {
-            $table->foreignId('revenue_type_id')->constrained('village_revenue_types')->restrictOnDelete();
-            $table->foreignId('classification_id')->constrained('village_tax_object_classifications')->restrictOnDelete();
+            $table->foreignId('revenue_type_id')->constrained('village_revenue_types', indexName: 'tax_type_classification_revenue_fk')->restrictOnDelete();
+            $table->foreignId('classification_id')->constrained('village_tax_object_classifications', indexName: 'tax_type_classification_class_fk')->restrictOnDelete();
             $table->foreignId('created_by')->nullable()->constrained('users')->nullOnDelete();
             $table->timestamps();
             $table->primary(['revenue_type_id', 'classification_id'], 'revenue_type_classification_primary');
@@ -267,7 +267,7 @@ return new class extends Migration
             $table->id();
             $table->foreignId('village_id')->constrained()->restrictOnDelete();
             $table->foreignId('tax_object_id')->constrained('village_tax_objects')->restrictOnDelete();
-            $table->foreignId($sourceColumn)->constrained($sourceTable)->restrictOnDelete();
+            $table->foreignId($sourceColumn)->constrained($sourceTable, indexName: $tableName.'_source_fk')->restrictOnDelete();
             $table->foreignId('linked_by')->constrained('users')->restrictOnDelete();
             $table->timestamp('linked_at');
             $table->foreignId('ended_by')->nullable()->constrained('users')->nullOnDelete();

@@ -77,7 +77,7 @@ return new class extends Migration
             $table->foreignId('ended_by')->nullable()->constrained('users')->nullOnDelete();
             $table->text('end_reason')->nullable();
             $table->timestamps();
-            $table->index(['village_land_parcel_id', 'current_key']);
+            $table->index(['village_land_parcel_id', 'current_key'], 'land_parcel_ownership_current_idx');
         });
 
         Schema::create('village_land_parcel_geometries', function (Blueprint $table): void {
@@ -101,7 +101,7 @@ return new class extends Migration
             $table->foreignId('created_by')->constrained('users')->restrictOnDelete();
             $table->timestamp('verified_at')->nullable();
             $table->timestamps();
-            $table->unique(['village_land_parcel_id', 'version']);
+            $table->unique(['village_land_parcel_id', 'version'], 'land_parcel_geometry_version_unique');
             $table->index(['village_id', 'is_current']);
         });
 
@@ -125,7 +125,7 @@ return new class extends Migration
             $table->foreignId('ended_by')->nullable()->constrained('users')->nullOnDelete();
             $table->text('end_reason')->nullable();
             $table->timestamps();
-            $table->index(['village_land_parcel_id', 'current_key']);
+            $table->index(['village_land_parcel_id', 'current_key'], 'land_parcel_occupancy_current_idx');
         });
 
         Schema::create('village_land_survey_assignments', function (Blueprint $table): void {
