@@ -118,6 +118,16 @@ document.addEventListener('alpine:init', () => {
             this.map = makeBaseMap(this.$refs.map, options);
             this.updateMarker(false);
 
+            // Use the browser location as a draft marker for a new coordinate.
+            // It is only persisted after the user confirms and saves the form.
+            if (options.useBrowserLocation && !this.validCoordinate() && navigator.geolocation) {
+                navigator.geolocation.getCurrentPosition(
+                    ({ coords }) => this.setCoordinate(coords.latitude, coords.longitude),
+                    () => {},
+                    { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 },
+                );
+            }
+
             if (options.editable) {
                 this.map.on('click', ({ latlng }) => this.setCoordinate(latlng.lat, latlng.lng));
             }
@@ -132,6 +142,10 @@ document.addEventListener('alpine:init', () => {
         },
 
         validCoordinate() {
+            if (this.latitude === '' || this.longitude === '' || this.latitude === null || this.longitude === null || this.latitude === undefined || this.longitude === undefined) {
+                return false;
+            }
+
             const latitude = Number(this.latitude);
             const longitude = Number(this.longitude);
 
@@ -171,6 +185,7 @@ document.addEventListener('alpine:init', () => {
             this.longitude = Number(longitude).toFixed(7);
             this.marker?.setLatLng([latitude, longitude]);
             this.syncing = false;
+            this.updateMarker();
         },
     }));
 });

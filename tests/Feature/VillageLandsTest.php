@@ -69,7 +69,13 @@ class VillageLandsTest extends TestCase
         $this->assertNotNull($parcel->cashLand);
         $this->assertSame('VILLAGE_GOVERNMENT', $parcel->owner_type);
         $this->assertSame('HM', $parcel->rights->first()->right_type);
-        Livewire::test(VillageLands::class)->assertSee('Tanah Kas Desa')->call('showDetail', $parcel->uid)->assertSee('Terhubung dengan Tanah Kas Desa.');
+        Livewire::test(VillageLands::class)
+            ->assertSee('Tanah Kas Desa')
+            ->call('showDetail', $parcel->uid)
+            ->assertSee('Terhubung dengan Tanah Kas Desa.')
+            ->call('closeDetail')
+            ->assertSet('detailUid', null)
+            ->assertHasNoErrors();
     }
 
     public function test_print_menu_permissions_and_dependency_are_connected(): void

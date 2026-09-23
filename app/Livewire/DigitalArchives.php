@@ -37,6 +37,10 @@ class DigitalArchives extends Component
 
     public string $archiveVillageId = '';
 
+    public string $archiveVillageSearch = '';
+
+    public string $selectedArchiveVillageLabel = '';
+
     public bool $formOpen = false;
 
     public bool $folderFormOpen = false;
@@ -107,6 +111,26 @@ class DigitalArchives extends Component
         }
     }
 
+    public function updatedArchiveVillageSearch(): void
+    {
+        if ($this->archiveVillageSearch === $this->selectedArchiveVillageLabel) {
+            return;
+        }
+
+        $this->archiveVillageId = '';
+        $this->selectedArchiveVillageLabel = '';
+        $this->updatedArchiveVillageId();
+    }
+
+    public function selectArchiveVillage(int $id, AdministrationScope $scope): void
+    {
+        $village = $scope->apply($this->user(), Village::query(), 'villages.id')->findOrFail($id);
+        $this->archiveVillageId = (string) $village->id;
+        $this->archiveVillageSearch = $village->name;
+        $this->selectedArchiveVillageLabel = $village->name;
+        $this->updatedArchiveVillageId();
+    }
+
     public function updatedFormCategory(): void
     {
         if (! empty($this->form['village_id'])) {
@@ -127,7 +151,8 @@ class DigitalArchives extends Component
         ];
         $this->initializeAdministrationVillage();
         if (! empty($this->form['village_id'])) {
-            $this->form['archive_folder_id'] = app(ManageArchiveFolders::class)
+            $activeFolder = $this->selectedFolder();
+            $this->form['archive_folder_id'] = $activeFolder?->id ?? app(ManageArchiveFolders::class)
                 ->defaultFolder((int) $this->form['village_id'], 'OTHER')->id;
         }
         $this->documentFile = null;
@@ -365,15 +390,39 @@ class DigitalArchives extends Component
             'archives' => $query->paginate(12), 'detail' => $detail,
             'folders' => $this->archiveVillageId !== '' ? $this->folderQuery()->withCount(['children', 'archives'])->get() : collect(),
             'selectedFolder' => $this->selectedFolder(),
+            'folderChildren' => $this->folderChildren(),
+            'folderBreadcrumbs' => $this->folderBreadcrumbs(),
             'folderOptions' => $this->folderOptions(),
             'allowedAccessLevels' => $access->allowedLevels($user),
-            'archiveVillages' => $scope->apply($user, Village::query(), 'villages.id')->orderBy('name')->get(['id', 'name']),
+            'archiveVillageOptions' => $this->archiveVillageOptions($scope),
             'canUpload' => $user->hasPermission('arsip_digital.upload'),
             'canManage' => $user->hasPermission('arsip_digital.manage'),
             'canRetentionReview' => $user->hasPermission('arsip_digital.retention_review'),
             'villageOptions' => $this->administrationVillageOptions($scope),
             'requiresVillageSelection' => $this->requiresAdministrationVillageSelection(),
         ]);
+    }
+
+    private function archiveVillageOptions(AdministrationScope $scope): array
+    {
+        $term = trim($this->archiveVillageSearch);
+        if ($this->user()->scope_type === 'village' || mb_strlen($term) < 2) {
+            return [];
+        }
+
+        return $scope->apply($this->user(), Village::query(), 'villages.id')
+            ->where(fn ($query) => $query
+                ->where('name', 'like', '%'.$term.'%')
+                ->orWhere('code', 'like', '%'.$term.'%'))
+            ->orderBy('name')
+            ->limit(20)
+            ->get(['id', 'name', 'code'])
+            ->map(fn (Village $village) => [
+                'value' => $village->id,
+                'label' => $village->name,
+                'description' => $village->code,
+            ])
+            ->all();
     }
 
     private function scopedArchives()
@@ -441,6 +490,32 @@ class DigitalArchives extends Component
         }
 
         return $this->folderQuery()->where('uid', $this->folderUid)->first();
+    }
+
+    private function folderChildren()
+    {
+        $selected = $this->selectedFolder();
+
+        return $this->archiveVillageId === ''
+            ? collect()
+            : $this->folderQuery()->where('parent_id', $selected?->id)->withCount(['children', 'archives'])->orderBy('sort_order')->orderBy('name')->get();
+    }
+
+    private function folderBreadcrumbs(): array
+    {
+        if (! $this->folderUid || $this->archiveVillageId === '') {
+            return [];
+        }
+
+        $folders = $this->folderQuery()->get()->keyBy('id');
+        $current = $folders->firstWhere('uid', $this->folderUid);
+        $breadcrumbs = [];
+        while ($current) {
+            array_unshift($breadcrumbs, ['uid' => $current->uid, 'name' => $current->name]);
+            $current = $current->parent_id ? $folders->get($current->parent_id) : null;
+        }
+
+        return $breadcrumbs;
     }
 
     private function folderOptions(): array

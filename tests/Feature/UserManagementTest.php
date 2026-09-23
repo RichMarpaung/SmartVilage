@@ -157,6 +157,30 @@ class UserManagementTest extends TestCase
         $this->assertDatabaseHas('user_activity_logs', ['action' => 'ROLE_PERMISSIONS_UPDATED']);
     }
 
+    public function test_stunting_roles_have_public_identifiers_and_their_access_editor_opens(): void
+    {
+        $superAdmin = User::where('username', 'super_admin')->firstOrFail();
+        $this->actingAs($superAdmin);
+        $roles = Role::query()->whereIn('code', [
+            'tpps_desa',
+            'petugas_gizi',
+            'pendamping_keluarga',
+            'kader_posyandu',
+            'bidan',
+            'auditor_stunting',
+        ])->get();
+
+        $this->assertCount(6, $roles);
+
+        foreach ($roles as $role) {
+            $this->assertNotNull($role->uid, $role->code.' tidak memiliki UID.');
+            Livewire::test(UserManagement::class, ['section' => 'user_roles'])
+                ->call('openRoleAccess', $role->uid)
+                ->assertSet('roleAccessUid', $role->uid)
+                ->assertSee($role->name);
+        }
+    }
+
     public function test_village_regulation_permission_from_user_management_includes_required_menu_access(): void
     {
         $superAdmin = User::where('username', 'super_admin')->firstOrFail();

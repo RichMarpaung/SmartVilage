@@ -52,6 +52,10 @@ class ComplaintWorkspace extends Component
 
     public string $assigneeSearch = '';
 
+    public string $villageSearch = '';
+
+    public string $selectedVillageLabel = '';
+
     public $attachment = null;
 
     public ?string $notice = null;
@@ -82,7 +86,21 @@ class ComplaintWorkspace extends Component
     public function selectVillage(int $id, ComplaintScope $scope): void
     {
         abort_if($this->user()->isCitizen(), 403);
-        $this->villageId = $scope->villages($this->user())->findOrFail($id)->id;
+        $village = $scope->villages($this->user())->findOrFail($id);
+        $this->villageId = $village->id;
+        $this->villageSearch = $village->name;
+        $this->selectedVillageLabel = $village->name;
+        $this->page = 1;
+    }
+
+    public function updatedVillageSearch(): void
+    {
+        if ($this->villageSearch === $this->selectedVillageLabel) {
+            return;
+        }
+
+        $this->villageId = null;
+        $this->selectedVillageLabel = '';
         $this->page = 1;
     }
 
@@ -229,10 +247,42 @@ class ComplaintWorkspace extends Component
         return view('livewire.complaint-workspace', [
             ...$table, 'detail' => $detail,
             'categories' => ComplaintCategory::query()->where('is_active', true)->where(fn (Builder $q) => $q->whereNull('village_id')->orWhere('village_id', $this->villageId))->orderBy('name')->get(),
-            'villages' => $this->user()->isCitizen() ? collect() : $scope->villages($this->user())->orderBy('name')->get(),
+            'villageOptions' => $this->villageOptions($scope),
             'residentOptions' => $this->residentOptions(), 'assigneeOptions' => $this->assigneeOptions(),
+            'sectionTitle' => $this->sectionTitle(),
+            'sectionDescription' => $this->sectionDescription(),
             'stats' => $this->stats(),
         ]);
+    }
+
+    private function sectionTitle(): string
+    {
+        if ($this->user()->isCitizen()) {
+            return in_array($this->section, ['citizen_complaints_mine', 'citizen_complaints_new'], true)
+                ? 'Pengaduan Saya'
+                : 'Pengaduan Masyarakat';
+        }
+
+        return [
+            'complaint_dashboard' => 'Dashboard Pengaduan',
+            'complaint_list' => 'Daftar Pengaduan',
+            'complaint_verification' => 'Verifikasi Pengaduan',
+            'complaint_assignments' => 'Tugas Saya',
+            'complaint_referrals' => 'Referral Sektoral',
+            'complaint_reports' => 'Laporan Pengaduan',
+        ][$this->section] ?? 'Pengaduan Masyarakat';
+    }
+
+    private function sectionDescription(): string
+    {
+        return [
+            'complaint_dashboard' => 'Ringkasan kinerja, SLA, dan seluruh pengaduan dalam cakupan yang diizinkan.',
+            'complaint_list' => 'Kelola seluruh tiket pengaduan dan pantau status penyelesaiannya.',
+            'complaint_verification' => 'Tinjau pengaduan yang baru diajukan sebelum diteruskan ke proses berikutnya.',
+            'complaint_assignments' => 'Daftar pengaduan yang ditugaskan kepada Anda untuk ditindaklanjuti.',
+            'complaint_referrals' => 'Pantau pengaduan yang dirujuk dan menunggu tindak lanjut sektoral.',
+            'complaint_reports' => 'Gunakan filter dan ekspor untuk menyusun laporan pengaduan.',
+        ][$this->section] ?? 'Pantau tiket, SLA, penugasan, dan tindak lanjut dalam cakupan yang diizinkan.';
     }
 
     private function table(): array
@@ -297,6 +347,28 @@ class ComplaintWorkspace extends Component
         return User::query()->where('is_active', true)->where('scope_type', 'village')->where('scope_id', $this->villageId)->where('name', 'like', '%'.$this->assigneeSearch.'%')
             ->whereHas('roles.permissions', fn (Builder $q) => $q->where('code', 'pengaduan.follow_up'))->limit(10)->get()
             ->map(fn (User $user) => ['value' => $user->id, 'label' => $user->name, 'description' => $user->roles()->pluck('name')->join(', ')]);
+    }
+
+    private function villageOptions(ComplaintScope $scope): array
+    {
+        $term = trim($this->villageSearch);
+        if ($this->user()->isCitizen() || mb_strlen($term) < 2) {
+            return [];
+        }
+
+        return $scope->villages($this->user())
+            ->where(fn (Builder $query) => $query
+                ->where('name', 'like', '%'.$term.'%')
+                ->orWhere('code', 'like', '%'.$term.'%'))
+            ->orderBy('name')
+            ->limit(20)
+            ->get(['id', 'name', 'code'])
+            ->map(fn ($village) => [
+                'value' => $village->id,
+                'label' => $village->name,
+                'description' => $village->code,
+            ])
+            ->all();
     }
 
     private function sections(): array

@@ -225,7 +225,7 @@ class DigitalArchivesTest extends TestCase
             ->assertSee('Arsip Tetap Terbuka');
     }
 
-    public function test_archive_detail_uses_a_readable_dedicated_page_with_grouped_tabs(): void
+    public function test_archive_detail_uses_a_readable_modal_with_grouped_tabs(): void
     {
         $operator = $this->user('operator_desa');
         $this->activate($operator, 'operator_desa');
@@ -238,7 +238,8 @@ class DigitalArchivesTest extends TestCase
         Livewire::test(DigitalArchives::class)
             ->call('showDetail', $archive->uid)
             ->assertSet('detailTab', 'summary')
-            ->assertSee('Kembali ke Daftar Arsip')
+            ->assertSee('aria-label="Tutup"', false)
+            ->assertDontSee('Kembali ke Daftar Arsip')
             ->assertSee('Informasi Dokumen')
             ->assertSee('Internal Desa')
             ->assertDontSee('arsip ditemukan')

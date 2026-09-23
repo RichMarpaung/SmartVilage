@@ -108,10 +108,15 @@ return new class extends Migration
             $table->dropConstrainedForeignId('village_id');
             $table->dropColumn(['harvest_date', 'harvest_quantity', 'quality_grade', 'selling_price']);
         });
-        Schema::table('agriculture_assistance_applications', function (Blueprint $table): void {
-            if (DB::getDriverName() === 'sqlite') {
+        if (DB::getDriverName() === 'sqlite') {
+            // SQLite membangun ulang tabel saat kolom dihapus. Lepaskan indeks pada
+            // langkah tersendiri agar indeks tidak masih merujuk village_id ketika
+            // operasi dropConstrainedForeignId membangun ulang tabel berikutnya.
+            Schema::table('agriculture_assistance_applications', function (Blueprint $table): void {
                 $table->dropIndex(['village_id', 'status']);
-            }
+            });
+        }
+        Schema::table('agriculture_assistance_applications', function (Blueprint $table): void {
             $table->dropConstrainedForeignId('village_id');
             $table->dropConstrainedForeignId('distributed_by');
             $table->dropColumn(['unit', 'distributed_quantity', 'distributed_at']);

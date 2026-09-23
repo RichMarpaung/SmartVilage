@@ -6,6 +6,7 @@ use App\Models\Permission;
 use App\Models\Role;
 use App\Support\PermissionCatalog;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Str;
 
 class StuntingPermissionSeeder extends Seeder
 {
@@ -28,7 +29,14 @@ class StuntingPermissionSeeder extends Seeder
             'auditor_stunting' => ['Auditor Stunting', ['view', 'export', 'audit']],
         ];
         foreach ($roles as $code => [$label, $grants]) {
-            $role = Role::firstOrCreate(['code' => $code], ['name' => $label, 'description' => $label.' untuk modul stunting.', 'is_system' => true]);
+            $role = Role::firstOrNew(['code' => $code]);
+            $role->fill([
+                'uid' => $role->uid ?: (string) Str::ulid(),
+                'name' => $label,
+                'description' => $label.' untuk modul stunting.',
+                'is_system' => true,
+            ]);
+            $role->save();
             $role->permissions()->syncWithoutDetaching(collect($grants)->map(fn ($grant) => $permissions[$grant])->all());
         }
     }

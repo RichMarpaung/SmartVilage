@@ -122,11 +122,24 @@ class VillageProfile extends Component
 
     private function villageOptions(AdministrationScope $scope): array
     {
-        if ($this->user()->scope_type === 'village') {
+        $term = trim($this->villageSearch);
+        if ($this->user()->scope_type === 'village' || mb_strlen($term) < 2) {
             return [];
         }
 
-        return $scope->apply($this->user(), Village::query(), 'villages.id')->orderBy('name')->get()->map(fn ($v) => ['value' => $v->id, 'label' => $v->name, 'description' => $v->code])->all();
+        return $scope->apply($this->user(), Village::query(), 'villages.id')
+            ->where(fn (Builder $query) => $query
+                ->where('name', 'like', '%'.$term.'%')
+                ->orWhere('code', 'like', '%'.$term.'%'))
+            ->orderBy('name')
+            ->limit(20)
+            ->get(['id', 'name', 'code'])
+            ->map(fn (Village $village) => [
+                'value' => $village->id,
+                'label' => $village->name,
+                'description' => $village->code,
+            ])
+            ->all();
     }
 
     private function user(): User

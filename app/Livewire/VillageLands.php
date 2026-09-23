@@ -259,6 +259,11 @@ class VillageLands extends Component
         $this->notice = null;
     }
 
+    public function closeDetail(): void
+    {
+        $this->detailUid = null;
+    }
+
     public function submitParcel(string $uid, ManageVillageLandRegistry $manager): void
     {
         $parcel = $this->scopedLands()->where('uid', $uid)->firstOrFail();

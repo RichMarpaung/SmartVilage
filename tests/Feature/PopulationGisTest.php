@@ -40,6 +40,31 @@ class PopulationGisTest extends TestCase
             ->assertSee('Peta dasar berasal dari OpenStreetMap');
     }
 
+    public function test_operator_can_save_coordinates_from_the_livewire_form(): void
+    {
+        $operator = $this->activate('operator_desa');
+        $card = FamilyCard::query()->where('village_id', $operator->scope_id)->firstOrFail();
+
+        Livewire::test(PopulationGis::class)
+            ->call('openForm', $card->uid)
+            ->set('form.latitude', '-5.1476650')
+            ->set('form.longitude', '119.4327320')
+            ->set('form.accuracy_meters', '8')
+            ->set('form.privacy_consent_reference', 'CONSENT-LIVEWIRE-001')
+            ->set('form.notes', 'Dipilih melalui peta.')
+            ->call('save')
+            ->assertHasNoErrors()
+            ->assertSet('formOpen', false)
+            ->assertSee('Koordinat baru tersimpan.');
+
+        $this->assertDatabaseHas('family_card_locations', [
+            'family_card_id' => $card->id,
+            'privacy_consent_reference' => 'CONSENT-LIVEWIRE-001',
+            'is_current' => true,
+        ]);
+        $this->assertNotEmpty(config('administration.maps.tile_url'));
+    }
+
     public function test_role_without_gis_permission_cannot_record_coordinates(): void
     {
         $petugas = $this->activate('petugas_loket');

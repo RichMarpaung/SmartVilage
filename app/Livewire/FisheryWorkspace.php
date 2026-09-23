@@ -68,6 +68,8 @@ class FisheryWorkspace extends Component
 
     public string $villageSearch = '';
 
+    public string $selectedVillageLabel = '';
+
     public string $decisionNotes = '';
 
     public float $distributionQuantity = 0;
@@ -97,6 +99,18 @@ class FisheryWorkspace extends Component
         $village = $scope->villages($this->user())->findOrFail($id);
         $this->villageId = $village->id;
         $this->villageSearch = $village->name;
+        $this->selectedVillageLabel = $village->name;
+        $this->resetList();
+    }
+
+    public function updatedVillageSearch(): void
+    {
+        if ($this->villageSearch === $this->selectedVillageLabel) {
+            return;
+        }
+
+        $this->villageId = null;
+        $this->selectedVillageLabel = '';
         $this->resetList();
     }
 
@@ -474,7 +488,7 @@ class FisheryWorkspace extends Component
 
     public function render(): View
     {
-        return view('livewire.fishery-workspace', ['table' => $this->table(), 'stats' => $this->stats(), 'detail' => $this->detail(), 'sectionTitle' => $this->sectionTitle(), 'villages' => app(FisheryScope::class)->villages($this->user())->orderBy('name')->get(), 'residentOptions' => $this->residentOptions(), 'actors' => $this->actors()->with('resident')->get(), 'groups' => $this->groups()->with('organization')->get(), 'vessels' => $this->vessels()->get(), 'facilities' => $this->facilities()->get(), 'species' => FishSpecies::where('is_active', true)->orderBy('name')->get(), 'units' => FisheryUnit::where('is_active', true)->get(), 'gearTypes' => FisheryGearType::where('is_active', true)->get(), 'hamlets' => $this->villageId ? Hamlet::where('village_id', $this->villageId)->orderBy('name')->get() : collect(), 'landParcels' => $this->villageId && $this->user()->hasPermission('tanah_di_desa.view') ? VillageLandParcel::where('village_id', $this->villageId)->get() : collect(), 'villageAssets' => $this->villageId && $this->user()->hasPermission('aset_desa.view') ? VillageAsset::where('village_id', $this->villageId)->get() : collect(), 'programs' => $this->programs()->get(), 'canManage' => $this->user()->hasPermission('perikanan.manage'), 'canManageGroup' => $this->user()->hasPermission('perikanan.manage_group'), 'canSubmit' => $this->user()->hasPermission('perikanan.submit'), 'canVerify' => $this->user()->hasPermission('perikanan.verify'), 'canApprove' => $this->user()->hasPermission('perikanan.approve'), 'canDistribute' => $this->user()->hasPermission('perikanan.distribute')]);
+        return view('livewire.fishery-workspace', ['table' => $this->table(), 'stats' => $this->stats(), 'detail' => $this->detail(), 'sectionTitle' => $this->sectionTitle(), 'villageOptions' => $this->villageOptions(), 'residentOptions' => $this->residentOptions(), 'actors' => $this->actors()->with('resident')->get(), 'groups' => $this->groups()->with('organization')->get(), 'vessels' => $this->vessels()->get(), 'facilities' => $this->facilities()->get(), 'species' => FishSpecies::where('is_active', true)->orderBy('name')->get(), 'units' => FisheryUnit::where('is_active', true)->get(), 'gearTypes' => FisheryGearType::where('is_active', true)->get(), 'hamlets' => $this->villageId ? Hamlet::where('village_id', $this->villageId)->orderBy('name')->get() : collect(), 'landParcels' => $this->villageId && $this->user()->hasPermission('tanah_di_desa.view') ? VillageLandParcel::where('village_id', $this->villageId)->get() : collect(), 'villageAssets' => $this->villageId && $this->user()->hasPermission('aset_desa.view') ? VillageAsset::where('village_id', $this->villageId)->get() : collect(), 'programs' => $this->programs()->get(), 'canManage' => $this->user()->hasPermission('perikanan.manage'), 'canManageGroup' => $this->user()->hasPermission('perikanan.manage_group'), 'canSubmit' => $this->user()->hasPermission('perikanan.submit'), 'canVerify' => $this->user()->hasPermission('perikanan.verify'), 'canApprove' => $this->user()->hasPermission('perikanan.approve'), 'canDistribute' => $this->user()->hasPermission('perikanan.distribute')]);
     }
 
     private function table(): array
@@ -586,11 +600,15 @@ class FisheryWorkspace extends Component
 
     private function villageOptions(): array
     {
-        if (mb_strlen($this->villageSearch) < 2) {
+        $term = trim($this->villageSearch);
+        if (mb_strlen($term) < 2) {
             return [];
         }
 
-        return app(FisheryScope::class)->villages($this->user())->where('name', 'like', '%'.$this->villageSearch.'%')->limit(15)->get()->map(fn ($v) => ['value' => $v->id, 'label' => $v->name, 'description' => $v->code])->all();
+        return app(FisheryScope::class)->villages($this->user())
+            ->where(fn (Builder $query) => $query->where('name', 'like', '%'.$term.'%')->orWhere('code', 'like', '%'.$term.'%'))
+            ->orderBy('name')->limit(15)->get(['id', 'name', 'code'])
+            ->map(fn ($village) => ['value' => $village->id, 'label' => $village->name, 'description' => $village->code])->all();
     }
 
     private function authorizeAction(string $permission): void

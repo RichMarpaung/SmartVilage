@@ -173,7 +173,29 @@ class AdministrativeRegions extends Component
         $rws = $this->villageId ? CommunityUnit::whereHas('hamlet', fn (Builder $q) => $q->where('village_id', $this->villageId))->with('hamlet')->orderBy('number')->get() : collect();
         $rts = $this->villageId ? NeighborhoodUnit::whereHas('hamlet', fn (Builder $q) => $q->where('village_id', $this->villageId))->with(['hamlet', 'communityUnit'])->orderBy('rt')->get() : collect();
 
-        return view('livewire.administrative-regions', ['table' => $table, 'detail' => $this->detailUid && ! in_array($this->tab, ['summary', 'map'], true) ? $this->baseQuery()->where('uid', $this->detailUid)->firstOrFail() : null, 'hamlets' => $hamlets, 'rws' => $rws, 'rts' => $rts, 'areaTypes' => AdministrativeAddressArea::TYPES, 'canManage' => $this->user()->hasPermission('wilayah_administrasi.manage'), 'canViewMap' => $this->user()->hasPermission('gis_wilayah.view'), 'canExport' => $this->user()->hasPermission('wilayah_administrasi.export'), 'printVillageUid' => $this->villageId ? Village::whereKey($this->villageId)->value('uid') : null, 'requiresVillageSelection' => $this->user()->scope_type !== 'village', 'villageOptions' => $scope->apply($this->user(), Village::query(), 'villages.id')->orderBy('name')->get()->map(fn ($v) => ['value' => $v->id, 'label' => $v->name, 'description' => $v->code])->all(), 'summary' => ['hamlets' => $hamlets->where('is_active', true)->count(), 'rw' => $rws->where('is_active', true)->count(), 'rt' => $rts->where('is_active', true)->count(), 'areas' => $this->villageId ? AdministrativeAddressArea::where('village_id', $this->villageId)->where('is_active', true)->count() : 0]]);
+        return view('livewire.administrative-regions', ['table' => $table, 'detail' => $this->detailUid && ! in_array($this->tab, ['summary', 'map'], true) ? $this->baseQuery()->where('uid', $this->detailUid)->firstOrFail() : null, 'hamlets' => $hamlets, 'rws' => $rws, 'rts' => $rts, 'areaTypes' => AdministrativeAddressArea::TYPES, 'canManage' => $this->user()->hasPermission('wilayah_administrasi.manage'), 'canViewMap' => $this->user()->hasPermission('gis_wilayah.view'), 'canExport' => $this->user()->hasPermission('wilayah_administrasi.export'), 'printVillageUid' => $this->villageId ? Village::whereKey($this->villageId)->value('uid') : null, 'requiresVillageSelection' => $this->user()->scope_type !== 'village', 'villageOptions' => $this->villageOptions($scope), 'summary' => ['hamlets' => $hamlets->where('is_active', true)->count(), 'rw' => $rws->where('is_active', true)->count(), 'rt' => $rts->where('is_active', true)->count(), 'areas' => $this->villageId ? AdministrativeAddressArea::where('village_id', $this->villageId)->where('is_active', true)->count() : 0]]);
+    }
+
+    private function villageOptions(AdministrationScope $scope): array
+    {
+        $term = trim($this->villageSearch);
+        if ($this->user()->scope_type === 'village' || mb_strlen($term) < 2) {
+            return [];
+        }
+
+        return $scope->apply($this->user(), Village::query(), 'villages.id')
+            ->where(fn (Builder $query) => $query
+                ->where('name', 'like', '%'.$term.'%')
+                ->orWhere('code', 'like', '%'.$term.'%'))
+            ->orderBy('name')
+            ->limit(20)
+            ->get(['id', 'name', 'code'])
+            ->map(fn (Village $village) => [
+                'value' => $village->id,
+                'label' => $village->name,
+                'description' => $village->code,
+            ])
+            ->all();
     }
 
     private function tableData(): array

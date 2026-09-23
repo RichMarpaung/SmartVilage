@@ -17,7 +17,7 @@
 
     <section class="mt-6 overflow-hidden rounded-[1.7rem] border border-white/80 bg-white/90 shadow-lg shadow-emerald-950/5">
         <div class="flex flex-wrap items-start justify-between gap-4 p-5 sm:p-6">
-            <div><span class="inline-flex rounded-full bg-emerald-50 px-3 py-1 text-[.62rem] font-bold uppercase tracking-[.14em] text-emerald-700 ring-1 ring-emerald-100">Pengaduan Masyarakat</span><h2 class="mt-2.5 text-2xl font-bold text-stone-900">{{ auth()->user()->isCitizen() ? 'Pengaduan Saya' : 'Daftar Pengaduan' }}</h2><p class="mt-1.5 text-sm text-stone-500">Pantau tiket, SLA, penugasan, dan tindak lanjut dalam cakupan yang diizinkan.</p></div>
+            <div><span class="inline-flex rounded-full bg-emerald-50 px-3 py-1 text-[.62rem] font-bold uppercase tracking-[.14em] text-emerald-700 ring-1 ring-emerald-100">Pengaduan Masyarakat</span><h2 class="mt-2.5 text-2xl font-bold text-stone-900">{{ $sectionTitle }}</h2><p class="mt-1.5 text-sm text-stone-500">{{ $sectionDescription }}</p></div>
             <div class="flex flex-wrap gap-2">@if($section==='complaint_reports' && auth()->user()->hasPermission('pengaduan.export'))<a href="{{ route('complaints.reports.print', ['village_id'=>$villageId,'status'=>$statusFilter]) }}" target="_blank"><x-button type="button" variant="secondary">Cetak</x-button></a><a href="{{ route('complaints.reports.csv', ['village_id'=>$villageId,'status'=>$statusFilter]) }}"><x-button type="button" variant="secondary">Unduh CSV</x-button></a>@endif @if(auth()->user()->hasPermission(auth()->user()->isCitizen() ? 'pengaduan.submit' : 'pengaduan.register'))<x-button wire:click="openCreate"><x-icon name="file-plus" class="h-4 w-4" /> Buat Pengaduan</x-button>@endif</div>
         </div>
 
@@ -25,7 +25,7 @@
         <x-filter.bar layout="population">
             <x-filter.search wire:model.live.debounce.300ms="search" placeholder="Cari nomor tiket atau judul..." label="Cari pengaduan" />
             <x-filter.select wire:model.live="statusFilter" label="Filter status"><option value="">Semua status</option>@foreach(['DRAFT'=>'Draf','SUBMITTED'=>'Diajukan','REVISION_REQUIRED'=>'Perlu Perbaikan','VERIFIED'=>'Terverifikasi','ASSIGNED'=>'Ditugaskan','IN_PROGRESS'=>'Ditindaklanjuti','RESOLVED'=>'Diselesaikan','CLOSED'=>'Ditutup','REOPENED'=>'Dibuka Kembali','REJECTED'=>'Ditolak'] as $value=>$label)<option value="{{ $value }}">{{ $label }}</option>@endforeach</x-filter.select>
-            @if(!auth()->user()->isCitizen() && $villages->count() > 1)<x-filter.select wire:change="selectVillage($event.target.value)" label="Desa"><option value="">Pilih desa</option>@foreach($villages as $village)<option value="{{ $village->id }}" @selected($villageId===$village->id)>{{ $village->name }}</option>@endforeach</x-filter.select>@endif
+            @if(!auth()->user()->isCitizen())<x-searchable-select compact label="Desa" search-model="villageSearch" select-action="selectVillage" :options="$villageOptions" :search-value="$villageSearch" :selected-value="$villageId" placeholder="Cari desa..." />@endif
         </x-filter.bar>
 
         <div class="overflow-x-auto border-t border-stone-100">

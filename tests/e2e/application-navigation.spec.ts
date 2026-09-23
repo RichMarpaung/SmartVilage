@@ -84,3 +84,73 @@ test('super_admin can open Pengaduan from the sidebar without a blank modal', as
     await expect(page.locator('body')).not.toContainText('Server Error');
     expect(failures, failures.join('\n')).toEqual([]);
 });
+
+test('super_admin can move across reported modules without stale menu actions or error dialogs', async ({ page }) => {
+    const failures: string[] = [];
+
+    page.on('pageerror', (error) => failures.push(`JavaScript: ${error.message}`));
+    page.on('response', (response) => {
+        if (response.status() >= 500) failures.push(`HTTP ${response.status()}: ${response.url()}`);
+    });
+    page.on('dialog', async (dialog) => {
+        failures.push(`Dialog: ${dialog.message()}`);
+        await dialog.dismiss();
+    });
+
+    await signIn(page, 'super_admin');
+
+    let openGroup = '';
+    for (const [group, item, pageKey] of [
+        ['Bantuan Sosial', 'Laporan', 'bansos_reports'],
+        ['Pengaduan Masyarakat', 'Daftar Pengaduan', 'complaint_list'],
+        ['Administrasi Desa', 'Profil Desa', 'administration_profile'],
+        ['Administrasi Desa', 'Wilayah Administrasi', 'administration_regions'],
+        ['Administrasi Desa', 'Arsip Digital & Dokumen', 'administration_archives'],
+        ['Pertanian', 'Laporan', 'agriculture_reports'],
+        ['Perikanan', 'Laporan', 'fishery_reports'],
+    ] as const) {
+        const child = page.locator(`button[wire\\:click="showPage('${pageKey}')"]`).filter({ visible: true });
+        if (group !== openGroup) {
+            await page.getByRole('button', { name: group, exact: true }).click();
+            openGroup = group;
+        }
+        await child.click();
+        await expect(page).toHaveURL(new RegExp(`page=${pageKey}`));
+        await expect(page.locator('header h1')).toHaveText(group);
+        await expect(page.locator('#livewire-error')).toHaveCount(0);
+    }
+
+    expect(failures, failures.join('\n')).toEqual([]);
+});
+
+test('village search escapes clipped cards and the family coordinate map saves normally', async ({ page }) => {
+    await signIn(page, 'super_admin');
+    await page.goto('/dashboard?page=bansos_programs');
+
+    const villageSearch = page.getByRole('searchbox', { name: 'Desa' });
+    await villageSearch.fill('Jampu');
+    const villageOption = page.locator(`button[wire\\:click^="selectVillage("]`).filter({ hasText: 'Jampu', visible: true });
+    await expect(villageOption).toBeVisible();
+    await expect(villageOption).toHaveCSS('position', 'static');
+    expect(await villageOption.evaluate((element) => element.closest('body')?.parentElement?.tagName)).toBe('HTML');
+    expect(await villageOption.evaluate((element) => element.closest('section'))).toBeNull();
+
+    await page.context().clearCookies();
+    await page.context().grantPermissions(['geolocation']);
+    await page.context().setGeolocation({ latitude: -5.147665, longitude: 119.432732, accuracy: 8 });
+    await signIn(page, 'operator_desa');
+    await page.goto('/dashboard?page=population_gis');
+    await page.getByRole('button', { name: /Pilih Titik|Perbarui/ }).first().click();
+
+    const map = page.locator('.leaflet-container');
+    await expect(map).toBeVisible();
+    await expect(map.locator('img.leaflet-tile').first()).toBeAttached();
+    const locationModal = page.locator('[role="presentation"]').filter({ hasText: 'Catat Koordinat Privat' });
+    await expect(locationModal.getByLabel('Latitude')).toHaveValue(/-5\.147665/, { timeout: 10_000 });
+    await expect(locationModal.getByLabel('Longitude')).toHaveValue(/119\.432732/, { timeout: 10_000 });
+    await map.click({ position: { x: 300, y: 200 } });
+    await page.getByLabel('Referensi persetujuan privasi').fill('CONSENT-E2E-001');
+    await page.getByRole('button', { name: 'Simpan dengan Audit' }).click();
+    await expect(page.getByText('Koordinat baru tersimpan.')).toBeVisible();
+    await expect(page.locator('#livewire-error')).toHaveCount(0);
+});

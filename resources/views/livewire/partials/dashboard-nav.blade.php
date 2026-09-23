@@ -33,7 +33,7 @@
         @endphp
 
         @if ($hasChildren)
-            <div>
+            <div wire:key="nav-group-{{ $isMobile ? 'm' : 'd' }}-{{ $menuKey }}">
                 <button type="button"
                         @click="openGroup = (openGroup === '{{ $menuKey }}' ? '' : '{{ $menuKey }}')"
                         class="group flex w-full cursor-pointer items-center gap-3 rounded-2xl px-3 py-2.5 text-left text-sm font-semibold transition duration-300 {{ $menuActive ? $activeClasses : $inactiveClasses }}"
@@ -55,7 +55,7 @@
                      class="mt-1 pl-4">
                     <div class="space-y-0.5 border-l pl-3 {{ $villageSidebar ? 'border-white/20' : 'border-stone-200/70' }}">
                         @foreach ($menu['children'] as $child)
-                            <button type="button" wire:click="showPage('{{ $child['key'] }}')" @if ($isMobile) @click="sidebarOpen = false" @endif
+                            <button type="button" wire:key="nav-item-{{ $isMobile ? 'm' : 'd' }}-{{ $menuKey }}-{{ $child['key'] }}" wire:click="showPage('{{ $child['key'] }}')" @if ($isMobile) @click="sidebarOpen = false" @endif
                                     class="group flex w-full cursor-pointer items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[0.8rem] font-semibold transition {{ $activePage === $child['key'] ? ($villageSidebar ? 'bg-white/20 text-white ring-1 ring-inset ring-white/20' : 'bg-emerald-100/70 text-emerald-800 ring-1 ring-inset ring-emerald-200/60') : ($villageSidebar ? 'text-emerald-100/80 hover:bg-white/10 hover:text-white' : 'text-stone-500 hover:bg-stone-100/70 hover:text-emerald-700') }}">
                                 <x-icon :name="$child['icon']" class="h-4 w-4 shrink-0 {{ $activePage === $child['key'] ? ($villageSidebar ? 'text-white' : 'text-emerald-600') : ($villageSidebar ? 'text-emerald-100/60 group-hover:text-white' : 'text-stone-400 group-hover:text-emerald-600') }}" />
                                 {{ $child['label'] }}
@@ -70,7 +70,7 @@
                 </div>
             </div>
         @elseif ($hasPage)
-            <button type="button" wire:click="showPage('{{ $menuKey }}')"
+            <button type="button" wire:key="nav-item-{{ $isMobile ? 'm' : 'd' }}-{{ $menuKey }}" wire:click="showPage('{{ $menuKey }}')"
                     @click="openGroup = ''{{ $isMobile ? '; sidebarOpen = false' : '' }}"
                     class="group flex w-full cursor-pointer items-center gap-3 rounded-2xl px-3 py-2.5 text-left text-sm font-semibold transition duration-300 {{ $menuActive ? $activeClasses : $inactiveClasses }}">
                 <span class="grid h-8 w-8 shrink-0 place-items-center rounded-xl transition duration-300 {{ $menuActive ? $chipActive : $chipInactive }}">

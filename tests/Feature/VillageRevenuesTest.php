@@ -111,6 +111,7 @@ class VillageRevenuesTest extends TestCase
 
         Livewire::test(VillageRevenueTypes::class)
             ->assertSee('Jenis Pungutan')
+            ->assertSee('Bawaan sistem')
             ->call('openCreate')
             ->assertSee('Ketik minimal 2 karakter')
             ->set('villageSearch', 'Jampu')

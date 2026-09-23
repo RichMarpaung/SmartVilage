@@ -4,7 +4,7 @@
     @if(auth()->user()?->scope_type !== 'village')
         <section class="mb-6 overflow-hidden rounded-[1.7rem] border border-white/80 bg-white/90 p-5 shadow-lg shadow-emerald-950/5">
             <x-searchable-select label="Desa" search-model="villageSearch" select-action="selectVillage"
-                :options="$villages->filter(fn($v) => mb_strlen($villageSearch) >= 2 && str_contains(mb_strtolower($v->name), mb_strtolower($villageSearch)))->take(15)->map(fn($v) => ['value'=>$v->id,'label'=>$v->name,'description'=>$v->code])->values()->all()"
+                :options="$villageOptions"
                 :search-value="$villageSearch" :selected-value="$villageId" placeholder="Cari desa dalam cakupan akun..." />
         </section>
     @endif
@@ -42,7 +42,7 @@
         <section class="overflow-hidden rounded-[1.7rem] border border-white/80 bg-white/90 shadow-lg shadow-emerald-950/5">
             <div class="flex flex-wrap items-start justify-between gap-4 p-5 sm:p-6"><div><p class="text-xs font-bold uppercase tracking-[0.14em] text-emerald-700">Perikanan</p><h2 class="mt-2 text-2xl font-bold text-stone-900">{{ $sectionTitle }}</h2><p class="mt-1 text-sm text-stone-500">Kelola data dalam cakupan desa dan telusuri sumber setiap angka.</p></div><div class="flex gap-2">@if($section==='fishery_assistance' && $canManage)<x-button variant="secondary" wire:click="openCreate('program')">Program Bantuan</x-button>@endif @if($canCreateSection)<x-button wire:click="openCreate"><x-icon name="file-plus" class="h-4 w-4" /> Tambah Data</x-button>@endif</div></div>
             <x-filter.bar><x-filter.summary :total="$table['total']" :from="$table['from']" :to="$table['to']" /></x-filter.bar>
-            <x-filter.bar><x-filter.search wire:model.live.debounce.300ms="search" placeholder="Cari kode, status, atau data..." label="Cari data" loading-target="search" /></x-filter.bar>
+            <x-filter.bar><x-filter.search wire:model.live.debounce.300ms="search" placeholder="Cari kode, status, atau data..." label="Cari data" loading-target="search" wrapper-class="w-full" /></x-filter.bar>
             <div class="overflow-x-auto border-t border-stone-100"><table class="min-w-full"><thead><tr class="bg-stone-50/70 text-left"><th class="w-14 px-5 py-3 text-xs font-bold uppercase tracking-wider text-stone-400">#</th><th class="px-5 py-3 text-xs font-bold uppercase tracking-wider text-stone-500">Data Utama</th><th class="px-5 py-3 text-xs font-bold uppercase tracking-wider text-stone-500">Keterangan</th><th class="px-5 py-3 text-xs font-bold uppercase tracking-wider text-stone-500">Status</th><th class="px-5 py-3 text-right text-xs font-bold uppercase tracking-wider text-stone-500">Aksi</th></tr></thead><tbody>
                 @forelse($table['rows'] as $row)
                     @php

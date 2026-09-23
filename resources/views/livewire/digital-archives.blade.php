@@ -43,11 +43,8 @@
                         <option value="ARCHIVED">Arsip Permanen</option>
                         <option value="DESTRUCTION_PROPOSED">Diusulkan Musnah</option>
                     </x-filter.select>
-                    @if($archiveVillages->count() > 1)
-                        <x-filter.select wire:model.live="archiveVillageId" label="Filter desa arsip">
-                            <option value="">Semua desa</option>
-                            @foreach($archiveVillages as $village)<option value="{{ $village->id }}">{{ $village->name }}</option>@endforeach
-                        </x-filter.select>
+                    @if($requiresVillageSelection)
+                        <x-searchable-select compact label="Filter desa arsip" search-model="archiveVillageSearch" select-action="selectArchiveVillage" :options="$archiveVillageOptions" :search-value="$archiveVillageSearch" :selected-value="$archiveVillageId" placeholder="Cari desa..." />
                     @else
                         <div></div>
                     @endif
@@ -55,18 +52,34 @@
             </x-filter.bar>
 
             @if($archiveVillageId !== '')
-                <div class="border-b border-stone-100 px-5 py-4 sm:px-7">
-                    <div class="flex flex-wrap items-center gap-2">
-                        <button type="button" wire:click="selectFolder" class="rounded-xl px-3 py-2 text-xs font-bold {{ !$selectedFolder ? 'bg-emerald-600 text-white' : 'bg-stone-100 text-stone-600 hover:bg-emerald-50' }}">Semua Folder</button>
-                        @foreach($folderOptions as $folderOption)
-                            <button type="button" wire:click="selectFolder('{{ $folderOption['uid'] }}')" class="rounded-xl px-3 py-2 text-xs font-bold {{ $folderUid === $folderOption['uid'] ? 'bg-emerald-600 text-white' : 'bg-stone-100 text-stone-600 hover:bg-emerald-50' }}">{{ $folderOption['label'] }}</button>
-                        @endforeach
+                <div class="border-b border-stone-100 bg-stone-50/40 px-5 py-5 sm:px-7">
+                    <div class="mb-3 flex items-center justify-between gap-3">
+                        <div><h3 class="text-sm font-bold text-stone-800">Folder Arsip</h3><p class="mt-1 text-xs text-stone-500">Pilih folder untuk melihat dokumen di dalamnya.</p></div>
                         @if($canManage)<x-button variant="soft" size="sm" wire:click="openFolderCreate"><x-icon name="folder" class="h-4 w-4" /> Folder Baru</x-button>@endif
                     </div>
+                    @if($folderBreadcrumbs)
+                        <div class="mb-4 flex flex-wrap items-center gap-1.5 text-sm">
+                            <button type="button" wire:click="selectFolder" class="font-semibold text-emerald-700 hover:underline">Semua Folder</button>
+                            @foreach($folderBreadcrumbs as $breadcrumb)
+                                <x-icon name="chevron-right" class="h-4 w-4 text-stone-300" />
+                                <button type="button" wire:click="selectFolder('{{ $breadcrumb['uid'] }}')" class="font-semibold {{ $loop->last ? 'text-stone-800' : 'text-emerald-700 hover:underline' }}">{{ $breadcrumb['name'] }}</button>
+                            @endforeach
+                        </div>
+                    @endif
+                    <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                        @foreach($folderChildren as $folder)
+                            <button type="button" wire:click="selectFolder('{{ $folder->uid }}')" class="group rounded-2xl border p-4 text-left transition hover:-translate-y-0.5 hover:shadow-md {{ $folderUid === $folder->uid ? 'border-emerald-300 bg-emerald-50/70' : 'border-stone-200 bg-white hover:border-emerald-200' }}">
+                                <span class="grid h-10 w-10 place-items-center rounded-xl {{ $folderUid === $folder->uid ? 'bg-emerald-600 text-white' : 'bg-amber-50 text-amber-600 group-hover:bg-emerald-50 group-hover:text-emerald-600' }}"><x-icon name="folder" class="h-5 w-5" /></span>
+                                <p class="mt-3 truncate font-bold text-stone-800">{{ $folder->name }}</p><p class="mt-1 text-xs text-stone-500">{{ $folder->archives_count }} arsip · {{ $folder->children_count }} subfolder</p>
+                            </button>
+                        @endforeach
+                    </div>
+                    @if($selectedFolder && $folderChildren->isEmpty())<p class="mt-4 text-sm text-stone-500">Folder ini belum memiliki subfolder.</p>@endif
                     @if($selectedFolder)<p class="mt-3 text-sm text-stone-500">Lokasi aktif: <span class="font-bold text-stone-800">{{ $selectedFolder->name }}</span></p>@endif
                 </div>
             @endif
 
+            @if($folderUid)
             <div class="overflow-x-auto border-t border-stone-100">
                 <table class="min-w-full divide-y divide-stone-100 text-sm">
                     <thead class="bg-stone-50/80 text-left text-xs font-bold uppercase tracking-wide text-stone-500"><tr><th class="px-5 py-3">Nomor/Judul</th><th class="px-5 py-3">Folder</th><th class="px-5 py-3">Kategori</th><th class="px-5 py-3">Versi & OCR</th><th class="px-5 py-3">Status</th><th class="px-5 py-3 text-right">Aksi</th></tr></thead>
@@ -87,6 +100,9 @@
                 </table>
             </div>
             <div class="flex flex-wrap items-center justify-between gap-3 border-t border-stone-100 px-5 py-4 sm:px-7"><p class="text-sm text-stone-500">Halaman {{ $archives->currentPage() }} dari {{ $archives->lastPage() }}</p><div class="flex gap-2"><x-button variant="secondary" size="sm" wire:click="previousPage" :disabled="$archives->onFirstPage()">Sebelumnya</x-button><x-button variant="secondary" size="sm" wire:click="nextPage" :disabled="!$archives->hasMorePages()">Berikutnya</x-button></div></div>
+            @else
+                <div class="border-t border-stone-100 px-5 py-12 text-center sm:px-7"><span class="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-emerald-50 text-emerald-600"><x-icon name="folder" class="h-7 w-7" /></span><p class="mt-4 font-bold text-stone-800">Pilih folder untuk melihat dokumen</p><p class="mt-1 text-sm text-stone-500">Dokumen tersimpan di dalam folder dan akan tampil setelah folder dibuka.</p></div>
+            @endif
         </section>
     @else
         @php
@@ -100,27 +116,17 @@
             $latestDecision = $detail->retentionDecisions->sortByDesc('decided_at')->first();
             $retentionDue = $detail->retention_until && $detail->retention_until->isPast();
         @endphp
-        <x-modal maxWidth="max-w-6xl"><div class="flex max-h-[88vh] min-h-[32rem] flex-col overflow-hidden bg-white">
-            <header class="shrink-0 border-b border-emerald-100 bg-gradient-to-br from-emerald-50 via-white to-sky-50/60 p-5 sm:p-7">
-                <div class="flex flex-wrap items-center justify-between gap-3">
-                    <button type="button" wire:click="closeDetail" class="inline-flex cursor-pointer items-center gap-2 rounded-xl px-3 py-2 text-sm font-bold text-stone-600 transition hover:bg-white hover:text-emerald-700 hover:shadow-sm"><x-icon name="arrow-left" class="h-4 w-4" /> Kembali ke Daftar Arsip</button>
+        <x-modal maxWidth="max-w-4xl"><div class="flex max-h-[72vh] min-h-0 flex-col overflow-hidden">
+            <header class="shrink-0 border-b border-stone-100 p-5 sm:p-6">
+                <div class="flex items-start justify-between gap-4">
+                    <div class="min-w-0"><p class="text-xs font-bold uppercase tracking-[0.15em] text-emerald-700">Detail Arsip</p><h2 class="mt-1 truncate text-xl font-bold text-stone-900">{{ $detail->title }}</h2><p class="mt-1 font-mono text-xs font-bold text-emerald-700">{{ $detail->archive_number }}</p></div>
                     <div class="flex flex-wrap items-center gap-2">
                         <span class="rounded-full bg-white px-3 py-1.5 text-xs font-bold text-stone-600 ring-1 ring-stone-200">{{ $accessLabels[$detail->access_level] ?? $detail->access_level }}</span>
                         <x-workflow-status :status="$detail->status" context="archive" />
+                        <button type="button" wire:click="closeDetail" aria-label="Tutup" class="grid h-9 w-9 place-items-center rounded-xl text-stone-400 transition hover:bg-stone-100 hover:text-stone-800"><x-icon name="close" class="h-5 w-5" /></button>
                     </div>
                 </div>
-                <div class="mt-5 flex items-start gap-4">
-                    <span class="grid h-14 w-14 shrink-0 place-items-center rounded-2xl bg-emerald-600 text-white shadow-lg shadow-emerald-600/20"><x-icon name="folder" class="h-6 w-6" /></span>
-                    <div class="min-w-0">
-                        <p class="font-mono text-xs font-bold tracking-wide text-emerald-700">{{ $detail->archive_number }}</p>
-                        <h2 class="mt-1 break-words text-2xl font-bold tracking-tight text-stone-900">{{ $detail->title }}</h2>
-                        <div class="mt-2 flex flex-wrap gap-x-5 gap-y-2 text-sm text-stone-500">
-                            <span>{{ $categoryLabels[$detail->category] ?? 'Dokumen' }}</span>
-                            <span>{{ $detail->document_date?->translatedFormat('d F Y') ?: 'Tanggal belum diisi' }}</span>
-                            <span>{{ $detail->versions->count() }} versi dokumen</span>
-                        </div>
-                    </div>
-                </div>
+                <div class="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-sm text-stone-500"><span>{{ $categoryLabels[$detail->category] ?? 'Dokumen' }}</span><span>{{ $detail->document_date?->translatedFormat('d F Y') ?: 'Tanggal belum diisi' }}</span><span>{{ $detail->versions->count() }} versi dokumen</span></div>
             </header>
 
             <nav class="shrink-0 overflow-x-auto border-b border-stone-100 bg-white px-3 sm:px-6" aria-label="Bagian detail arsip">
@@ -139,10 +145,10 @@
                 @error('ocr')<div class="mb-5 rounded-2xl border border-rose-100 bg-rose-50 px-4 py-3 text-sm font-semibold text-rose-700">{{ $message }}</div>@enderror
 
                 @if($detailTab === 'summary')
-                    <div class="grid gap-5 xl:grid-cols-[1fr_20rem]">
+                    <div class="flex flex-col gap-5">
                         <div class="space-y-5">
                             <div><h3 class="text-lg font-bold text-stone-900">Informasi Dokumen</h3><p class="mt-1 text-sm text-stone-500">Identitas utama yang digunakan untuk menemukan dan mengenali arsip.</p></div>
-                            <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                            <div class="grid min-w-0 gap-3 sm:grid-cols-2">
                                 @foreach([
                                     ['Nomor dokumen', $detail->source?->document_number ?? null, 'file'],
                                     ['Kode klasifikasi', $detail->classification_code, 'folder'],
@@ -151,7 +157,7 @@
                                     ['Masa retensi', $detail->retention_until?->translatedFormat('d F Y'), 'clock'],
                                     ['Terakhir diperbarui', \App\Support\LocalTime::format($detail->updated_at, 'd M Y, H:i'), 'chart'],
                                 ] as [$label, $value, $icon])
-                                    <article class="rounded-2xl border border-stone-100 bg-stone-50/60 p-4"><span class="grid h-9 w-9 place-items-center rounded-xl bg-white text-emerald-600 shadow-sm ring-1 ring-stone-100"><x-icon :name="$icon" class="h-4 w-4" /></span><p class="mt-3 text-xs font-bold uppercase tracking-[0.08em] text-stone-400">{{ $label }}</p><p class="mt-1 break-words font-bold leading-6 text-stone-800">{{ $value ?: 'Belum diisi' }}</p></article>
+                                    <article class="min-w-0 rounded-2xl border border-stone-100 bg-stone-50/60 p-4"><span class="grid h-9 w-9 place-items-center rounded-xl bg-white text-emerald-600 shadow-sm ring-1 ring-stone-100"><x-icon :name="$icon" class="h-4 w-4" /></span><p class="mt-3 text-xs font-bold uppercase tracking-[0.08em] text-stone-400">{{ $label }}</p><p class="mt-1 break-normal font-bold leading-6 text-stone-800">{{ $value ?: 'Belum diisi' }}</p></article>
                                 @endforeach
                             </div>
                             <article class="rounded-2xl border border-stone-100 p-5"><h4 class="font-bold text-stone-900">Deskripsi Dokumen</h4><p class="mt-2 whitespace-pre-line text-sm leading-7 text-stone-600">{{ $detail->description ?: 'Belum ada deskripsi untuk dokumen ini.' }}</p></article>
