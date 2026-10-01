@@ -5,7 +5,9 @@ namespace Tests\Feature;
 use App\Actions\AuthenticatePortalUser;
 use App\Livewire\Dashboard;
 use App\Livewire\UserManagement;
+use App\Models\Institution;
 use App\Models\Permission;
+use App\Models\Regency;
 use App\Models\Resident;
 use App\Models\Role;
 use App\Models\User;
@@ -87,6 +89,42 @@ class UserManagementTest extends TestCase
         $this->assertSame($resident->village_id, $user->scope_id);
         $this->assertTrue($user->roles->contains('code', 'operator_desa'));
         $this->assertDatabaseHas('user_activity_logs', ['action' => 'USER_CREATED', 'subject_user_id' => $user->id]);
+    }
+
+    public function test_super_admin_creates_an_agency_account_with_institution_and_regency_scope(): void
+    {
+        $this->actingAs(User::query()->where('username', 'super_admin')->firstOrFail());
+        $institution = Institution::query()->where('code', 'dinas_pupr')->firstOrFail();
+        $regency = Regency::query()->where('code', '73.12')->firstOrFail();
+
+        Livewire::test(UserManagement::class, ['section' => 'user_accounts'])
+            ->call('openCreate')
+            ->set('userForm.name', 'Petugas PUPR Kabupaten')
+            ->set('userForm.email', 'petugas.pupr@example.test')
+            ->set('userForm.username', 'petugas_pupr_kabupaten')
+            ->set('userForm.password', 'password-baru')
+            ->set('userForm.role_code', 'petugas_dinas')
+            ->set('userForm.scope_id', $regency->id)
+            ->call('save')
+            ->assertHasErrors(['userForm.institution_id']);
+
+        Livewire::test(UserManagement::class, ['section' => 'user_accounts'])
+            ->call('openCreate')
+            ->set('userForm.name', 'Petugas PUPR Kabupaten')
+            ->set('userForm.email', 'petugas.pupr@example.test')
+            ->set('userForm.username', 'petugas_pupr_kabupaten')
+            ->set('userForm.password', 'password-baru')
+            ->set('userForm.role_code', 'petugas_dinas')
+            ->set('userForm.scope_id', $regency->id)
+            ->call('selectInstitution', $institution->id)
+            ->call('save')
+            ->assertHasNoErrors();
+
+        $user = User::query()->where('username', 'petugas_pupr_kabupaten')->firstOrFail();
+        $this->assertSame('regency', $user->scope_type);
+        $this->assertSame($regency->id, $user->scope_id);
+        $this->assertSame($institution->id, $user->institution_id);
+        $this->assertSame('regency', app(AuthenticatePortalUser::class)->resolvePortal($user->load('roles'))[1]);
     }
 
     public function test_one_resident_cannot_be_linked_to_multiple_accounts(): void

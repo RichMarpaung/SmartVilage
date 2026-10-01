@@ -18,14 +18,19 @@
         dropdownStyle: '',
         updateDropdownPosition() {
             const rect = this.$refs.trigger.getBoundingClientRect();
-            const availableHeight = Math.max(120, window.innerHeight - rect.bottom - 24);
-            this.dropdownStyle = `left: ${rect.left}px; top: ${rect.bottom + 8}px; width: ${rect.width}px; max-height: ${Math.min(288, availableHeight)}px`;
+            const below = window.innerHeight - rect.bottom - 16;
+            const above = rect.top - 16;
+            const placeAbove = below < 160 && above > below;
+            const height = Math.min(288, Math.max(80, placeAbove ? above : below));
+            const top = placeAbove ? Math.max(8, rect.top - height - 8) : rect.bottom + 8;
+            this.dropdownStyle = `left: ${rect.left}px; top: ${top}px; width: ${rect.width}px; max-height: ${height}px`;
         },
     }"
     x-init="$watch('open', value => value && $nextTick(() => updateDropdownPosition()))"
     @click.outside="open = false"
     @resize.window="open && updateDropdownPosition()"
     @scroll.window="open && updateDropdownPosition()"
+    @scroll.document.capture="open && updateDropdownPosition()"
     class="relative min-w-0"
 >
     <label class="block">

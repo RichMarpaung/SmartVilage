@@ -16,6 +16,7 @@ use Illuminate\Notifications\Notifiable;
 
 #[Fillable([
     'resident_id',
+    'institution_id',
     'name',
     'email',
     'email_verified_at',
@@ -59,6 +60,11 @@ class User extends Authenticatable
     public function resident(): BelongsTo
     {
         return $this->belongsTo(Resident::class);
+    }
+
+    public function institution(): BelongsTo
+    {
+        return $this->belongsTo(Institution::class);
     }
 
     public function masyarakat(): BelongsTo

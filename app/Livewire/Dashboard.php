@@ -537,6 +537,10 @@ class Dashboard extends Component
             $children[] = ['key' => 'complaint_reports', 'label' => 'Laporan', 'icon' => 'chart'];
         }
 
+        if ($this->hasPermission('pengaduan.configure')) {
+            $children[] = ['key' => 'complaint_settings', 'label' => 'Pengaturan Tujuan & SLA', 'icon' => 'settings'];
+        }
+
         return ['key' => 'complaints', 'label' => 'Pengaduan Masyarakat', 'icon' => 'bell', 'children' => $children];
     }
 

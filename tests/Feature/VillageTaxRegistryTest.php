@@ -2,7 +2,10 @@
 
 namespace Tests\Feature;
 
+use App\Actions\ManageVillageLandParcel;
+use App\Actions\ManageVillageLandRegistry;
 use App\Actions\ManageVillageTaxRegistry;
+use App\Livewire\VillageTaxWorkspace;
 use App\Models\Resident;
 use App\Models\User;
 use App\Models\Village;
@@ -10,8 +13,10 @@ use App\Models\VillageTaxObject;
 use App\Models\VillageTaxObjectClassification;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Validation\ValidationException;
+use Livewire\Livewire;
 use Tests\TestCase;
 
 class VillageTaxRegistryTest extends TestCase
@@ -111,6 +116,51 @@ class VillageTaxRegistryTest extends TestCase
 
         $this->activate('admin_kecamatan');
         $this->getJson(route('village-tax.map'))->assertOk()->assertJsonPath('mode', 'aggregate')->assertJsonMissing(['nik' => $resident->nik]);
+    }
+
+    public function test_object_map_displays_linked_parcel_and_survey_starts_at_object_location(): void
+    {
+        [$object] = $this->createObjectFixture();
+        $actor = auth()->user();
+        $parcel = app(ManageVillageLandParcel::class)->create($actor, [
+            'village_id' => $actor->scope_id, 'parcel_number' => 'GIS-TAX-01', 'owner_type' => 'STATE', 'total_area_sqm' => 100,
+        ], [['right_type' => 'HM', 'area_sqm' => 100]], [['use_type' => 'HOUSING', 'area_sqm' => 100]]);
+        $polygon = ['type' => 'Polygon', 'coordinates' => [[[120.1, -4.2], [120.101, -4.2], [120.101, -4.199], [120.1, -4.2]]]];
+        app(ManageVillageLandRegistry::class)->recordGeometry($actor, $parcel, $polygon, 'GPS');
+
+        Livewire::test(VillageTaxWorkspace::class)
+            ->call('showSection', 'map')->assertSee('Peta Objek Pajak')
+            ->call('showObjectMap', $object->uid)
+            ->set('parcelSearch', 'GIS-TAX')->assertViewHas('parcelOptions', fn ($options) => count($options) === 1)
+            ->call('linkMapParcel', (string) $parcel->id)
+            ->assertViewHas('mapGeoJson', fn ($geojson) => count($geojson['features']) === 2 && $geojson['features'][1]['geometry'] === $polygon)
+            ->call('openSurveyForm', $object->uid)
+            ->assertSet('mapObjectUid', null)
+            ->assertSet('survey.latitude', $object->latitude)
+            ->assertSet('survey.longitude', $object->longitude);
+        $this->assertDatabaseHas('village_tax_object_land_links', ['tax_object_id' => $object->id, 'village_land_parcel_id' => $parcel->id]);
+    }
+
+    public function test_object_map_rejects_out_of_scope_object(): void
+    {
+        [$object] = $this->createObjectFixture();
+        $other = $object->replicate(['uid', 'object_number']);
+        $other->village_id = Village::query()->whereKeyNot($object->village_id)->firstOrFail()->id;
+        $other->object_number = 'OTHER-GIS';
+        $other->save();
+
+        $this->getJson(route('village-tax.map', ['south' => -90, 'north' => 90, 'west' => -180, 'east' => 180]))
+            ->assertOk()->assertJsonCount(1, 'features')->assertJsonMissing(['uid' => $other->uid]);
+        $this->expectException(ModelNotFoundException::class);
+        Livewire::test(VillageTaxWorkspace::class)->call('showObjectMap', $other->uid);
+    }
+
+    public function test_regional_monitor_cannot_open_object_map_or_receive_map_center(): void
+    {
+        [$object] = $this->createObjectFixture();
+        $this->activate('admin_kecamatan');
+        Livewire::test(VillageTaxWorkspace::class)->call('showSection', 'map')->assertViewHas('mapCenter', null)
+            ->call('showObjectMap', $object->uid)->assertForbidden();
     }
 
     public function test_taxpayer_report_masks_identifier_without_identity_permission(): void

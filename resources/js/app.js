@@ -107,6 +107,80 @@ document.addEventListener('alpine:init', () => {
         destroy() { this.map?.remove(); },
     }));
 
+    Alpine.data('taxObjectMap', (options) => ({
+        map: null,
+        layers: null,
+        request: null,
+        timer: null,
+        message: 'Memuat lokasi objek…',
+
+        init() {
+            this.map = makeBaseMap(this.$refs.map, options);
+            this.layers = L.geoJSON(null, {
+                pointToLayer: (_feature, latlng) => L.circleMarker(latlng, {
+                    radius: 7, color: '#fff', weight: 2, fillColor: '#059669', fillOpacity: 0.9,
+                }),
+                onEachFeature: (feature, layer) => {
+                    const popup = document.createElement('div');
+                    const title = document.createElement('strong');
+                    title.textContent = feature.properties.object_number;
+                    const text = document.createElement('p');
+                    text.textContent = feature.properties.name;
+                    const button = document.createElement('button');
+                    button.type = 'button';
+                    button.className = 'mt-2 font-semibold text-emerald-700';
+                    button.textContent = 'Lihat peta bidang terkait';
+                    button.addEventListener('click', () => this.$wire.showObjectMap(feature.properties.uid));
+                    popup.append(title, text, button);
+                    layer.bindPopup(popup);
+                },
+            }).addTo(this.map);
+            this.map.on('moveend', () => {
+                this.request?.abort();
+                clearTimeout(this.timer);
+                this.timer = setTimeout(() => this.loadObjects(), 250);
+            });
+            this.loadObjects();
+            setTimeout(() => this.map?.invalidateSize(), 100);
+        },
+
+        async loadObjects() {
+            this.request?.abort();
+            const request = new AbortController();
+            this.request = request;
+            const bounds = this.map.getBounds();
+            const url = new URL(options.url, window.location.origin);
+            Object.entries({ south: bounds.getSouth(), north: bounds.getNorth(), west: bounds.getWest(), east: bounds.getEast() })
+                .forEach(([key, value]) => url.searchParams.set(key, Math.max(key === 'south' || key === 'north' ? -90 : -180, Math.min(key === 'south' || key === 'north' ? 90 : 180, value))));
+            this.message = 'Memuat lokasi objek…';
+            try {
+                const response = await fetch(url, { signal: request.signal, headers: { Accept: 'application/json' } });
+                if (!response.ok) throw new Error('Gagal memuat peta');
+                const data = await response.json();
+                if (request.signal.aborted) return;
+                this.layers.clearLayers();
+                if (data.mode === 'aggregate') {
+                    const total = data.villages.reduce((sum, village) => sum + Number(village.total), 0);
+                    this.message = `${total} objek berkoordinat dalam cakupan wilayah. Akun Anda dapat melihat ringkasan wilayah.`;
+                } else {
+                    this.layers.addData(data);
+                    this.message = data.features.length ? `${data.features.length} objek pada area peta${data.features.length === 2000 ? '. Perbesar peta untuk melihat area yang lebih kecil.' : '.'}` : 'Belum ada objek berkoordinat pada area ini. Geser atau perkecil peta.';
+                }
+            } catch (error) {
+                if (error.name !== 'AbortError') {
+                    this.layers.clearLayers();
+                    this.message = 'Peta objek gagal dimuat. Geser peta untuk mencoba kembali.';
+                }
+            }
+        },
+
+        destroy() {
+            clearTimeout(this.timer);
+            this.request?.abort();
+            this.map?.remove();
+        },
+    }));
+
     Alpine.data('leafletCoordinatePicker', (options) => ({
         latitude: options.latitude,
         longitude: options.longitude,
@@ -154,7 +228,12 @@ document.addEventListener('alpine:init', () => {
         },
 
         updateMarker(shouldPan = true) {
-            if (this.syncing || !this.validCoordinate()) return;
+            if (this.syncing) return;
+            if (!this.validCoordinate()) {
+                this.marker?.remove();
+                this.marker = null;
+                return;
+            }
             const point = [Number(this.latitude), Number(this.longitude)];
 
             if (!this.marker) {

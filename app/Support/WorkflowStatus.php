@@ -49,6 +49,19 @@ class WorkflowStatus
         ];
 
         return [
+            'complaint' => [
+                'DRAFT' => self::item('Draf', 'Pengaduan belum diajukan.', 'stone'),
+                'SUBMITTED' => self::item('Diajukan', 'Menunggu verifikasi pengaduan normal.', 'amber'),
+                'REVISION_REQUIRED' => self::item('Perlu Perbaikan', 'Pelapor perlu memperbaiki data pengaduan.', 'rose'),
+                'VERIFIED' => self::item('Terverifikasi', 'Pengaduan sudah diverifikasi dan menunggu penugasan.', 'sky'),
+                'ASSIGNED' => self::item('Ditugaskan', 'Pengaduan sudah diteruskan ke penerima sesuai tugasnya.', 'sky'),
+                'IN_PROGRESS' => self::item('Ditindaklanjuti', 'Penerima sedang menangani pengaduan.', 'sky'),
+                'RESOLVED' => self::item('Diselesaikan', 'Semua tugas penerima selesai, menunggu penutupan pengaduan.', 'emerald'),
+                'CLOSED' => self::item('Ditutup', 'Pengaduan selesai dan sudah ditutup.', 'emerald'),
+                'REOPENED' => self::item('Dibuka Kembali', 'Pengaduan perlu ditindaklanjuti kembali oleh penerima.', 'amber'),
+                'REJECTED' => self::item('Ditolak', 'Pengaduan ditolak berdasarkan catatan pemeriksa.', 'rose'),
+                'CANCELLED' => self::item('Dibatalkan', 'Pengajuan pengaduan sudah dibatalkan.', 'stone'),
+            ],
             'public_service' => $service,
             'population_letter' => $service,
             'population_change' => [

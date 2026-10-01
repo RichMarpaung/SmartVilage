@@ -132,3 +132,21 @@
         }
     }
 }
+
+@keyframes complaint-ticker {
+    from { transform: translateX(0); }
+    to { transform: translateX(-50%); }
+}
+
+.complaint-ticker-track {
+    animation: complaint-ticker 45s linear infinite;
+}
+
+.complaint-ticker-track:hover,
+.complaint-ticker-track:focus-within {
+    animation-play-state: paused !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .complaint-ticker-track { animation: none; }
+}

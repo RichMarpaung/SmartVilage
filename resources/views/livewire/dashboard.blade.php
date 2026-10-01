@@ -143,6 +143,7 @@
 
             {{-- Area konten: satu-satunya bagian yang scroll --}}
             <div class="flex-1 p-4 sm:p-6 lg:p-8">
+                @if(auth()->user()?->hasPermission('pengaduan.view'))<livewire:emergency-complaint-ticker />@endif
                 @if ($activePage === 'dashboard')
                 @if ($role !== 'citizen' && auth()->check())
                     <livewire:executive-summary />
@@ -351,6 +352,8 @@
                     <livewire:social-assistance-workspace :section="$activePage" :key="$activePage" />
                 @elseif (str_starts_with($activePage, 'stunting_'))
                     <livewire:stunting-workspace :section="$activePage" :key="$activePage" />
+                @elseif ($activePage === 'complaint_settings')
+                    <livewire:complaint-routing-settings />
                 @elseif (str_starts_with($activePage, 'complaint_') || str_starts_with($activePage, 'citizen_complaints_'))
                     <livewire:complaint-workspace :section="$activePage" :key="$activePage" />
                 @elseif (in_array($activePage, ['finance_budget', 'finance_receipts', 'finance_expenses', 'finance_cash_book', 'finance_reports']))

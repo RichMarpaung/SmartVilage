@@ -3,10 +3,12 @@
 namespace App\Livewire;
 
 use App\Actions\AttachComplaintFile;
+use App\Actions\ConfigureComplaintRouting;
 use App\Actions\ManageComplaint;
 use App\Actions\ManageComplaintReferral;
 use App\Models\Complaint;
 use App\Models\ComplaintCategory;
+use App\Models\ComplaintRoutingRule;
 use App\Models\Resident;
 use App\Models\User;
 use App\Support\ComplaintScope;
@@ -35,6 +37,8 @@ class ComplaintWorkspace extends Component
     public string $search = '';
 
     public string $statusFilter = '';
+
+    public string $urgencyFilter = '';
 
     public int $page = 1;
 
@@ -90,6 +94,12 @@ class ComplaintWorkspace extends Component
         $this->villageId = $village->id;
         $this->villageSearch = $village->name;
         $this->selectedVillageLabel = $village->name;
+        if ($this->formOpen && ! $this->editingUid) {
+            $this->form['village_id'] = $village->id;
+            $this->form['complaint_category_id'] = '';
+            $this->form['reporter_resident_id'] = null;
+            $this->residentSearch = '';
+        }
         $this->page = 1;
     }
 
@@ -101,10 +111,21 @@ class ComplaintWorkspace extends Component
 
         $this->villageId = null;
         $this->selectedVillageLabel = '';
+        if ($this->formOpen && ! $this->editingUid) {
+            $this->form['village_id'] = null;
+            $this->form['complaint_category_id'] = '';
+            $this->form['reporter_resident_id'] = null;
+            $this->residentSearch = '';
+        }
         $this->page = 1;
     }
 
     public function updatedSearch(): void
+    {
+        $this->page = 1;
+    }
+
+    public function updatedUrgencyFilter(): void
     {
         $this->page = 1;
     }
@@ -126,8 +147,8 @@ class ComplaintWorkspace extends Component
 
     public function openCreate(): void
     {
-        abort_unless($this->villageId, 422);
         abort_unless($this->user()->hasPermission($this->user()->isCitizen() ? 'pengaduan.submit' : 'pengaduan.register'), 403);
+        $this->resetValidation();
         $this->editingUid = null;
         $this->detailUid = null;
         $this->residentSearch = '';
@@ -135,12 +156,20 @@ class ComplaintWorkspace extends Component
         $this->form = [
             'village_id' => $this->villageId, 'reporter_user_id' => $this->user()->isCitizen() ? $this->user()->id : null,
             'reporter_resident_id' => $this->user()->isCitizen() ? $this->user()->resident_id : null,
-            'submission_channel' => $this->user()->isCitizen() ? 'PORTAL' : 'COUNTER', 'type' => 'COMPLAINT',
-            'complaint_category_id' => '', 'priority' => 'NORMAL', 'confidentiality' => 'NORMAL',
+            'submission_channel' => $this->user()->isCitizen() ? 'PORTAL' : 'COUNTER', 'type' => 'COMPLAINT', 'urgency' => 'NORMAL',
+            'complaint_category_id' => '', 'confidentiality' => 'NORMAL',
             'title' => '', 'description' => '', 'hamlet_id' => '', 'neighborhood_unit_id' => '',
             'location_text' => '', 'latitude' => '', 'longitude' => '',
         ];
         $this->formOpen = true;
+    }
+
+    public function updatedFormComplaintCategoryId(): void
+    {
+        $category = ComplaintCategory::query()->where('is_active', true)
+            ->where(fn ($q) => $q->whereNull('village_id')->orWhere('village_id', $this->villageId))
+            ->find($this->form['complaint_category_id'] ?? null);
+        $this->form['urgency'] = $category?->default_priority === 'URGENT' ? 'EMERGENCY' : 'NORMAL';
     }
 
     public function openEdit(string $uid): void
@@ -149,7 +178,7 @@ class ComplaintWorkspace extends Component
         abort_unless(in_array($record->status, ['DRAFT', 'REVISION_REQUIRED'], true), 409);
         abort_unless($this->user()->hasPermission($this->user()->isCitizen() ? 'pengaduan.submit' : 'pengaduan.register'), 403);
         $this->editingUid = $uid;
-        $this->form = $record->only(['village_id', 'reporter_user_id', 'reporter_resident_id', 'submission_channel', 'type', 'complaint_category_id', 'priority', 'confidentiality', 'title', 'description', 'hamlet_id', 'neighborhood_unit_id', 'location_text', 'latitude', 'longitude']);
+        $this->form = $record->only(['village_id', 'reporter_user_id', 'reporter_resident_id', 'submission_channel', 'type', 'urgency', 'complaint_category_id', 'confidentiality', 'title', 'description', 'hamlet_id', 'neighborhood_unit_id', 'location_text', 'latitude', 'longitude']);
         $this->residentSearch = $record->reporterResident?->full_name ?? '';
         $this->formOpen = true;
     }
@@ -174,8 +203,8 @@ class ComplaintWorkspace extends Component
 
     public function submit(string $uid, ManageComplaint $action): void
     {
-        $action->submit($this->user(), $this->record($uid));
-        $this->success('Pengaduan berhasil diajukan dan nomor tiket diterbitkan.');
+        $record = $action->submit($this->user(), $this->record($uid));
+        $this->success($record->urgency === 'EMERGENCY' ? 'Pengaduan darurat berhasil diajukan dan langsung diteruskan ke seluruh penerima kategori.' : 'Pengaduan berhasil diajukan untuk verifikasi.');
     }
 
     public function showDetail(string $uid): void
@@ -190,7 +219,7 @@ class ComplaintWorkspace extends Component
 
     public function openAction(string $uid, string $type): void
     {
-        $this->record($uid);
+        $record = $this->record($uid);
         abort_unless(in_array($type, ['verify', 'revision', 'reject', 'assign', 'follow_up', 'resolve', 'close', 'reopen', 'cancel', 'referral', 'rate'], true), 404);
         $this->detailUid = $uid;
         $this->actionType = $type;
@@ -202,13 +231,19 @@ class ComplaintWorkspace extends Component
             'rate' => ['rating' => 5, 'review' => '', 'improvement_suggestion' => ''],
             default => ['notes' => ''],
         };
+        if (in_array($type, ['follow_up', 'resolve'], true)) {
+            $assignments = $record->assignments()->whereIn('status', ['PENDING', 'READ', 'IN_PROGRESS'])->get();
+            $selected = $assignments->firstWhere('to_user_id', $this->user()->id)
+                ?: ($this->user()->hasPermission('pengaduan.assign') ? $assignments->first() : null);
+            $this->actionForm['complaint_assignment_id'] = $selected?->id;
+        }
         $this->actionOpen = true;
     }
 
     public function selectAssignee(int $id): void
     {
         $user = User::query()->where('is_active', true)->findOrFail($id);
-        abort_unless($user->hasPermission('pengaduan.follow_up') && (int) $user->scope_id === (int) $this->villageId, 422);
+        abort_unless($this->villageId && app(ConfigureComplaintRouting::class)->eligible($user, $this->villageId), 422);
         $this->actionForm['to_user_id'] = $user->id;
         $this->assigneeSearch = $user->name;
     }
@@ -225,7 +260,7 @@ class ComplaintWorkspace extends Component
             'reject' => $action->review($this->user(), $record, 'REJECTED', $this->actionForm['notes'] ?? null),
             'assign' => $action->assign($this->user(), $record, (int) ($this->actionForm['to_user_id'] ?? 0), (string) ($this->actionForm['instruction'] ?? ''), $this->actionForm['due_at'] ?? null),
             'follow_up' => $action->followUp($this->user(), $record, $this->actionForm),
-            'resolve' => $action->resolve($this->user(), $record, (string) ($this->actionForm['notes'] ?? '')),
+            'resolve' => $action->resolve($this->user(), $record, (string) ($this->actionForm['notes'] ?? ''), isset($this->actionForm['complaint_assignment_id']) ? (int) $this->actionForm['complaint_assignment_id'] : null),
             'close' => $action->close($this->user(), $record),
             'reopen' => $action->reopen($this->user(), $record, (string) ($this->actionForm['notes'] ?? '')),
             'cancel' => $action->cancel($this->user(), $record, (string) ($this->actionForm['notes'] ?? '')),
@@ -242,9 +277,16 @@ class ComplaintWorkspace extends Component
         abort_unless($this->user()->hasPermission('pengaduan.view'), 403);
         abort_unless(in_array($this->section, $this->sections(), true), 404);
         $table = $this->table();
-        $detail = $this->detailUid ? $this->record($this->detailUid)->load(['category', 'reporterResident', 'currentAssignment.assignee', 'events', 'followUps', 'attachments', 'referrals', 'rating']) : null;
+        $detail = $this->detailUid ? $this->record($this->detailUid)->load(['category', 'reporterResident', 'currentAssignment.assignee', 'assignments.assignee', 'assignments.institution', 'events', 'followUps', 'attachments', 'referrals', 'rating']) : null;
+
+        $routing = $this->formOpen ? ComplaintRoutingRule::query()->with(['recipients.user', 'recipients.institution'])
+            ->where('village_id', $this->villageId)->where('complaint_category_id', $this->form['complaint_category_id'] ?? null)
+            ->where('urgency', $this->form['urgency'] ?? 'NORMAL')->where('is_active', true)->first() : null;
 
         return view('livewire.complaint-workspace', [
+            'routing' => $routing,
+            'canActOnAssignment' => $detail && $detail->assignments->contains(fn ($assignment) => in_array($assignment->status, ['PENDING', 'READ', 'IN_PROGRESS'], true)
+                && ((int) $assignment->to_user_id === (int) $this->user()->id || $this->user()->hasPermission('pengaduan.assign'))),
             ...$table, 'detail' => $detail,
             'categories' => ComplaintCategory::query()->where('is_active', true)->where(fn (Builder $q) => $q->whereNull('village_id')->orWhere('village_id', $this->villageId))->orderBy('name')->get(),
             'villageOptions' => $this->villageOptions($scope),
@@ -287,10 +329,11 @@ class ComplaintWorkspace extends Component
 
     private function table(): array
     {
-        $query = app(ComplaintScope::class)->apply($this->user(), Complaint::query())->with(['category', 'reporterResident', 'currentAssignment.assignee']);
+        $query = app(ComplaintScope::class)->apply($this->user(), Complaint::query())->with(['category', 'reporterResident', 'currentAssignment.assignee', 'assignments']);
         if ($this->villageId) {
             $query->where('village_id', $this->villageId);
         }
+        $query->when($this->urgencyFilter, fn (Builder $q) => $q->where('urgency', $this->urgencyFilter));
         $query->when($this->statusFilter, fn (Builder $q) => $q->where('status', $this->statusFilter))
             ->when($this->search, fn (Builder $q) => $q->where(fn (Builder $search) => $search->where('ticket_number', 'like', '%'.$this->search.'%')->orWhere('title', 'like', '%'.$this->search.'%')));
         if ($this->section === 'complaint_verification') {
@@ -344,9 +387,10 @@ class ComplaintWorkspace extends Component
             return collect();
         }
 
-        return User::query()->where('is_active', true)->where('scope_type', 'village')->where('scope_id', $this->villageId)->where('name', 'like', '%'.$this->assigneeSearch.'%')
-            ->whereHas('roles.permissions', fn (Builder $q) => $q->where('code', 'pengaduan.follow_up'))->limit(10)->get()
-            ->map(fn (User $user) => ['value' => $user->id, 'label' => $user->name, 'description' => $user->roles()->pluck('name')->join(', ')]);
+        return User::query()->with('institution')->where('is_active', true)->where('name', 'like', '%'.$this->assigneeSearch.'%')
+            ->whereHas('roles.permissions', fn (Builder $q) => $q->where('code', 'pengaduan.follow_up'))->limit(50)->get()
+            ->filter(fn (User $user) => app(ConfigureComplaintRouting::class)->eligible($user, $this->villageId))->take(10)
+            ->map(fn (User $user) => ['value' => $user->id, 'label' => $user->name, 'description' => $user->institution?->name ?? $user->roles()->pluck('name')->join(', ')])->values();
     }
 
     private function villageOptions(ComplaintScope $scope): array

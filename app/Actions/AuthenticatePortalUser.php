@@ -31,6 +31,7 @@ class AuthenticatePortalUser
                 'operator_desa',
                 'petugas_loket',
                 'operator_pelayanan',
+                'petugas_pengaduan_demo',
                 'ketua_rt',
                 'ketua_rw',
                 'direktur_bumdes',
@@ -64,7 +65,7 @@ class AuthenticatePortalUser
         ],
         'regency' => [
             'label' => 'Kabupaten',
-            'allowed_roles' => ['admin_kabupaten', 'dinas_umkm'],
+            'allowed_roles' => ['admin_kabupaten', 'dinas_umkm', 'petugas_dinas'],
         ],
     ];
 

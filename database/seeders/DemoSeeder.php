@@ -17,5 +17,9 @@ class DemoSeeder extends Seeder
             ResidentSeeder::class,
             UserSeeder::class,
         ]);
+
+        if (app()->environment('local')) {
+            $this->call(ComplaintRoutingDemoSeeder::class);
+        }
     }
 }

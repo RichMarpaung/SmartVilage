@@ -6,6 +6,7 @@ use App\Models\Complaint;
 use App\Models\ComplaintAssignment;
 use App\Models\ComplaintCategory;
 use App\Models\ComplaintRating;
+use App\Models\ComplaintRoutingRule;
 use App\Models\Resident;
 use App\Models\User;
 use App\Support\ComplaintScope;
@@ -17,36 +18,44 @@ class ManageComplaint
 {
     private const TYPES = ['COMPLAINT', 'ASPIRATION', 'SUGGESTION', 'CRITICISM', 'INFORMATION_REQUEST'];
 
-    private const PRIORITIES = ['LOW', 'NORMAL', 'HIGH', 'URGENT'];
-
     public function __construct(private readonly ComplaintScope $scope, private readonly RecordUserActivity $activity) {}
 
     public function saveDraft(User $actor, array $payload, ?Complaint $complaint = null): Complaint
     {
         abort_unless($actor->hasPermission($actor->isCitizen() ? 'pengaduan.submit' : 'pengaduan.register'), 403);
+        foreach (['reporter_user_id', 'reporter_resident_id', 'hamlet_id', 'neighborhood_unit_id', 'latitude', 'longitude', 'location_text'] as $field) {
+            if (array_key_exists($field, $payload) && $payload[$field] === '') {
+                $payload[$field] = null;
+            }
+        }
         $data = validator($payload, [
             'village_id' => ['required', 'integer', 'exists:villages,id'],
             'reporter_user_id' => ['nullable', 'integer', 'exists:users,id'],
             'reporter_resident_id' => ['nullable', 'integer', 'exists:residents,id'],
             'submission_channel' => ['required', Rule::in(['PORTAL', 'COUNTER', 'PHONE', 'LETTER', 'OTHER'])],
             'type' => ['required', Rule::in(self::TYPES)],
+            'urgency' => ['sometimes', 'required', Rule::in(['NORMAL', 'EMERGENCY'])],
             'complaint_category_id' => ['required', 'integer', 'exists:complaint_categories,id'],
-            'priority' => ['required', Rule::in(self::PRIORITIES)],
             'confidentiality' => ['required', Rule::in(['NORMAL', 'CONFIDENTIAL'])],
             'title' => ['required', 'string', 'min:5', 'max:255'],
             'description' => ['required', 'string', 'min:10', 'max:10000'],
             'hamlet_id' => ['nullable', 'integer', 'exists:hamlets,id'],
             'neighborhood_unit_id' => ['nullable', 'integer', 'exists:neighborhood_units,id'],
             'location_text' => ['nullable', 'string', 'max:2000'],
-            'latitude' => ['nullable', 'numeric', 'between:-90,90'],
-            'longitude' => ['nullable', 'numeric', 'between:-180,180'],
+            'latitude' => ['nullable', 'numeric', 'between:-90,90', 'required_with:longitude'],
+            'longitude' => ['nullable', 'numeric', 'between:-180,180', 'required_with:latitude'],
         ])->validate();
 
         abort_unless($this->scope->villages($actor)->whereKey($data['village_id'])->exists(), 403);
         $category = ComplaintCategory::query()->where('is_active', true)
             ->where(fn ($q) => $q->whereNull('village_id')->orWhere('village_id', $data['village_id']))
             ->findOrFail($data['complaint_category_id']);
-        if ($category->requires_location && empty($data['location_text']) && (empty($data['latitude']) || empty($data['longitude']))) {
+        $data['urgency'] ??= 'NORMAL';
+        if ($category->default_priority === 'URGENT') {
+            $data['urgency'] = 'EMERGENCY';
+        }
+        $data['priority'] = $data['urgency'] === 'EMERGENCY' ? 'URGENT' : $category->default_priority;
+        if ($category->requires_location && blank($data['location_text'] ?? null) && (! isset($data['latitude']) || ! isset($data['longitude']))) {
             throw ValidationException::withMessages(['location_text' => 'Lokasi wajib diisi untuk kategori ini.']);
         }
 
@@ -75,6 +84,8 @@ class ManageComplaint
             $record->fill($data);
             $record->verification_sla_hours = $category->verification_sla_hours;
             $record->resolution_sla_hours = $category->resolution_sla_hours;
+            $record->response_sla_minutes = $category->verification_sla_hours * 60;
+            $record->resolution_sla_minutes = $category->resolution_sla_hours * 60;
             $record->status = $record->exists ? $record->status : 'DRAFT';
             $record->created_by ??= $actor->id;
             $record->updated_by = $actor->id;
@@ -92,19 +103,31 @@ class ManageComplaint
     {
         abort_unless($actor->hasPermission($actor->isCitizen() ? 'pengaduan.submit' : 'pengaduan.register'), 403);
 
-        return $this->transitionLocked($actor, $complaint, ['DRAFT', 'REVISION_REQUIRED'], 'SUBMITTED', 'SUBMITTED', function (Complaint $record) use ($actor): void {
-            if ($actor->isCitizen()) {
-                abort_unless((int) $record->reporter_user_id === (int) $actor->id, 403);
-            }
-            $now = now();
-            $record->ticket_number ??= $this->nextTicketNumber((int) $record->village_id);
-            $record->received_at ??= $now;
-            $record->submitted_at = $now;
-            $record->verification_due_at = $now->copy()->addHours($record->verification_sla_hours);
-            if ($record->sla_paused_at) {
-                $record->sla_paused_seconds += $record->sla_paused_at->diffInSeconds($now);
-            }
-            $record->sla_paused_at = null;
+        return DB::transaction(function () use ($actor, $complaint): Complaint {
+            $record = $this->transitionLocked($actor, $complaint, ['DRAFT', 'REVISION_REQUIRED'], 'SUBMITTED', 'SUBMITTED', function (Complaint $record) use ($actor): void {
+                if ($actor->isCitizen()) {
+                    abort_unless((int) $record->reporter_user_id === (int) $actor->id, 403);
+                }
+                $rule = ComplaintRoutingRule::query()->where('village_id', $record->village_id)
+                    ->where('complaint_category_id', $record->complaint_category_id)->where('urgency', $record->urgency)->where('is_active', true)->first();
+                if ($rule) {
+                    $record->response_sla_minutes = $rule->response_sla_minutes;
+                    $record->resolution_sla_minutes = $rule->resolution_sla_minutes;
+                }
+                $now = now();
+                $record->ticket_number ??= $this->nextTicketNumber((int) $record->village_id);
+                $record->received_at ??= $now;
+                $record->submitted_at = $now;
+                $record->verification_due_at = $now->copy()->addHours($record->verification_sla_hours);
+                $record->response_due_at = $now->copy()->addMinutes($record->response_sla_minutes ?? $record->verification_sla_hours * 60);
+                $record->resolution_due_at = $now->copy()->addMinutes($record->resolution_sla_minutes ?? $record->resolution_sla_hours * 60);
+                if ($record->sla_paused_at) {
+                    $record->sla_paused_seconds += $record->sla_paused_at->diffInSeconds($now);
+                }
+                $record->sla_paused_at = null;
+            });
+
+            return $record->urgency === 'EMERGENCY' ? app(DispatchComplaint::class)->handle($actor, $record) : $record;
         });
     }
 
@@ -121,14 +144,18 @@ class ManageComplaint
             'REJECTED' => ['SUBMITTED', 'VERIFIED'],
         };
 
-        return $this->transitionLocked($actor, $complaint, $from, $target, $target, function (Complaint $record) use ($target): void {
-            if ($target === 'VERIFIED') {
-                $record->verified_at = now();
-                $record->resolution_due_at = now()->addHours($record->resolution_sla_hours);
-            } elseif ($target === 'REVISION_REQUIRED') {
-                $record->sla_paused_at = now();
-            }
-        }, $notes);
+        return DB::transaction(function () use ($actor, $complaint, $from, $target, $notes): Complaint {
+            $record = $this->transitionLocked($actor, $complaint, $from, $target, $target, function (Complaint $record) use ($target): void {
+                if ($target === 'VERIFIED') {
+                    $record->verified_at = now();
+                    $record->resolution_due_at ??= now()->addMinutes($record->resolution_sla_minutes ?? $record->resolution_sla_hours * 60);
+                } elseif ($target === 'REVISION_REQUIRED') {
+                    $record->sla_paused_at = now();
+                }
+            }, $notes);
+
+            return $target === 'VERIFIED' ? app(DispatchComplaint::class)->handle($actor, $record) : $record;
+        });
     }
 
     public function assign(User $actor, Complaint $complaint, int $toUserId, string $instruction, ?string $dueAt = null): Complaint
@@ -141,14 +168,18 @@ class ManageComplaint
             abort_unless($this->scope->allows($actor, $record), 403);
             abort_unless(in_array($record->status, ['VERIFIED', 'ASSIGNED', 'IN_PROGRESS', 'REOPENED'], true), 409);
             $assignee = User::query()->where('is_active', true)->findOrFail($toUserId);
-            abort_unless($assignee->hasPermission('pengaduan.follow_up') && $this->scope->villages($assignee)->whereKey($record->village_id)->exists(), 422);
+            abort_unless(app(ConfigureComplaintRouting::class)->eligible($assignee, (int) $record->village_id), 422);
+            if ($record->assignments()->whereIn('status', ['PENDING', 'READ', 'IN_PROGRESS'])->where('to_user_id', $assignee->id)
+                ->when($record->current_assignment_id, fn ($q) => $q->whereKeyNot($record->current_assignment_id))->exists()) {
+                throw ValidationException::withMessages(['toUserId' => 'Petugas ini sudah menjadi penerima aktif pengaduan.']);
+            }
             if ($record->currentAssignment) {
                 $record->currentAssignment->update(['status' => 'FORWARDED', 'completed_at' => now()]);
             }
             $assignment = ComplaintAssignment::query()->create([
                 'complaint_id' => $record->id, 'parent_id' => $record->current_assignment_id,
-                'from_user_id' => $actor->id, 'to_user_id' => $assignee->id, 'instruction' => $instruction,
-                'priority' => $record->priority, 'due_at' => $dueAt ?: $record->resolution_due_at ?: now()->addDays(5), 'status' => 'PENDING',
+                'from_user_id' => $actor->id, 'to_user_id' => $assignee->id, 'institution_id' => $assignee->institution_id, 'instruction' => $instruction,
+                'response_due_at' => $record->response_due_at, 'priority' => $record->priority, 'due_at' => $dueAt ?: $record->resolution_due_at ?: now()->addDays(5), 'status' => 'PENDING',
             ]);
             $from = $record->status;
             $record->update(['status' => 'ASSIGNED', 'current_assignment_id' => $assignment->id, 'updated_by' => $actor->id]);
@@ -162,6 +193,7 @@ class ManageComplaint
     {
         abort_unless($actor->hasPermission('pengaduan.follow_up'), 403);
         $data = validator($payload, [
+            'complaint_assignment_id' => ['nullable', 'integer'],
             'action_type' => ['required', Rule::in(['FIELD_CHECK', 'COORDINATION', 'SERVICE', 'REPAIR', 'CLARIFICATION', 'REFERRAL', 'OTHER'])],
             'public_summary' => ['required', 'string', 'max:5000'], 'internal_notes' => ['nullable', 'string', 'max:10000'],
             'result_status' => ['required', Rule::in(['IN_PROGRESS', 'WAITING', 'COMPLETED'])],
@@ -171,32 +203,47 @@ class ManageComplaint
             $record = Complaint::query()->lockForUpdate()->findOrFail($complaint->id);
             abort_unless($this->scope->allows($actor, $record), 403);
             abort_unless(in_array($record->status, ['ASSIGNED', 'IN_PROGRESS', 'REOPENED'], true), 409);
-            $assignment = $record->currentAssignment;
-            abort_unless($assignment && ((int) $assignment->to_user_id === (int) $actor->id || $actor->hasPermission('pengaduan.assign')), 403);
+            $assignment = $this->actingAssignment($actor, $record, isset($data['complaint_assignment_id']) ? (int) $data['complaint_assignment_id'] : null);
+            abort_unless($assignment, 403);
             $record->followUps()->create($data + ['complaint_assignment_id' => $assignment->id, 'occurred_at' => now(), 'recorded_by' => $actor->id]);
             $from = $record->status;
             $record->update(['status' => 'IN_PROGRESS', 'first_response_at' => $record->first_response_at ?: now(), 'updated_by' => $actor->id]);
-            $assignment->update(['status' => 'IN_PROGRESS', 'started_at' => $assignment->started_at ?: now()]);
+            $assignment->update(['status' => 'IN_PROGRESS', 'read_at' => $assignment->read_at ?: now(), 'started_at' => $assignment->started_at ?: now()]);
             $this->event($record, $actor, $from, 'IN_PROGRESS', 'FOLLOW_UP_RECORDED');
 
             return $record->fresh('followUps');
         });
     }
 
-    public function resolve(User $actor, Complaint $complaint, string $summary): Complaint
+    public function resolve(User $actor, Complaint $complaint, string $summary, ?int $assignmentId = null): Complaint
     {
         abort_unless($actor->hasPermission('pengaduan.resolve'), 403);
         validator(compact('summary'), ['summary' => ['required', 'string', 'min:10', 'max:5000']])->validate();
 
-        return $this->transitionLocked($actor, $complaint, ['IN_PROGRESS', 'REOPENED'], 'RESOLVED', 'RESOLVED', function (Complaint $record) use ($actor, $summary): void {
-            abort_unless($record->currentAssignment && ((int) $record->currentAssignment->to_user_id === (int) $actor->id || $actor->hasPermission('pengaduan.assign')), 403);
+        return DB::transaction(function () use ($actor, $complaint, $summary, $assignmentId): Complaint {
+            $record = Complaint::query()->lockForUpdate()->findOrFail($complaint->id);
+            abort_unless($this->scope->allows($actor, $record), 403);
+            abort_unless(in_array($record->status, ['IN_PROGRESS', 'REOPENED'], true), 409);
+            $assignment = $this->actingAssignment($actor, $record, $assignmentId);
+            abort_unless($assignment, 403);
             if ($record->category()->value('requires_resolution_evidence') && ! $record->attachments()->where('kind', 'RESOLUTION')->exists()) {
                 throw ValidationException::withMessages(['attachment' => 'Bukti penyelesaian wajib diunggah untuk kategori ini.']);
             }
-            $record->public_resolution_summary = $summary;
-            $record->resolved_at = now();
-            $record->currentAssignment?->update(['status' => 'COMPLETED', 'completed_at' => now(), 'completion_note' => $summary]);
-        }, $summary);
+            $assignment->update(['status' => 'COMPLETED', 'completed_at' => now(), 'completion_note' => $summary]);
+            $from = $record->status;
+            $pending = $record->assignments()->whereIn('status', ['PENDING', 'READ', 'IN_PROGRESS'])->exists();
+            $record->status = $pending ? 'IN_PROGRESS' : 'RESOLVED';
+            $record->updated_by = $actor->id;
+            if (! $pending) {
+                $record->public_resolution_summary = $summary;
+                $record->resolved_at = now();
+            }
+            $record->save();
+            $this->event($record, $actor, $from, $record->status, $pending ? 'RECIPIENT_COMPLETED' : 'RESOLVED', $summary, ['assignment_id' => $assignment->id]);
+            $this->activity->handle($actor, 'COMPLAINT_RECIPIENT_COMPLETED', 'Penerima menyelesaikan tugas pengaduan.', $record, null, ['assignment_id' => $assignment->id, 'status' => $record->status], $record->village_id);
+
+            return $record->fresh('assignments.assignee');
+        });
     }
 
     public function close(User $actor, Complaint $complaint): Complaint
@@ -225,7 +272,12 @@ class ManageComplaint
 
         return $this->transitionLocked($actor, $complaint, ['RESOLVED', 'CLOSED'], 'REOPENED', 'REOPENED', function (Complaint $record): void {
             $record->closed_at = null;
-            $record->resolution_due_at = now()->addHours($record->resolution_sla_hours);
+            $record->resolved_at = null;
+            $record->public_resolution_summary = null;
+            $record->first_response_at = null;
+            $record->response_due_at = now()->addMinutes($record->response_sla_minutes ?? $record->verification_sla_hours * 60);
+            $record->resolution_due_at = now()->addMinutes($record->resolution_sla_minutes ?? $record->resolution_sla_hours * 60);
+            $record->assignments()->where('status', 'COMPLETED')->update(['status' => 'PENDING', 'completed_at' => null, 'completion_note' => null, 'started_at' => null, 'response_due_at' => $record->response_due_at, 'due_at' => $record->resolution_due_at]);
         }, $reason);
     }
 
@@ -238,6 +290,24 @@ class ManageComplaint
         $this->activity->handle($actor, 'COMPLAINT_RATED', 'Pengaduan diberi penilaian.', $complaint, null, ['rating' => $rating->rating], $complaint->village_id);
 
         return $rating;
+    }
+
+    private function actingAssignment(User $actor, Complaint $record, ?int $assignmentId = null): ?ComplaintAssignment
+    {
+        $query = $record->assignments()->whereIn('status', ['PENDING', 'READ', 'IN_PROGRESS']);
+        if ($assignmentId !== null) {
+            if (! $actor->hasPermission('pengaduan.assign')) {
+                $query->where('to_user_id', $actor->id);
+            }
+
+            return $query->whereKey($assignmentId)->first();
+        }
+        $own = (clone $query)->where('to_user_id', $actor->id)->first();
+        if ($own || ! $actor->hasPermission('pengaduan.assign')) {
+            return $own;
+        }
+
+        return (clone $query)->whereKey($record->current_assignment_id)->first() ?: $query->first();
     }
 
     private function transitionLocked(User $actor, Complaint $complaint, array $fromStatuses, string $target, string $action, callable $mutate, ?string $notes = null): Complaint

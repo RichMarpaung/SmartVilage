@@ -42,6 +42,58 @@ class ComplaintManagementMvpTest extends TestCase
         Livewire::test(ComplaintWorkspace::class, ['section' => 'citizen_complaints_mine'])->assertOk();
     }
 
+    public function test_super_admin_can_open_create_without_village_then_select_a_scoped_village(): void
+    {
+        $this->activate('super_admin');
+        $village = Village::query()->where('name', 'Jampu')->firstOrFail();
+        $category = ComplaintCategory::query()->where('code', 'INFRASTRUKTUR')->firstOrFail();
+
+        Livewire::test(ComplaintWorkspace::class, ['section' => 'complaint_list'])
+            ->assertSet('villageId', null)
+            ->call('openCreate')
+            ->assertSet('formOpen', true)
+            ->assertSee('Pilih desa sebelum mengisi pengaduan.')
+            ->call('selectVillage', $village->id)
+            ->assertSet('form.village_id', $village->id)
+            ->set('form.complaint_category_id', $category->id)
+            ->set('form.title', 'Jalan lingkungan perlu diperbaiki')
+            ->set('form.description', 'Kondisi jalan rusak dan perlu pemeriksaan petugas.')
+            ->set('form.location_text', 'Dekat kantor desa.')
+            ->call('save')
+            ->assertHasNoErrors()
+            ->assertSet('formOpen', false);
+
+        $this->assertDatabaseHas('complaints', [
+            'village_id' => $village->id,
+            'title' => 'Jalan lingkungan perlu diperbaiki',
+            'status' => 'DRAFT',
+        ]);
+    }
+
+    public function test_priority_follows_normal_or_emergency_without_a_second_form_choice(): void
+    {
+        $operator = $this->activate('operator_desa');
+        $category = ComplaintCategory::query()->where('code', 'INFRASTRUKTUR')->firstOrFail();
+        $category->update(['default_priority' => 'HIGH']);
+
+        Livewire::test(ComplaintWorkspace::class, ['section' => 'complaint_list'])
+            ->call('openCreate')
+            ->assertDontSee('>Prioritas<', false);
+
+        $payload = $this->payload((int) $operator->scope_id);
+        $payload['priority'] = 'URGENT';
+        $complaint = app(ManageComplaint::class)->saveDraft($operator, $payload);
+        $this->assertSame('HIGH', $complaint->priority);
+
+        $payload['urgency'] = 'EMERGENCY';
+        $complaint = app(ManageComplaint::class)->saveDraft($operator, $payload, $complaint);
+        $this->assertSame('URGENT', $complaint->priority);
+
+        $payload['urgency'] = 'NORMAL';
+        $complaint = app(ManageComplaint::class)->saveDraft($operator, $payload, $complaint);
+        $this->assertSame('HIGH', $complaint->priority);
+    }
+
     public function test_citizen_can_submit_only_own_complaint_and_get_sequential_ticket(): void
     {
         $citizen = $this->activate('masyarakat');

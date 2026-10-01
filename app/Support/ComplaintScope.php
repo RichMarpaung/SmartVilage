@@ -18,6 +18,9 @@ class ComplaintScope
         }
 
         $query->whereIn('village_id', $this->villages($actor)->select('villages.id'));
+        if ($actor->hasActiveRole('petugas_dinas')) {
+            return $query->whereHas('assignments', fn (Builder $assignment) => $assignment->where('to_user_id', $actor->id));
+        }
         if (in_array($actor->activeRoleCode(), ['ketua_rt', 'ketua_rw'], true)) {
             $query->where(fn (Builder $q) => $q->where('reporter_user_id', $actor->id)
                 ->orWhereHas('assignments', fn (Builder $a) => $a->where('to_user_id', $actor->id)));

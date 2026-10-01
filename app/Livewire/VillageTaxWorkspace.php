@@ -7,14 +7,18 @@ use App\Actions\ManageVillageTaxSurvey;
 use App\Models\FamilyCard;
 use App\Models\Resident;
 use App\Models\User;
+use App\Models\VillageLandParcel;
+use App\Models\VillageLandParcelGeometry;
 use App\Models\VillageTaxObject;
 use App\Models\VillageTaxObjectClassification;
 use App\Models\VillageTaxpayer;
 use App\Models\VillageTaxSurvey;
+use App\Support\AdministrationScope;
 use App\Support\SensitiveData;
 use App\Support\VillageTaxScope;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
 use Livewire\WithPagination;
@@ -57,6 +61,33 @@ class VillageTaxWorkspace extends Component
     #[Locked]
     public ?string $surveyObjectUid = null;
 
+    #[Locked]
+    public ?string $mapObjectUid = null;
+
+    public string $parcelSearch = '';
+
+    public function linkMapParcel(string $value, ManageVillageTaxRegistry $manager): void
+    {
+        abort_unless($this->mapObjectUid && ctype_digit($value) && $this->user()->hasPermission('pajak_retribusi.view_map_detail'), 403);
+        $object = app(VillageTaxScope::class)->apply($this->user(), VillageTaxObject::query())->where('uid', $this->mapObjectUid)->firstOrFail();
+        $manager->linkSource($this->user(), $object, 'LAND', (int) $value);
+        $this->parcelSearch = '';
+        $this->notice = 'Persil berhasil ditautkan ke objek pajak.';
+    }
+
+    public function showObjectMap(string $uid): void
+    {
+        abort_unless($this->user()->hasPermission('pajak_retribusi.view') && $this->user()->hasPermission('pajak_retribusi.view_map_detail'), 403);
+        app(VillageTaxScope::class)->apply($this->user(), VillageTaxObject::query())->where('uid', $uid)->firstOrFail();
+        $this->parcelSearch = '';
+        $this->mapObjectUid = $uid;
+    }
+
+    public function closeObjectMap(): void
+    {
+        $this->mapObjectUid = null;
+    }
+
     public function mount(): void
     {
         abort_unless($this->user()->hasPermission('pajak_retribusi.view'), 403);
@@ -69,7 +100,7 @@ class VillageTaxWorkspace extends Component
 
     public function showSection(string $section): void
     {
-        abort_unless(in_array($section, ['dashboard', 'taxpayers', 'objects', 'surveys', 'obligations'], true), 404);
+        abort_unless(in_array($section, ['dashboard', 'taxpayers', 'objects', 'surveys', 'map', 'obligations'], true), 404);
         $this->section = $section;
         $this->search = '';
         $this->status = '';
@@ -180,8 +211,11 @@ class VillageTaxWorkspace extends Component
     {
         abort_unless($this->user()->hasPermission('pajak_retribusi.survey'), 403);
         $object = app(VillageTaxScope::class)->apply($this->user(), VillageTaxObject::query())->where('uid', $uid)->firstOrFail();
+        $this->mapObjectUid = null;
         $this->surveyObjectUid = $object->uid;
         $this->resetSurveyForm();
+        $this->survey['latitude'] = $object->latitude ?? '';
+        $this->survey['longitude'] = $object->longitude ?? '';
         $this->surveyFormOpen = true;
     }
 
@@ -212,6 +246,7 @@ class VillageTaxWorkspace extends Component
     public function render(VillageTaxScope $scope): View
     {
         $actor = $this->user();
+        abort_unless($actor->hasPermission('pajak_retribusi.view'), 403);
         $taxpayerQuery = $scope->apply($actor, VillageTaxpayer::query())
             ->with(['resident', 'familyCard.head', 'umkmBusiness', 'bumdesUnit'])
             ->when($this->search, fn (Builder $query) => $query->where(function (Builder $nested): void {
@@ -227,7 +262,42 @@ class VillageTaxWorkspace extends Component
             ->when($this->search, fn (Builder $query) => $query->whereHas('taxObject', fn (Builder $object) => $object->where('object_number', 'like', '%'.$this->search.'%')->orWhere('name', 'like', '%'.$this->search.'%')))
             ->when($this->status, fn (Builder $query) => $query->where('status', $this->status));
 
+        $mapObject = null;
+        $mapFeatures = [];
+        $parcelOptions = [];
+        if ($this->mapObjectUid) {
+            abort_unless($actor->hasPermission('pajak_retribusi.view_map_detail'), 403);
+            $mapObject = $scope->apply($actor, VillageTaxObject::query())->where('uid', $this->mapObjectUid)->firstOrFail();
+            if ($actor->hasPermission('pajak_retribusi.manage_object') && $actor->hasPermission('tanah_di_desa.view') && mb_strlen(trim($this->parcelSearch)) >= 2) {
+                $parcelOptions = app(AdministrationScope::class)->apply($actor, VillageLandParcel::query(), 'village_land_parcels.village_id')
+                    ->where('village_id', $mapObject->village_id)->where('parcel_number', 'like', '%'.trim($this->parcelSearch).'%')
+                    ->orderBy('parcel_number')->limit(20)->get()->map(fn ($parcel) => ['value' => (string) $parcel->id, 'label' => $parcel->parcel_number, 'description' => 'Luas '.number_format((float) $parcel->total_area_sqm, 2, ',', '.').' m²'])->all();
+            }
+            if ($mapObject->latitude !== null && $mapObject->longitude !== null) {
+                $mapFeatures[] = ['type' => 'Feature', 'geometry' => ['type' => 'Point', 'coordinates' => [(float) $mapObject->longitude, (float) $mapObject->latitude]], 'properties' => ['label' => $mapObject->object_number, 'summary' => $mapObject->name]];
+            }
+            if ($actor->hasPermission('tanah_di_desa.view') && $actor->hasPermission('tanah_di_desa.view_map_detail')) {
+                $geometries = VillageLandParcelGeometry::query()->with('parcel')->where('is_current', true)
+                    ->where('village_id', $mapObject->village_id)
+                    ->whereHas('parcel', fn (Builder $query) => app(AdministrationScope::class)->apply($actor, $query, 'village_land_parcels.village_id'))
+                    ->whereIn('village_land_parcel_id', DB::table('village_tax_object_land_links')->where('tax_object_id', $mapObject->id)->whereNull('ended_at')->select('village_land_parcel_id'))->get();
+                foreach ($geometries as $geometry) {
+                    $mapFeatures[] = ['type' => 'Feature', 'geometry' => $geometry->geojson, 'properties' => ['label' => 'Persil '.$geometry->parcel->parcel_number, 'summary' => 'Batas bidang terkait']];
+                }
+            }
+        }
+
+        $mapCenter = $this->section === 'map' && $actor->hasPermission('pajak_retribusi.view_map_detail')
+            ? $scope->apply($actor, VillageTaxObject::query())->whereNotNull('latitude')->whereNotNull('longitude')->orderBy('id')->first(['latitude', 'longitude']) : null;
+
         return view('livewire.village-tax-workspace', [
+            'mapCenter' => $mapCenter,
+            'mapObject' => $mapObject,
+            'parcelOptions' => $parcelOptions,
+            'canLinkParcel' => $actor->hasPermission('pajak_retribusi.manage_object') && $actor->hasPermission('tanah_di_desa.view'),
+            'mapVersion' => md5(json_encode($mapFeatures)),
+            'mapGeoJson' => ['type' => 'FeatureCollection', 'features' => $mapFeatures],
+            'canViewMapDetail' => $actor->hasPermission('pajak_retribusi.view_map_detail'),
             'taxpayers' => $this->section === 'taxpayers' ? $taxpayerQuery->latest()->paginate(12) : null,
             'objects' => $this->section === 'objects' ? $objectQuery->latest()->paginate(12) : null,
             'surveys' => $this->section === 'surveys' ? $surveyQuery->latest('surveyed_at')->paginate(12) : null,
