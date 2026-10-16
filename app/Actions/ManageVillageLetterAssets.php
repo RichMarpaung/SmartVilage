@@ -138,6 +138,7 @@ class ManageVillageLetterAssets
         if (! $user->roles()->whereIn('code', ['kepala_desa', 'sekretaris_desa', 'kaur_tata_usaha', 'kaur_keuangan', 'kasi_pemerintahan'])->exists()) {
             throw ValidationException::withMessages(['user_id' => 'Akun ini tidak memiliki role pejabat penandatangan.']);
         }
+        abort_unless($actor->hasPermission('profil_desa.manage') || $actor->id === $user->id, 403);
         $path = $image?->store('letter-assets/'.$villageId.'/signatures', 'local');
         try {
             DB::transaction(function () use ($actor, $villageId, $official, $data, $path) {
@@ -173,6 +174,7 @@ class ManageVillageLetterAssets
         $this->authorize($actor, $villageId);
         DB::transaction(function () use ($actor, $villageId, $id) {
             $signature = OfficialLetterSignature::where('village_id', $villageId)->lockForUpdate()->findOrFail($id);
+            abort_unless($actor->hasPermission('profil_desa.manage') || $actor->id === $signature->user_id, 403);
             app(RecordUserActivity::class)->handle($actor, 'OFFICIAL_LETTER_QR_REMOVED', 'Pengaturan QR tanda tangan pejabat dihapus.', $signature, $signature->toArray(), null, $villageId);
             $signature->delete();
             // Keep immutable image files referenced by already issued letters.

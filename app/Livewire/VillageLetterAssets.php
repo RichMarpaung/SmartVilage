@@ -6,7 +6,6 @@ use App\Actions\ManageVillageLetterAssets;
 use App\Models\OfficialLetterSignature;
 use App\Models\User;
 use App\Models\VillageLetterSetting;
-use App\Models\VillageOfficialAssignment;
 use App\Support\AdministrationScope;
 use App\Support\LetterTemplate;
 use Illuminate\Http\UploadedFile;
@@ -45,9 +44,7 @@ class VillageLetterAssets extends Component
 
     public $qrImage;
 
-    public string $officialSearch = '';
-
-    public string $userSearch = '';
+    public string $signatureRole = '';
 
     public string $search = '';
 
@@ -110,42 +107,38 @@ class VillageLetterAssets extends Component
     {
         $this->authorizeManage();
         $record = $id ? OfficialLetterSignature::where('village_id', $this->villageId)->with(['official', 'user'])->findOrFail($id) : null;
+        if ($record && ! $this->actor()->hasPermission('profil_desa.manage')) {
+            abort_unless($record->user_id === $this->actor()->id, 403);
+        }
         $this->signature = ['signature_id' => $record?->id, 'official_id' => $record?->village_official_assignment_id, 'user_id' => $record?->user_id, 'size_mm' => $record?->size_mm ?? 25];
-        $this->officialSearch = $record?->official?->official_name ?? '';
-        $this->userSearch = $record?->user?->name ?? '';
+        $actorRole = $this->actor()->activeRoleCode();
+        $this->signatureRole = $record?->user?->roles()->whereIn('code', array_keys(self::SIGNATORY_ROLES))->value('code')
+            ?? ($this->actor()->scope_type === 'village' && $this->actor()->scope_id === $this->villageId && isset(self::SIGNATORY_ROLES[$actorRole]) ? $actorRole : '');
         $this->qrImage = null;
         $this->signatureOpen = true;
         $this->resetValidation();
     }
 
-    public function selectOfficial(int $id): void
-    {
-        $this->authorizeManage();
-        $official = $this->officials()->findOrFail($id);
-        $this->signature['official_id'] = $official->id;
-        $this->officialSearch = $official->official_name;
-    }
-
-    public function selectUser(int $id): void
-    {
-        $this->authorizeManage();
-        $user = $this->users()->findOrFail($id);
-        $this->signature['user_id'] = $user->id;
-        $this->userSearch = $user->name;
-    }
-
-    public function updatedOfficialSearch(): void
-    {
-        $this->signature['official_id'] = null;
-    }
-
-    public function updatedUserSearch(): void
-    {
-        $this->signature['user_id'] = null;
-    }
-
     public function saveSignature(ManageVillageLetterAssets $action): void
     {
+        $this->authorizeManage();
+        if (! isset(self::SIGNATORY_ROLES[$this->signatureRole])) {
+            throw ValidationException::withMessages(['signatureRole' => 'Pilih jabatan penandatangan.']);
+        }
+        if (! $this->actor()->hasPermission('profil_desa.manage')) {
+            abort_unless($this->signatureRole === $this->actor()->activeRoleCode(), 403);
+        }
+        $accounts = $this->users()->whereHas('roles', fn ($query) => $query->where('code', $this->signatureRole))->limit(2)->get();
+        if ($accounts->count() !== 1) {
+            throw ValidationException::withMessages(['signatureRole' => $accounts->isEmpty()
+                ? 'Belum ada akun aktif dengan jabatan ini di desa tersebut.'
+                : 'Ada lebih dari satu akun aktif dengan jabatan ini. Periksa Manajemen Pengguna.']);
+        }
+        if (! empty($this->signature['signature_id']) && (int) $this->signature['user_id'] !== $accounts->first()->id) {
+            throw ValidationException::withMessages(['signatureRole' => 'Jabatan akun QR ini telah berubah. Periksa Manajemen Pengguna.']);
+        }
+        $this->signature['user_id'] = $accounts->first()->id;
+        $this->signature['official_id'] = null;
         $action->signature($this->actor(), $this->villageId, $this->signature, $this->qrImage);
         $this->signatureOpen = false;
         $this->qrImage = null;
@@ -207,16 +200,19 @@ class VillageLetterAssets extends Component
             'rows' => $query->orderBy('id')->forPage($this->page, 10)->get(), 'total' => $total, 'lastPage' => $last,
             'from' => $total ? ($this->page - 1) * 10 + 1 : 0, 'to' => min($this->page * 10, $total),
             'canManage' => $this->actor()->hasPermission('profil_desa.manage') || $this->actor()->hasPermission('profil_desa.approve'),
-            'officialOptions' => $this->signatureOpen && mb_strlen($this->officialSearch) >= 2 ? $this->officials()->where('official_name', 'like', '%'.mb_substr($this->officialSearch, 0, 100).'%')->limit(15)->get()->map(fn ($o) => ['value' => $o->id, 'label' => $o->official_name, 'description' => $o->position?->name ?? $o->position_name])->all() : [],
-            'userOptions' => $this->signatureOpen && mb_strlen($this->userSearch) >= 2 ? $this->users()->where('name', 'like', '%'.mb_substr($this->userSearch, 0, 100).'%')->limit(15)->get()->map(fn ($u) => ['value' => $u->id, 'label' => $u->name, 'description' => $u->username])->all() : [],
+            'signatoryRoles' => self::SIGNATORY_ROLES,
+            'signatureAccount' => $this->signatureOpen && $this->signatureRole !== '' ? $this->users()->whereHas('roles', fn ($q) => $q->where('code', $this->signatureRole))->limit(2)->get() : collect(),
+            'ownSignatureRole' => $this->signatureOpen && ! $this->actor()->hasPermission('profil_desa.manage') && $this->actor()->scope_type === 'village' && $this->actor()->scope_id === $this->villageId && $this->signatureRole === $this->actor()->activeRoleCode(),
         ]);
     }
 
-    private function officials()
-    {
-        return VillageOfficialAssignment::where('village_id', $this->villageId)->where('status', 'ACTIVE')->whereDate('started_at', '<=', today())
-            ->where(fn ($q) => $q->whereNull('ended_at')->orWhereDate('ended_at', '>=', today()));
-    }
+    private const SIGNATORY_ROLES = [
+        'kepala_desa' => 'Kepala Desa',
+        'sekretaris_desa' => 'Sekretaris Desa',
+        'kaur_tata_usaha' => 'Kaur Tata Usaha dan Umum',
+        'kaur_keuangan' => 'Kaur Keuangan',
+        'kasi_pemerintahan' => 'Kasi Pemerintahan',
+    ];
 
     private function users()
     {

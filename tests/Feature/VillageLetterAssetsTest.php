@@ -38,7 +38,6 @@ class VillageLetterAssetsTest extends TestCase
     {
         $operator = $this->activate('operator_desa');
         $head = User::where('username', 'kepala_desa')->firstOrFail();
-        $official = $this->official($operator->scope_id);
         Livewire::test(VillageProfile::class)->assertSee('Buka Pengaturan')->assertDontSeeLivewire(VillageLetterAssets::class);
         Livewire::test(SettingsWorkspace::class, ['section' => 'settings_letters'])->assertSeeLivewire(VillageLetterAssets::class);
         Livewire::test(VillageLetterAssets::class, ['villageId' => $operator->scope_id])->call('openSettings')
@@ -49,7 +48,7 @@ class VillageLetterAssetsTest extends TestCase
         Storage::disk('local')->assertExists($setting->template_logo_path);
         $this->assertNull($setting->letterhead_path);
         Livewire::test(VillageLetterAssets::class, ['villageId' => $operator->scope_id])->call('openSignature')
-            ->call('selectOfficial', $official->id)->call('selectUser', $head->id)
+            ->set('signatureRole', 'kepala_desa')
             ->set('qrImage', UploadedFile::fake()->image('qr.png', 300, 300))->call('saveSignature')->assertHasNoErrors();
         Storage::disk('local')->assertExists(OfficialLetterSignature::firstOrFail()->image_path);
         $this->assertDatabaseHas('user_activity_logs', ['action' => 'OFFICIAL_LETTER_QR_UPDATED', 'actor_id' => $operator->id]);
@@ -65,16 +64,14 @@ class VillageLetterAssetsTest extends TestCase
         $this->assertFalse($regional->hasPermission('profil_desa.manage'));
     }
 
-    public function test_upload_rejects_non_images_and_official_from_other_village(): void
+    public function test_upload_rejects_non_images_and_unknown_signatory_role(): void
     {
         $operator = $this->activate('operator_desa');
         Livewire::test(VillageLetterAssets::class, ['villageId' => $operator->scope_id])->call('openSettings')
             ->set('settings.logo_source', 'custom')->set('templateLogo', UploadedFile::fake()->create('logo.pdf', 10, 'application/pdf'))->call('saveSettings')->assertHasErrors('logo');
-        $other = Village::where('id', '!=', $operator->scope_id)->firstOrFail();
-        $official = $this->official($other->id);
         Livewire::test(VillageLetterAssets::class, ['villageId' => $operator->scope_id])->call('openSignature')
-            ->set('signature.official_id', $official->id)->set('signature.user_id', $operator->id)
-            ->set('qrImage', UploadedFile::fake()->image('qr.png'))->call('saveSignature')->assertHasErrors('official_id');
+            ->set('signatureRole', 'operator_desa')
+            ->set('qrImage', UploadedFile::fake()->image('qr.png'))->call('saveSignature')->assertHasErrors('signatureRole');
         $this->assertDatabaseCount('official_letter_signatures', 0);
     }
 
@@ -110,7 +107,7 @@ class VillageLetterAssetsTest extends TestCase
         Livewire::test(VillageLetterAssets::class, ['villageId' => $operator->scope_id])
             ->call('openSignature')
             ->assertDontSee('Cari pejabat dari Data Aparatur')
-            ->call('selectUser', $head->id)
+            ->set('signatureRole', 'kepala_desa')
             ->set('qrImage', UploadedFile::fake()->image('qr-akun.png'))
             ->call('saveSignature')
             ->assertHasNoErrors();
@@ -125,6 +122,35 @@ class VillageLetterAssetsTest extends TestCase
         $presentation = app(VillageLetterPresentation::class)->for($birth->fresh());
         $this->assertSame($head->name, $presentation['signer_name']);
         $this->assertNotNull($presentation['signature_image']);
+    }
+
+    public function test_head_uploads_own_qr_with_role_filled_automatically(): void
+    {
+        $head = $this->activate('kepala_desa');
+
+        Livewire::test(VillageLetterAssets::class, ['villageId' => $head->scope_id])
+            ->call('openSignature')
+            ->assertSet('signatureRole', 'kepala_desa')
+            ->assertSee('Kepala Desa Jampu')
+            ->set('qrImage', UploadedFile::fake()->image('qr-kepala.png', 300, 300))
+            ->call('saveSignature')
+            ->assertHasNoErrors();
+
+        $this->assertDatabaseHas('official_letter_signatures', ['village_id' => $head->scope_id, 'user_id' => $head->id, 'village_official_assignment_id' => null]);
+    }
+
+    public function test_head_cannot_assign_a_qr_to_another_role(): void
+    {
+        $head = $this->activate('kepala_desa');
+
+        Livewire::test(VillageLetterAssets::class, ['villageId' => $head->scope_id])
+            ->call('openSignature')
+            ->set('signatureRole', 'sekretaris_desa')
+            ->set('qrImage', UploadedFile::fake()->image('qr-sekretaris.png'))
+            ->call('saveSignature')
+            ->assertForbidden();
+
+        $this->assertDatabaseCount('official_letter_signatures', 0);
     }
 
     public function test_verifier_does_not_receive_head_qr_and_new_upload_does_not_stamp_old_approval(): void
