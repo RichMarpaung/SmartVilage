@@ -288,7 +288,7 @@ class VillageRevenuesTest extends TestCase
             ->assertDontSee($bill->bill_number);
     }
 
-    public function test_approved_levy_mapping_creates_one_idempotent_finance_draft(): void
+    public function test_saved_levy_mapping_is_active_and_creates_one_idempotent_finance_draft(): void
     {
         $villageId = (int) User::query()->where('username', 'operator_desa')->value('scope_id');
         $this->createVillageUser('kaur_keuangan', $villageId);
@@ -306,11 +306,8 @@ class VillageRevenuesTest extends TestCase
         $secretary = $this->activate('sekretaris_desa');
         $type = $this->approvedLevy($secretary);
         $mapping = app(ManageVillageRevenueFinanceMapping::class)->save($secretary, $type, (int) $secretary->scope_id, $receiptLine->id);
-        $this->assertNull($mapping->approved_at);
-
-        $head = $this->activate('kepala_desa');
-        app(ManageVillageRevenueFinanceMapping::class)->approve($head, $mapping);
-        $this->assertNotNull($mapping->fresh()->approved_at);
+        $this->assertNotNull($mapping->approved_at);
+        $this->assertSame($secretary->id, $mapping->approved_by);
 
         $operator = $this->activate('operator_desa');
         $card = FamilyCard::query()->where('village_id', $operator->scope_id)->firstOrFail();

@@ -43,39 +43,17 @@ class ManageVillageRevenueFinanceMapping
                 'valid_from' => $line->budget->fiscalYear->starts_at,
                 'valid_until' => $line->budget->fiscalYear->ends_at,
                 'created_by' => $actor->id,
-                'approved_by' => null,
-                'approved_at' => null,
+                'approved_by' => $actor->id,
+                'approved_at' => now(),
             ])->save();
-            $this->activity->handle($actor, 'VILLAGE_REVENUE_FINANCE_MAPPING_SAVED', 'Usulan mapping akun penerimaan Pajak & Retribusi disimpan.', $mapping, $before, [
+            $this->activity->handle($actor, 'VILLAGE_REVENUE_FINANCE_MAPPING_SAVED', 'Mapping akun penerimaan Pajak & Retribusi disimpan dan langsung aktif.', $mapping, $before, [
                 'revenue_type_id' => $setting->revenue_type_id,
                 'village_budget_line_id' => $line->id,
                 'fiscal_year_id' => $line->budget->fiscal_year_id,
+                'approved_at' => $mapping->approved_at,
             ], $villageId);
 
             return $mapping->fresh();
-        });
-    }
-
-    public function approve(User $actor, VillageRevenueFinanceMapping $mapping): VillageRevenueFinanceMapping
-    {
-        $this->authorize($actor, 'pajak_retribusi.approve_finance_mapping', (int) $mapping->village_id);
-
-        return DB::transaction(function () use ($actor, $mapping): VillageRevenueFinanceMapping {
-            $locked = VillageRevenueFinanceMapping::query()->with(['revenueType', 'fiscalYear', 'budgetLine.budget', 'budgetLine.accountCode'])
-                ->lockForUpdate()->findOrFail($mapping->id);
-            if ((int) $locked->created_by === (int) $actor->id) {
-                throw ValidationException::withMessages(['mapping' => 'Pengusul mapping tidak boleh menyetujui usulannya sendiri.']);
-            }
-            $this->validatedSetting($locked->revenueType, (int) $locked->village_id);
-            if ($locked->fiscalYear->status !== 'OPEN' || $locked->budgetLine->budget->status !== 'APPROVED'
-                || (int) $locked->budgetLine->budget->village_id !== (int) $locked->village_id
-                || $locked->budgetLine->accountCode->type !== 'RECEIPT') {
-                throw ValidationException::withMessages(['mapping' => 'Mapping tidak lagi sesuai dengan APBDes aktif dan harus diperbarui.']);
-            }
-            $locked->update(['approved_by' => $actor->id, 'approved_at' => now(), 'is_active' => true]);
-            $this->activity->handle($actor, 'VILLAGE_REVENUE_FINANCE_MAPPING_APPROVED', 'Mapping akun penerimaan Pajak & Retribusi disetujui.', $locked, ['approved_at' => null], ['approved_at' => $locked->approved_at], (int) $locked->village_id);
-
-            return $locked->fresh();
         });
     }
 
@@ -87,7 +65,7 @@ class ManageVillageRevenueFinanceMapping
         $setting = VillageRevenueTypeSetting::query()->where('village_id', $villageId)->where('revenue_type_id', $type->id)
             ->where('is_enabled', true)->where('is_payable_in_village', true)->where('review_status', 'APPROVED')->first();
         if (! $setting) {
-            throw ValidationException::withMessages(['revenue_type_id' => 'Kewenangan pemungutan retribusi desa belum aktif dan disetujui.']);
+            throw ValidationException::withMessages(['revenue_type_id' => 'Konfigurasi pemungutan retribusi desa belum aktif.']);
         }
 
         return $setting;

@@ -14,6 +14,7 @@ use App\Models\Resident;
 use App\Models\User;
 use App\Models\Village;
 use App\Models\VillageOfficialAssignment;
+use App\Models\VillageProfileVersion;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
@@ -29,10 +30,10 @@ class VillageAdministrationFoundationTest extends TestCase
         $this->seed(DatabaseSeeder::class);
     }
 
-    public function test_profile_uses_versioned_approval_flow_and_audit_trail(): void
+    public function test_profile_is_active_immediately_and_keeps_an_audit_trail(): void
     {
         $operator = $this->activate('operator_desa');
-        $profile = app(ManageVillageProfile::class)->saveDraft($operator, (int) $operator->scope_id, [
+        $profile = app(ManageVillageProfile::class)->save($operator, (int) $operator->scope_id, [
             'local_code' => 'DESA-001',
             'office_address' => 'Jalan Poros Desa',
             'vision' => 'Desa mandiri dan inklusif',
@@ -40,14 +41,28 @@ class VillageAdministrationFoundationTest extends TestCase
             'area_size' => 12.5,
             'area_unit' => 'KM2',
         ]);
-        app(ManageVillageProfile::class)->submit($operator, $profile);
-
-        $head = $this->activate('kepala_desa');
-        app(ManageVillageProfile::class)->review($head, $profile->fresh(), true, 'Disetujui.');
-
         $this->assertDatabaseHas('village_profile_versions', ['id' => $profile->id, 'status' => 'APPROVED', 'is_current' => true]);
         $this->assertSame($profile->id, Village::findOrFail($operator->scope_id)->currentProfile?->id);
-        $this->assertDatabaseHas('user_activity_logs', ['action' => 'VILLAGE_PROFILE_APPROVED', 'actor_id' => $head->id]);
+        $this->assertDatabaseHas('user_activity_logs', ['action' => 'VILLAGE_PROFILE_SAVED', 'actor_id' => $operator->id]);
+    }
+
+    public function test_old_pending_profile_can_be_saved_directly_without_a_reviewer(): void
+    {
+        $operator = $this->activate('operator_desa');
+        $manager = app(ManageVillageProfile::class);
+        $current = $manager->save($operator, (int) $operator->scope_id, ['motto' => 'Profil lama', 'area_unit' => 'KM2']);
+        $pending = VillageProfileVersion::create([
+            'village_id' => $operator->scope_id, 'version' => 2, 'status' => 'SUBMITTED',
+            'motto' => 'Usulan lama', 'area_unit' => 'KM2', 'created_by' => $operator->id,
+        ]);
+
+        $saved = $manager->save($operator, (int) $operator->scope_id, ['motto' => 'Profil langsung aktif', 'area_unit' => 'KM2'], $pending);
+
+        $this->assertSame($pending->id, $saved->id);
+        $this->assertSame('APPROVED', $saved->status);
+        $this->assertTrue($saved->is_current);
+        $this->assertFalse($current->fresh()->is_current);
+        $this->assertSame(1, VillageProfileVersion::where('village_id', $operator->scope_id)->where('is_current', true)->count());
     }
 
     public function test_region_flow_creates_rw_then_rt_and_can_be_printed(): void

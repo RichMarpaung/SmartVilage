@@ -19,12 +19,17 @@ test('form profil desa tetap muat di layar dan menampilkan validasi', async ({ p
         expect(bounds!.x).toBeGreaterThanOrEqual(0);
         expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(width + 1);
         await expect(dialog.getByText('Logo Desa')).toBeVisible();
-        await expect(dialog.getByRole('button', { name: 'Simpan Draf' })).toBeVisible();
+        await expect(dialog.getByRole('button', { name: 'Simpan Profil' })).toBeVisible();
 
         if (width === 390) {
             await dialog.locator('input[wire\\:model="form.website"]').fill('alamat-tidak-valid');
-            await dialog.getByRole('button', { name: 'Simpan Draf' }).click();
+            await dialog.getByRole('button', { name: 'Simpan Profil' }).click();
             await expect(dialog.getByRole('alert')).toContainText('Website harus berupa URL yang valid.');
+        }
+        if (width === 1280) {
+            await dialog.getByRole('button', { name: 'Simpan Profil' }).click();
+            await expect(page.getByText('Profil desa berhasil disimpan dan langsung aktif.')).toBeVisible();
+            await expect(page.getByRole('button', { name: 'Ajukan ke Kepala Desa' })).toHaveCount(0);
         }
     }
 });

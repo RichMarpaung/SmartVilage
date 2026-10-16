@@ -51,7 +51,7 @@ class SettingsWorkspaceTest extends TestCase
         Livewire::test(Dashboard::class)->call('showPage', 'administration_profile')->assertSee('Atur Profil & Logo', false)->assertDontSee('Ubah Profil')->assertDontSeeLivewire(VillageLetterAssets::class);
     }
 
-    public function test_village_profile_edit_shows_validation_and_saves_a_logo_draft(): void
+    public function test_village_profile_edit_shows_validation_and_activates_the_logo_directly(): void
     {
         $operator = $this->activate('operator_desa');
         Storage::fake('public');
@@ -75,10 +75,12 @@ class SettingsWorkspaceTest extends TestCase
 
         $this->assertDatabaseHas('village_profile_versions', [
             'village_id' => $operator->scope_id,
-            'status' => 'DRAFT',
+            'status' => 'APPROVED',
+            'is_current' => true,
             'area_size' => null,
         ]);
         Storage::disk('public')->assertExists(VillageProfileVersion::where('village_id', $operator->scope_id)->firstOrFail()->logo_path);
+        $this->assertSame('APPROVED', Village::findOrFail($operator->scope_id)->currentProfile?->status);
     }
 
     public function test_existing_letter_settings_urls_still_work_under_settings(): void
@@ -96,6 +98,14 @@ class SettingsWorkspaceTest extends TestCase
             Livewire::test(SettingsWorkspace::class, ['section' => 'settings_profile'])->assertForbidden();
             Livewire::test(Dashboard::class)->call('showPage', 'settings_profile')->assertNotFound();
         }
+    }
+
+    public function test_approval_only_role_cannot_edit_village_profile_settings(): void
+    {
+        $this->activate('kepala_desa');
+
+        Livewire::test(SettingsWorkspace::class, ['section' => 'settings_profile'])->assertForbidden();
+        Livewire::test(VillageProfile::class, ['settingsContext' => true])->assertForbidden();
     }
 
     public function test_letter_settings_reject_villages_outside_the_actors_scope(): void

@@ -162,7 +162,7 @@ class VillageRevenueTypes extends Component
 
     public function openConfiguration(string $uid): void
     {
-        abort_unless($this->activeVillageId && ($this->user()->hasPermission('pajak_retribusi.configure') || $this->user()->hasPermission('pajak_retribusi.approve_finance_mapping')), 403);
+        abort_unless($this->activeVillageId && $this->user()->hasPermission('pajak_retribusi.configure'), 403);
         $type = $this->visibleTypeQuery()->where('uid', $uid)->firstOrFail();
         abort_if($type->village_id && (int) $type->village_id !== $this->activeVillageId, 403);
         $setting = VillageRevenueTypeSetting::query()->where('village_id', $this->activeVillageId)->where('revenue_type_id', $type->id)->first();
@@ -199,17 +199,7 @@ class VillageRevenueTypes extends Component
         $validated = $this->validate(['mappingBudgetLineId' => ['required', 'integer']]);
         $type = $this->visibleTypeQuery()->where('uid', $this->configurationTypeUid)->firstOrFail();
         $manager->save($this->user(), $type, $this->activeVillageId, (int) $validated['mappingBudgetLineId']);
-        $this->notice = 'Usulan mapping akun penerimaan disimpan dan menunggu persetujuan Kepala Desa.';
-    }
-
-    public function approveFinanceMapping(ManageVillageRevenueFinanceMapping $manager): void
-    {
-        abort_unless($this->activeVillageId && $this->configurationTypeUid, 403);
-        $type = $this->visibleTypeQuery()->where('uid', $this->configurationTypeUid)->firstOrFail();
-        $mapping = VillageRevenueFinanceMapping::query()->where('village_id', $this->activeVillageId)
-            ->where('revenue_type_id', $type->id)->latest('id')->firstOrFail();
-        $manager->approve($this->user(), $mapping);
-        $this->notice = 'Mapping akun penerimaan telah disetujui.';
+        $this->notice = 'Mapping akun penerimaan berhasil disimpan dan langsung aktif.';
     }
 
     public function render(AdministrationScope $scope): View
@@ -236,7 +226,6 @@ class VillageRevenueTypes extends Component
             'villageOptions' => $this->villageOptions($scope),
             'canManage' => $this->user()->hasPermission('pajak_retribusi.manage'),
             'canConfigure' => $this->user()->hasPermission('pajak_retribusi.configure') && $this->activeVillageId,
-            'canReviewMapping' => $this->user()->hasPermission('pajak_retribusi.approve_finance_mapping') && $this->activeVillageId,
             'regulations' => $this->activeVillageId ? VillageRegulation::query()->where('village_id', $this->activeVillageId)->latest('stipulated_at')->get() : collect(),
             'configurationType' => $this->configurationTypeUid ? $this->visibleTypeQuery()->where('uid', $this->configurationTypeUid)->first() : null,
             'financeMapping' => $this->configurationTypeUid && $this->activeVillageId ? VillageRevenueFinanceMapping::query()

@@ -13,8 +13,10 @@ class SettingsNavigation
         }
         $items = [];
         if ($actor->hasPermission('profil_desa.manage') || $actor->hasPermission('profil_desa.approve')) {
-            if ($actor->hasPermission('profil_desa.view')) {
+            if ($actor->hasPermission('profil_desa.manage') && $actor->hasPermission('profil_desa.view')) {
                 $items[] = ['key' => 'settings_profile', 'label' => 'Profil & Logo Desa', 'icon' => 'building', 'description' => 'Logo, identitas desa, alamat kantor, kontak, visi, dan misi.'];
+            }
+            if ($actor->hasPermission('profil_desa.view')) {
                 $items[] = ['key' => 'settings_letters', 'label' => 'Template & Tanda Tangan', 'icon' => 'file', 'description' => 'Template kop, logo, teks surat, tata letak, dan QR tanda tangan pejabat.'];
             }
             $items[] = ['key' => 'public_service_numbers', 'label' => 'Nomor Surat', 'icon' => 'file', 'description' => 'Kode klasifikasi, format nomor, dan nomor urut setiap tahun.'];
@@ -26,7 +28,7 @@ class SettingsNavigation
         if ($actor->hasPermission('master_data.view')) {
             $items[] = ['key' => 'master_references', 'label' => 'Referensi Sistem', 'icon' => 'folder', 'description' => 'Pilihan referensi yang digunakan dalam formulir aplikasi.'];
         }
-        if ($actor->hasPermission('pajak_retribusi.view') && ($actor->hasPermission('pajak_retribusi.configure') || $actor->hasPermission('pajak_retribusi.approve_finance_mapping'))) {
+        if ($actor->hasPermission('pajak_retribusi.view') && $actor->hasPermission('pajak_retribusi.configure')) {
             $items[] = ['key' => 'master_revenue_types', 'label' => 'Jenis Pungutan', 'icon' => 'chart', 'description' => 'Jenis pungutan, tarif, dan pemetaan keuangan desa.'];
         }
         if ($actor->activeRoleCode() === 'super_admin') {

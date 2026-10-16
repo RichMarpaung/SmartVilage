@@ -30,10 +30,6 @@ class VillageProfile extends Component
 
     public $logo;
 
-    public string $reviewNotes = '';
-
-    public bool $reviewOpen = false;
-
     public ?string $notice = null;
 
     #[Locked]
@@ -44,7 +40,7 @@ class VillageProfile extends Component
         abort_unless($this->user()->hasPermission('profil_desa.view'), 403);
         $this->settingsContext = $settingsContext;
         if ($settingsContext) {
-            abort_unless($this->user()->hasPermission('profil_desa.manage') || $this->user()->hasPermission('profil_desa.approve'), 403);
+            abort_unless($this->user()->hasPermission('profil_desa.manage'), 403);
         }
         $this->form = ['village_id' => $this->user()->scope_type === 'village' ? $this->user()->scope_id : ''];
     }
@@ -62,9 +58,9 @@ class VillageProfile extends Component
         abort_unless($this->user()->hasPermission('profil_desa.manage'), 403);
         $villageId = (int) ($this->form['village_id'] ?? 0);
         abort_unless($villageId, 422);
-        $draft = VillageProfileVersion::where('village_id', $villageId)->whereIn('status', ['DRAFT', 'REJECTED'])->latest('version')->first();
-        $source = $draft ?: VillageProfileVersion::where('village_id', $villageId)->where('is_current', true)->first();
-        $this->draftUid = $draft?->uid;
+        $pending = VillageProfileVersion::where('village_id', $villageId)->whereIn('status', ['DRAFT', 'REJECTED', 'SUBMITTED'])->latest('version')->first();
+        $source = $pending ?: VillageProfileVersion::where('village_id', $villageId)->where('is_current', true)->first();
+        $this->draftUid = $pending?->uid;
         $this->form = ['village_id' => $villageId, 'local_code' => $source?->local_code ?? '', 'office_address' => $source?->office_address ?? '', 'phone' => $source?->phone ?? '', 'email' => $source?->email ?? '', 'website' => $source?->website ?? '', 'vision' => $source?->vision ?? '', 'missions_text' => implode("\n", $source?->missions ?? []), 'motto' => $source?->motto ?? '', 'anniversary_date' => $source?->anniversary_date?->format('Y-m-d') ?? '', 'area_size' => $source?->area_size ?? '', 'area_unit' => $source?->area_unit ?? 'KM2', 'office_latitude' => $source?->office_latitude ?? '', 'office_longitude' => $source?->office_longitude ?? '', 'logo_path' => $source?->logo_path];
         $this->formOpen = true;
         $this->resetValidation();
@@ -87,31 +83,11 @@ class VillageProfile extends Component
             $payload['logo_path'] = $this->logo->store('village-profiles', 'public');
         }
         $draft = $this->draftUid ? VillageProfileVersion::where('uid', $this->draftUid)->firstOrFail() : null;
-        $saved = $manager->saveDraft($this->user(), (int) $this->form['village_id'], $payload, $draft);
+        $saved = $manager->save($this->user(), (int) $this->form['village_id'], $payload, $draft);
         $this->draftUid = $saved->uid;
         $this->formOpen = false;
         $this->logo = null;
-        $this->notice = 'Draf profil desa berhasil disimpan.';
-    }
-
-    public function submit(ManageVillageProfile $manager, string $uid): void
-    {
-        $manager->submit($this->user(), $this->profile($uid));
-        $this->notice = 'Profil desa berhasil diajukan.';
-    }
-
-    public function openReview(): void
-    {
-        abort_unless($this->user()->hasPermission('profil_desa.approve'), 403);
-        $this->reviewNotes = '';
-        $this->reviewOpen = true;
-    }
-
-    public function review(ManageVillageProfile $manager, string $uid, bool $approve): void
-    {
-        $manager->review($this->user(), $this->profile($uid), $approve, $this->reviewNotes ?: null);
-        $this->reviewOpen = false;
-        $this->notice = $approve ? 'Profil desa telah disetujui.' : 'Profil desa dikembalikan untuk diperbaiki.';
+        $this->notice = 'Profil desa berhasil disimpan dan langsung aktif.';
     }
 
     public function render(AdministrationScope $scope): View
@@ -119,15 +95,8 @@ class VillageProfile extends Component
         $id = (int) ($this->form['village_id'] ?? 0);
         $village = $id ? $scope->apply($this->user(), Village::with('district.regency.province'), 'villages.id')->find($id) : null;
         $current = $village ? VillageProfileVersion::where('village_id', $id)->where('is_current', true)->first() : null;
-        $pending = $village ? VillageProfileVersion::where('village_id', $id)->where('status', 'SUBMITTED')->latest('version')->first() : null;
-        $draft = $village ? VillageProfileVersion::where('village_id', $id)->whereIn('status', ['DRAFT', 'REJECTED'])->latest('version')->first() : null;
 
-        return view('livewire.village-profile', ['village' => $village, 'current' => $current, 'pending' => $pending, 'draft' => $draft, 'display' => $current, 'villageOptions' => $this->villageOptions($scope), 'requiresVillageSelection' => $this->user()->scope_type !== 'village', 'canManage' => $this->user()->hasPermission('profil_desa.manage'), 'canSubmit' => $this->user()->hasPermission('profil_desa.submit'), 'canApprove' => $this->user()->hasPermission('profil_desa.approve'), 'canExport' => $this->user()->hasPermission('profil_desa.export'), 'counts' => $village ? ['hamlets' => $village->hamlets()->where('is_active', true)->count(), 'rw' => CommunityUnit::whereHas('hamlet', fn (Builder $q) => $q->where('village_id', $id))->where('is_active', true)->count(), 'rt' => NeighborhoodUnit::whereHas('hamlet', fn (Builder $q) => $q->where('village_id', $id))->where('is_active', true)->count()] : [], 'polygon' => $village ? AdministrativeAreaGeometry::where('village_id', $id)->where('area_level', 'VILLAGE')->where('is_current', true)->first() : null, 'head' => $this->activeOfficial($id, 'kepala_desa'), 'secretary' => $this->activeOfficial($id, 'sekretaris_desa')]);
-    }
-
-    private function profile(string $uid): VillageProfileVersion
-    {
-        return VillageProfileVersion::where('uid', $uid)->firstOrFail();
+        return view('livewire.village-profile', ['village' => $village, 'display' => $current, 'villageOptions' => $this->villageOptions($scope), 'requiresVillageSelection' => $this->user()->scope_type !== 'village', 'canManage' => $this->user()->hasPermission('profil_desa.manage'), 'canExport' => $this->user()->hasPermission('profil_desa.export'), 'counts' => $village ? ['hamlets' => $village->hamlets()->where('is_active', true)->count(), 'rw' => CommunityUnit::whereHas('hamlet', fn (Builder $q) => $q->where('village_id', $id))->where('is_active', true)->count(), 'rt' => NeighborhoodUnit::whereHas('hamlet', fn (Builder $q) => $q->where('village_id', $id))->where('is_active', true)->count()] : [], 'polygon' => $village ? AdministrativeAreaGeometry::where('village_id', $id)->where('area_level', 'VILLAGE')->where('is_current', true)->first() : null, 'head' => $this->activeOfficial($id, 'kepala_desa'), 'secretary' => $this->activeOfficial($id, 'sekretaris_desa')]);
     }
 
     private function activeOfficial(int $villageId, string $code): ?VillageOfficialAssignment
