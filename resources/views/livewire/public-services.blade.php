@@ -17,6 +17,9 @@
                 <h2 class="mt-2.5 text-2xl font-bold text-stone-900">{{ $sectionMeta[0] }}</h2>
                 <p class="mt-1.5 max-w-3xl text-sm leading-6 text-stone-500">{{ $sectionMeta[1] }}</p>
             </div>
+            @if(auth()->user()->hasPermission('profil_desa.manage') || auth()->user()->hasPermission('profil_desa.approve'))
+                <x-button variant="secondary" :href="route('dashboard', ['page' => 'public_service_numbers'])"><x-icon name="settings" class="h-4 w-4" /> Pengaturan Nomor Surat</x-button>
+            @endif
             @if($canVerify && $stats['pending'] > 0)
                 <a href="{{ route('dashboard', ['page'=>'public_service_applications', 'status'=>'PENDING']) }}" class="inline-flex items-center gap-2 rounded-2xl bg-emerald-600 px-4 py-2.5 text-sm font-bold text-white shadow-lg shadow-emerald-600/20 transition hover:bg-emerald-700"><x-icon name="check" class="h-4 w-4" /> {{ $stats['pending'] }} perlu diverifikasi</a>
             @elseif($canApprove && $stats['verified'] > 0)

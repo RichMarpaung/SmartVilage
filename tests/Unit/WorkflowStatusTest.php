@@ -30,6 +30,15 @@ class WorkflowStatusTest extends TestCase
         ];
     }
 
+    public function test_pending_family_decile_names_verifier_and_requires_different_recorder(): void
+    {
+        $meta = WorkflowStatus::resolve('PENDING', 'family_decile_verification');
+
+        $this->assertSame('Menunggu Verifikasi', $meta['label']);
+        $this->assertStringContainsString('Kasi Pemerintahan', $meta['tooltip']);
+        $this->assertStringContainsString('Pemeriksa harus berbeda dari pencatat.', $meta['tooltip']);
+    }
+
     public function test_assigned_person_replaces_assignee_placeholder(): void
     {
         $meta = WorkflowStatus::resolve('PENDING', 'disposition', assignee: 'Sekretaris Desa Jampu');

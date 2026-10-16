@@ -61,7 +61,7 @@ class VillageLetterPresentation
             MovementRegistration::class => $source->movement_type === 'ARRIVAL' ? $source->destination_village_id : $source->origin_village_id,
             OutgoingLetter::class => $source->village_id,
         };
-        $village = Village::with('district.regency')->findOrFail($villageId);
+        $village = Village::with('district.regency.province')->findOrFail($villageId);
         $profile = VillageProfileVersion::where('village_id', $villageId)->where('is_current', true)->where('status', 'APPROVED')->first();
         $setting = VillageLetterSetting::where('village_id', $villageId)->first();
         $signerId = $source instanceof OutgoingLetter ? ($issued ? $source->signed_by : $source->signer_id) : ($source->approved_by ?? $source->reviewed_by);
@@ -85,22 +85,54 @@ class VillageLetterPresentation
         $fallbackPosition = ($source instanceof OutgoingLetter || $source->approval_required)
             ? ($villageType === 'KELURAHAN' ? 'Lurah' : 'Kepala Desa') : 'Pejabat yang memverifikasi';
 
-        return [
+        $payload = [
             'regency' => strtoupper(($village->district?->regency?->type ?: 'Kabupaten').' '.$village->district?->regency?->name),
             'district' => strtoupper($village->district?->name ?? ''), 'village' => $village->name, 'village_type' => $villageType,
             'office_address' => $profile?->office_address, 'phone' => $profile?->phone, 'email' => $profile?->email, 'website' => $profile?->website,
-            'logo_path' => $profile?->logo_path, 'letterhead_path' => $setting?->letterhead_path,
+            // Uploaded full headers remain available only in existing frozen snapshots.
+            'logo_path' => $profile?->logo_path, 'letterhead_path' => null,
             'letterhead_height_mm' => $setting?->letterhead_height_mm ?? 35, 'signature_alignment' => $setting?->signature_alignment ?? 'right',
             'signer_name' => $official?->official_name ?? $user?->name ?? '________________',
             'signer_position' => $position ?: $fallbackPosition, 'signer_identifier' => $official?->nip ? 'NIP '.$official->nip : ($official?->niap ? 'NIAP '.$official->niap : null),
             'signature_path' => $signature?->image_path, 'signature_size_mm' => $signature?->size_mm ?? 25,
             'date' => $date ? LocalTime::display($date)->translatedFormat('d F Y') : null,
         ];
+        // Keep reference identities automatic; only styling and wording are configurable.
+        $payload['header_template'] = $setting?->header_template ?? LetterTemplate::defaults();
+        $payload['logo_disk'] = 'public';
+        $payload['right_logo_path'] = null;
+        $payload['right_logo_disk'] = 'public';
+        $regionalPaths = ['province' => $village->district?->regency?->province?->logo_path, 'regency' => $village->district?->regency?->logo_path];
+        if (($payload['header_template']['logo_layout'] ?? 'single') === 'dual') {
+            $rightSource = $payload['header_template']['right_logo_source'] ?? 'none';
+            $payload['right_logo_path'] = match ($rightSource) {
+                'custom' => $setting?->template_right_logo_path, 'profile' => $profile?->logo_path,
+                'province', 'regency' => $regionalPaths[$rightSource], default => null,
+            };
+            $payload['right_logo_disk'] = in_array($rightSource, ['custom', 'province', 'regency'], true) ? 'local' : 'public';
+        }
+        if ($payload['header_template']['logo_source'] === 'custom') {
+            $payload['logo_path'] = $setting?->template_logo_path;
+            $payload['logo_disk'] = 'local';
+        } elseif ($payload['header_template']['logo_source'] === 'none') {
+            $payload['logo_path'] = null;
+        } elseif (in_array($payload['header_template']['logo_source'], ['province', 'regency'], true)) {
+            $payload['logo_path'] = $regionalPaths[$payload['header_template']['logo_source']];
+            $payload['logo_disk'] = 'local';
+        }
+        $contentType = app(LetterWorkflow::class)->type($source);
+        if (isset(LetterTemplate::TYPES[$contentType])) {
+            $payload['content_template'] = LetterTemplate::resolveContent($setting?->letter_templates[$contentType] ?? LetterTemplate::contentDefaults($contentType), $payload,
+                $source instanceof MovementRegistration && $source->movement_type === 'ARRIVAL' ? 'PINDAH DATANG' : 'PINDAH KELUAR');
+        }
+
+        return $payload;
     }
 
     private function withImages(array $payload): array
     {
         return [...$payload, 'letterhead_image' => self::image($payload['letterhead_path']),
-            'logo_image' => self::image($payload['logo_path'], 'public'), 'signature_image' => self::image($payload['signature_path'])];
+            'logo_image' => self::image($payload['logo_path'], $payload['logo_disk'] ?? 'public'),
+            'right_logo_image' => self::image($payload['right_logo_path'] ?? null, $payload['right_logo_disk'] ?? 'public'), 'signature_image' => self::image($payload['signature_path'])];
     }
 }

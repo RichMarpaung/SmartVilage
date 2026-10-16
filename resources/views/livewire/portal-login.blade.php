@@ -64,7 +64,7 @@
                     <x-icon name="sprout" class="h-5 w-5" />
                 </div>
                 <div class="leading-tight">
-                    <p class="text-sm font-bold uppercase tracking-[0.18em] text-emerald-800">Smart Village</p>
+                    <p class="text-sm font-bold uppercase tracking-[0.18em] text-emerald-800">DesaHub</p>
                     <p class="text-xs text-stone-500">Desa digital untuk semua warga</p>
                 </div>
             </div>
@@ -96,7 +96,7 @@
                 [{ transform: 'translateX(0)' }, { transform: 'translateX(-9px)' }, { transform: 'translateX(7px)' }, { transform: 'translateX(-5px)' }, { transform: 'translateX(3px)' }, { transform: 'translateX(0)' }],
                 { duration: 450, easing: 'ease-in-out' }
             )"
-            class="animate-card-in relative flex min-w-0 flex-col overflow-hidden rounded-[2.25rem] border border-white/70 bg-white/85 p-6 shadow-[0_40px_100px_-40px_rgba(6,78,59,0.55)] backdrop-blur-xl sm:p-7 lg:mr-10 lg:w-[460px] lg:shrink-0 lg:self-center lg:p-10 xl:mr-14 [animation-delay:0.15s]">
+            class="animate-card-in relative flex min-w-0 flex-col overflow-hidden rounded-[2.25rem] border border-white/70 bg-white/85 p-6 shadow-[0_40px_100px_-40px_rgba(6,78,59,0.55)] backdrop-blur-xl sm:p-7 lg:mr-10 lg:max-h-[calc(100vh-3rem)] lg:w-[460px] lg:shrink-0 lg:self-center lg:overflow-y-auto lg:p-10 xl:mr-14 [animation-delay:0.15s]">
             {{-- Ornamen pohon desa di sudut kanan atas (identik dengan sebelumnya) --}}
             <img
                 src="{{ asset('images/village-tree.png') }}"
@@ -114,7 +114,7 @@
                 <div class="mb-4 grid h-14 w-14 place-items-center rounded-2xl bg-gradient-to-br from-emerald-500 to-emerald-600 text-white shadow-lg shadow-emerald-600/30">
                     <x-icon name="sprout" class="h-7 w-7" />
                 </div>
-                <h2 class="text-[1.85rem] font-bold leading-tight tracking-tight text-stone-900 sm:text-[2rem]">Masuk ke Smart Village</h2>
+                <h2 class="text-[1.85rem] font-bold leading-tight tracking-tight text-stone-900 sm:text-[2rem]">Masuk ke DesaHub</h2>
                 <p class="mt-1.5 text-sm leading-6 text-stone-500">Satu akun untuk semua layanan — sistem otomatis mengenali peran Anda.</p>
             </div>
 
@@ -182,6 +182,15 @@
                 </button>
             </form>
 
+            <div class="relative mx-auto mt-5 w-full max-w-sm border-t border-stone-200 pt-5 text-center">
+                <p class="text-sm font-medium text-stone-600">Belum punya akun?</p>
+                <x-button variant="primary" wire:click="openRegistration" wire:loading.attr="disabled" wire:target="openRegistration" class="mt-2 w-full py-3">
+                    <x-icon name="user" class="h-4 w-4" />
+                    Daftar Akun Masyarakat
+                    <x-icon name="arrow-right" class="h-4 w-4" />
+                </x-button>
+            </div>
+
             <p class="relative mx-auto mt-6 flex w-full max-w-sm items-center justify-center gap-1.5 text-xs text-stone-400">
                 <span class="h-px flex-1 bg-gradient-to-r from-transparent to-stone-200"></span>
                 <span class="flex shrink-0 items-center gap-1.5 px-1">
@@ -198,4 +207,73 @@
         </div>
     </div>
 
+    @if ($showRegistration)
+        <x-modal maxWidth="max-w-2xl" class="flex max-h-[90vh] flex-col overflow-hidden" aria-labelledby="registration-title" x-on:keydown.escape.window="$wire.closeRegistration()">
+            <form wire:submit="register" novalidate class="flex min-h-0 flex-col">
+                <div class="flex shrink-0 items-start justify-between gap-4 border-b border-stone-100 px-6 py-5">
+                    <div>
+                        <h2 id="registration-title" class="text-xl font-bold text-stone-800">Registrasi Masyarakat</h2>
+                        <p class="mt-1 text-sm text-stone-500">Daftar menggunakan data yang tercatat di desa.</p>
+                    </div>
+                    <x-button variant="ghost" size="sm" wire:click="closeRegistration" aria-label="Tutup registrasi"><x-icon name="close" class="h-5 w-5" /></x-button>
+                </div>
+
+                <div class="min-h-0 space-y-5 overflow-y-auto px-6 py-5">
+                    <p class="rounded-2xl border border-emerald-100 bg-emerald-50 p-4 text-sm leading-6 text-emerald-800">Unggah foto KTP untuk membaca NIK secara otomatis. Masukkan nomor KK yang sesuai data penduduk. Akun dapat digunakan setelah operator desa menyetujui pendaftaran.</p>
+                    <x-ktp-upload-card wire:model="ktpPhoto" :photo="$ktpPhoto" required />
+                    @if ($ocrNotice)<p role="status" class="rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-800">{{ $ocrNotice }}</p>@endif
+                    @if ($ktpPhoto && $registrationForm['nik'] !== '' && ! $errors->has('ktpPhoto'))
+                        <div class="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3">
+                            <p class="text-xs font-semibold uppercase tracking-wider text-emerald-700">NIK terbaca dari foto KTP</p>
+                            <p class="mt-1 font-mono text-lg font-bold tracking-[0.12em] text-emerald-950">{{ $registrationForm['nik'] }}</p>
+                            <p class="mt-1 text-xs text-emerald-800">Jika angkanya tidak sesuai, unggah ulang foto yang lebih jelas.</p>
+                            @error('registrationForm.nik')<p role="alert" class="mt-2 text-sm text-rose-600">{{ $message }}</p>@enderror
+                        </div>
+                    @elseif ($ktpPhoto && ! $errors->has('ktpPhoto'))
+                        <label class="block">
+                            <span class="mb-2 block text-sm font-semibold text-stone-700">NIK sesuai KTP</span>
+                            <x-input wire:model="registrationForm.nik" type="text" inputmode="numeric" pattern="[0-9]{16}" minlength="16" maxlength="16" autocomplete="off" placeholder="16 angka" required />
+                            <span class="mt-2 block text-xs text-stone-500">Isi manual karena NIK belum terbaca. Operator akan memeriksa foto KTP.</span>
+                            @error('registrationForm.nik')<span role="alert" class="mt-2 block text-sm text-rose-600">{{ $message }}</span>@enderror
+                        </label>
+                    @endif
+                    <div class="grid gap-4 sm:grid-cols-2">
+                        <label class="block">
+                            <span class="mb-2 block text-sm font-semibold text-stone-700">Nomor KK</span>
+                            <x-input wire:model="registrationForm.family_card_number" x-on:input.capture="$el.value = $el.value.replace(/[^0-9]/g, '').slice(0, 16)" type="text" inputmode="numeric" pattern="[0-9]{16}" minlength="16" autocomplete="off" placeholder="16 angka" required />
+                            @error('registrationForm.family_card_number')<span role="alert" class="mt-2 block text-sm text-rose-600">{{ $message }}</span>@enderror
+                        </label>
+                        <label class="block">
+                            <span class="mb-2 block text-sm font-semibold text-stone-700">Email</span>
+                            <x-input wire:model="registrationForm.email" type="email" maxlength="255" autocomplete="email" required />
+                            @error('registrationForm.email')<span role="alert" class="mt-2 block text-sm text-rose-600">{{ $message }}</span>@enderror
+                        </label>
+                        <label class="block">
+                            <span class="mb-2 block text-sm font-semibold text-stone-700">Password</span>
+                            <x-input wire:model="registrationForm.password" type="password" minlength="12" autocomplete="new-password" required />
+                            <span class="mt-2 block text-xs leading-5 text-stone-500">Minimal 12 karakter, mengandung huruf besar, huruf kecil, dan angka.</span>
+                            @error('registrationForm.password')<span role="alert" class="mt-2 block text-sm text-rose-600">{{ $message }}</span>@enderror
+                        </label>
+                        <label class="block">
+                            <span class="mb-2 block text-sm font-semibold text-stone-700">Konfirmasi password</span>
+                            <x-input wire:model="registrationForm.password_confirmation" type="password" minlength="12" autocomplete="new-password" required />
+                        </label>
+                    </div>
+                </div>
+
+                <div class="shrink-0 border-t border-stone-100 bg-stone-50 px-6 py-4">
+                    @if ($errors->any())
+                        <p role="alert" class="mb-3 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">{{ $errors->first() }}</p>
+                    @endif
+                    <div class="flex justify-end gap-3">
+                        <x-button variant="secondary" wire:click="closeRegistration" wire:loading.attr="disabled" wire:target="register">Batal</x-button>
+                        <x-button type="submit" wire:loading.attr="disabled" wire:target="register">
+                            <span wire:loading.remove wire:target="register">Daftar</span>
+                            <span wire:loading wire:target="register">Memeriksa data…</span>
+                        </x-button>
+                    </div>
+                </div>
+            </form>
+        </x-modal>
+    @endif
 </main>

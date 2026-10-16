@@ -14,6 +14,7 @@ use App\Models\VillageProfileVersion;
 use App\Support\AdministrationScope;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 use Livewire\WithFileUploads;
 
@@ -35,9 +36,16 @@ class VillageProfile extends Component
 
     public ?string $notice = null;
 
-    public function mount(): void
+    #[Locked]
+    public bool $settingsContext = false;
+
+    public function mount(bool $settingsContext = false): void
     {
         abort_unless($this->user()->hasPermission('profil_desa.view'), 403);
+        $this->settingsContext = $settingsContext;
+        if ($settingsContext) {
+            abort_unless($this->user()->hasPermission('profil_desa.manage') || $this->user()->hasPermission('profil_desa.approve'), 403);
+        }
         $this->form = ['village_id' => $this->user()->scope_type === 'village' ? $this->user()->scope_id : ''];
     }
 
@@ -64,10 +72,17 @@ class VillageProfile extends Component
 
     public function save(ManageVillageProfile $manager): void
     {
-        $validated = $this->validate(['form.village_id' => ['required', 'exists:villages,id'], 'form.local_code' => ['nullable', 'string', 'max:64'], 'form.office_address' => ['nullable', 'string', 'max:2000'], 'form.phone' => ['nullable', 'string', 'max:32'], 'form.email' => ['nullable', 'email', 'max:255'], 'form.website' => ['nullable', 'url:http,https', 'max:255'], 'form.vision' => ['nullable', 'string', 'max:5000'], 'form.missions_text' => ['nullable', 'string', 'max:10000'], 'form.motto' => ['nullable', 'string', 'max:255'], 'form.anniversary_date' => ['nullable', 'date'], 'form.area_size' => ['nullable', 'numeric', 'min:0'], 'form.area_unit' => ['required', 'in:KM2,HA,M2'], 'form.office_latitude' => ['nullable', 'numeric', 'between:-90,90', 'required_with:form.office_longitude'], 'form.office_longitude' => ['nullable', 'numeric', 'between:-180,180', 'required_with:form.office_latitude'], 'logo' => ['nullable', 'image', 'max:2048']]);
+        $validated = $this->validate(['form.village_id' => ['required', 'exists:villages,id'], 'form.local_code' => ['nullable', 'string', 'max:64'], 'form.office_address' => ['nullable', 'string', 'max:2000'], 'form.phone' => ['nullable', 'string', 'max:32'], 'form.email' => ['nullable', 'email', 'max:255'], 'form.website' => ['nullable', 'url:http,https', 'max:255'], 'form.vision' => ['nullable', 'string', 'max:5000'], 'form.missions_text' => ['nullable', 'string', 'max:10000'], 'form.motto' => ['nullable', 'string', 'max:255'], 'form.anniversary_date' => ['nullable', 'date'], 'form.area_size' => ['nullable', 'numeric', 'min:0'], 'form.area_unit' => ['required', 'in:KM2,HA,M2'], 'form.office_latitude' => ['nullable', 'numeric', 'between:-90,90', 'required_with:form.office_longitude'], 'form.office_longitude' => ['nullable', 'numeric', 'between:-180,180', 'required_with:form.office_latitude'], 'logo' => ['nullable', 'image', 'max:2048']], [], [
+            'form.village_id' => 'Desa', 'form.local_code' => 'Kode Desa Lokal', 'form.office_address' => 'Alamat Kantor', 'form.phone' => 'Telepon', 'form.email' => 'Email', 'form.website' => 'Website', 'form.vision' => 'Visi', 'form.missions_text' => 'Misi', 'form.motto' => 'Moto', 'form.anniversary_date' => 'Hari Jadi', 'form.area_size' => 'Luas Wilayah', 'form.area_unit' => 'Satuan', 'form.office_latitude' => 'Latitude Kantor', 'form.office_longitude' => 'Longitude Kantor', 'logo' => 'Logo Desa',
+        ]);
         $payload = $validated['form'];
         $payload['missions'] = collect(preg_split('/\r\n|\r|\n/', $payload['missions_text'] ?? ''))->map(fn ($v) => trim($v))->filter()->values()->all();
         unset($payload['missions_text'], $payload['village_id']);
+        foreach (['area_size', 'office_latitude', 'office_longitude', 'anniversary_date'] as $field) {
+            if (blank($payload[$field] ?? null)) {
+                $payload[$field] = null;
+            }
+        }
         if ($this->logo) {
             $payload['logo_path'] = $this->logo->store('village-profiles', 'public');
         }

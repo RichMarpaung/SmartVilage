@@ -110,6 +110,8 @@ class ManageBirthRegistration
                 'reviewed_at' => now(),
                 'review_note' => null,
             ]);
+            app(IssueLetterNumber::class)->handle($approver, $registration);
+            $registration->refresh();
             app(RecordPopulationRegisterEvent::class)->handle($approver, $registration->fresh());
             app(VillageLetterPresentation::class)->for($registration->fresh());
             $this->audit($approver, 'population.birth.approve', 'Pengajuan kelahiran disetujui sebagai surat desa.', $registration, $registration->familyCard->village_id);

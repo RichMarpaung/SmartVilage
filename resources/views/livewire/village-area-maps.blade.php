@@ -1,5 +1,5 @@
 <div>
-    <section class="overflow-hidden rounded-[1.7rem] border border-white/80 bg-white/90 shadow-lg shadow-emerald-950/5 backdrop-blur">
+    <section class="{{ $embedded ? 'border-t border-stone-100' : 'overflow-hidden rounded-[1.7rem] border border-white/80 bg-white/90 shadow-lg shadow-emerald-950/5 backdrop-blur' }}">
         <div class="flex flex-wrap items-start justify-between gap-4 p-5 sm:p-6">
             <div>
                 <span class="inline-flex rounded-full bg-emerald-50 px-3 py-1 text-[.62rem] font-bold uppercase tracking-[.14em] text-emerald-700 ring-1 ring-emerald-100">Administrasi Desa</span>
@@ -21,6 +21,15 @@
         @endif
 
         <x-filter.bar>
+            @if ($registerVillageId)
+                <x-filter.summary :total="$table['total']" :from="$table['from']" :to="$table['to']" />
+                <span class="text-xs font-semibold text-stone-500">{{ $levels[$level] ?? 'Semua tingkat' }}</span>
+            @else
+                <span class="text-sm text-stone-500">Pilih desa untuk menampilkan daftar wilayah yang dapat dipetakan.</span>
+            @endif
+        </x-filter.bar>
+
+        <x-filter.bar>
             <div class="min-w-[15rem] flex-1"><x-filter.search wire:model.live.debounce.300ms="search" placeholder="Cari desa, dusun, RT, atau RW..." label="Cari wilayah" loading-target="search" /></div>
             <div class="w-full sm:w-56">
                 <label class="mb-1.5 block text-xs font-bold uppercase tracking-wide text-stone-500" for="area-level">Tingkat wilayah</label>
@@ -31,20 +40,12 @@
             </div>
         </x-filter.bar>
 
-        <div class="border-y border-stone-100 bg-stone-50/70 px-5 py-3 text-xs font-semibold text-stone-500 sm:px-6">
-            @if ($registerVillageId)
-                Menampilkan {{ $table['total'] }} wilayah · {{ $levels[$level] ?? 'Semua tingkat' }}
-            @else
-                Pilih desa untuk menampilkan daftar wilayah yang dapat dipetakan.
-            @endif
-        </div>
-
         <div class="overflow-x-auto">
             <table class="w-full min-w-[760px] text-left text-sm">
                 <thead class="bg-stone-50 text-xs uppercase tracking-wide text-stone-500"><tr><th class="px-5 py-3 sm:px-6">No.</th><th class="px-4 py-3">Wilayah</th><th class="px-4 py-3">Tingkat</th><th class="px-4 py-3">Wilayah induk</th><th class="px-4 py-3">Status peta</th><th class="px-4 py-3">Versi</th><th class="px-5 py-3 text-right sm:px-6">Aksi</th></tr></thead>
                 <tbody class="divide-y divide-stone-100">
                     @forelse ($table['rows'] as $index => $row)
-                        <tr wire:key="area-row-{{ $row['key'] }}" class="transition hover:bg-emerald-50/30">
+                        <tr wire:key="area-row-{{ $row['key'] }}" class="transition odd:bg-stone-50/30 hover:bg-emerald-50/30">
                             <td class="px-5 py-4 tabular-nums text-stone-400 sm:px-6">{{ $table['from'] + $index }}</td>
                             <td class="px-4 py-4 font-bold text-stone-900">{{ $row['label'] }}</td>
                             <td class="px-4 py-4 text-stone-600">{{ $levels[$row['level']] }}</td>
@@ -63,7 +64,7 @@
         @if ($table['total'])
             <div class="flex flex-col gap-3 border-t border-stone-100 px-5 py-4 text-sm sm:flex-row sm:items-center sm:justify-between sm:px-6">
                 <p class="text-stone-500">Menampilkan {{ $table['from'] }}–{{ $table['to'] }} dari {{ $table['total'] }} wilayah</p>
-                <div class="flex items-center gap-2"><x-button size="sm" variant="secondary" wire:click="previousPage" :disabled="$table['page'] <= 1">Sebelumnya</x-button><span class="px-2 text-xs font-bold text-stone-500">{{ $table['page'] }} / {{ $table['lastPage'] }}</span><x-button size="sm" variant="secondary" wire:click="nextPage" :disabled="$table['page'] >= $table['lastPage']">Berikutnya</x-button></div>
+                <div class="flex items-center gap-2"><x-button size="sm" variant="secondary" wire:click="previousPage" :disabled="$table['page'] <= 1">Sebelumnya</x-button><span class="px-2 text-xs font-bold text-stone-500">Halaman {{ $table['page'] }} dari {{ $table['lastPage'] }}</span><x-button size="sm" variant="secondary" wire:click="nextPage" :disabled="$table['page'] >= $table['lastPage']">Berikutnya</x-button></div>
             </div>
         @endif
     </section>

@@ -31,7 +31,9 @@ use App\Models\VillageAnnouncement;
 use App\Models\VillageRevenueBill;
 use App\Models\VillageRevenuePayment;
 use App\Support\AgendaScope;
+use App\Support\ApplicationBranding;
 use App\Support\PopulationAdministrationBookData;
+use App\Support\SettingsNavigation;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -112,6 +114,7 @@ class Dashboard extends Component
             }
 
             $scopes = [
+                'province' => [Province::class, 'Provinsi'],
                 'regency' => [Regency::class, 'Kabupaten'],
                 'district' => [District::class, 'Kecamatan'],
                 'village' => [Village::class, 'Desa'],
@@ -257,6 +260,7 @@ class Dashboard extends Component
         $isRevenueTypeMaster = $this->activePage === 'master_revenue_types';
         $isMasterPage = str_starts_with($this->activePage, 'master_')
             && ! $isRevenueTypeMaster
+            && $this->activePage !== 'master_gis'
             && $this->canViewMasterData();
         $villageData = $this->role === 'village' && in_array($this->activePage, ['dashboard', 'village_profile'], true)
             ? $this->villageData()
@@ -264,6 +268,7 @@ class Dashboard extends Component
 
         return view('livewire.dashboard', [
             'config' => $this->config,
+            'appLogo' => $this->currentUser() ? app(ApplicationBranding::class)->for($this->currentUser()) : null,
             'citizenHome' => $this->role === 'citizen' && $this->activePage === 'dashboard' ? $this->citizenHomeData() : null,
             'pageTitle' => $this->pageTitle(),
             'accountRoleLabel' => $this->accountRoleLabel(),
@@ -293,6 +298,12 @@ class Dashboard extends Component
 
     private function pageTitle(): string
     {
+        if ($this->activePage === 'settings_overview' || in_array($this->activePage, array_column(SettingsNavigation::items($this->currentUser()), 'key'), true)) {
+            return 'Pengaturan';
+        }
+        if ($this->activePage === 'citizen_registrations') {
+            return 'Registrasi Masyarakat';
+        }
         if (str_starts_with($this->activePage, 'stunting_')) {
             return 'Stunting';
         }
@@ -408,10 +419,13 @@ class Dashboard extends Component
             ['key' => 'master_villages', 'label' => 'Data Desa', 'icon' => 'home'],
             ['key' => 'master_positions', 'label' => 'Jabatan', 'icon' => 'shield'],
             ['key' => 'master_institutions', 'label' => 'Instansi', 'icon' => 'building'],
-            ['key' => 'master_references', 'label' => 'Referensi Sistem', 'icon' => 'settings'],
         ] : [];
 
-        if ($this->hasPermission('pajak_retribusi.view')) {
+        if ($this->hasPermission('master_data.view') || $this->hasPermission('gis_wilayah.view')) {
+            $items[] = ['key' => 'master_gis', 'label' => 'GIS', 'icon' => 'map'];
+        }
+
+        if ($this->hasPermission('pajak_retribusi.view') && ! ($this->hasPermission('pajak_retribusi.configure') || $this->hasPermission('pajak_retribusi.approve_finance_mapping'))) {
             $items[] = ['key' => 'master_revenue_types', 'label' => 'Jenis Pungutan', 'icon' => 'chart'];
         }
 
@@ -476,6 +490,15 @@ class Dashboard extends Component
         ];
     }
 
+    private function settingsMenus(): array
+    {
+        $items = SettingsNavigation::items($this->currentUser());
+
+        return $items ? [['key' => 'settings', 'label' => 'Pengaturan', 'icon' => 'settings', 'children' => [
+            ['key' => 'settings_overview', 'label' => 'Semua Pengaturan', 'icon' => 'settings'], ...$items,
+        ]]] : [];
+    }
+
     private function publicServiceMenu(): array
     {
         $children = [
@@ -483,10 +506,6 @@ class Dashboard extends Component
             ['key' => 'population_inbox', 'label' => 'Inbox Verifikasi', 'icon' => 'bell'],
             ['key' => 'public_service_applications', 'label' => 'Permohonan', 'icon' => 'file'],
         ];
-
-        if ($this->hasPermission('profil_desa.manage') || $this->hasPermission('profil_desa.approve')) {
-            $children[] = ['key' => 'public_service_workflows', 'label' => 'Pengaturan Alur Surat', 'icon' => 'settings'];
-        }
 
         if (! $this->hasPermission('population.view') && $this->hasPermission('dokumen_penduduk.view')) {
             $children[] = ['key' => 'population_documents', 'label' => 'Pengajuan Dokumen Kependudukan', 'icon' => 'file-plus'];
@@ -524,21 +543,8 @@ class Dashboard extends Component
             ['key' => 'complaint_dashboard', 'label' => 'Dashboard', 'icon' => 'home'],
             ['key' => 'complaint_list', 'label' => 'Daftar Pengaduan', 'icon' => 'file'],
         ];
-        if ($this->hasPermission('pengaduan.verify')) {
-            $children[] = ['key' => 'complaint_verification', 'label' => 'Verifikasi', 'icon' => 'check'];
-        }
-        if ($this->hasPermission('pengaduan.follow_up')) {
-            $children[] = ['key' => 'complaint_assignments', 'label' => 'Tugas Saya', 'icon' => 'clock'];
-        }
-        if ($this->hasPermission('pengaduan.link')) {
-            $children[] = ['key' => 'complaint_referrals', 'label' => 'Referral Sektoral', 'icon' => 'arrow-right'];
-        }
         if ($this->hasPermission('pengaduan.export')) {
             $children[] = ['key' => 'complaint_reports', 'label' => 'Laporan', 'icon' => 'chart'];
-        }
-
-        if ($this->hasPermission('pengaduan.configure')) {
-            $children[] = ['key' => 'complaint_settings', 'label' => 'Pengaturan Tujuan & SLA', 'icon' => 'settings'];
         }
 
         return ['key' => 'complaints', 'label' => 'Pengaduan Masyarakat', 'icon' => 'bell', 'children' => $children];
@@ -1245,7 +1251,7 @@ class Dashboard extends Component
             'super-admin' => [
                 'label' => 'Super Admin',
                 'eyebrow' => 'Pusat Kendali Sistem',
-                'title' => 'Kelola seluruh konfigurasi Smart Village',
+                'title' => 'Kelola seluruh konfigurasi DesaHub',
                 'subtitle' => 'Pantau master data, pengguna, role, permission, dan konfigurasi lintas wilayah dari satu dashboard.',
                 'menus' => [
                     ['key' => 'dashboard', 'label' => 'Dashboard', 'icon' => 'shield'],
@@ -1256,6 +1262,7 @@ class Dashboard extends Component
                         'children' => $this->masterMenu(),
                     ],
                     ...($this->canViewPopulation() ? [$this->populationMenu()] : []),
+                    ['key' => 'citizen_registrations', 'label' => 'Registrasi Masyarakat', 'icon' => 'users'],
                     ...($this->hasPermission('bansos.view') ? [$this->socialAssistanceMenu()] : []),
                     ...($this->hasPermission('pengaduan.view') ? [$this->complaintMenu()] : []),
                     ...($this->canViewPublicServices() ? [$this->publicServiceMenu()] : []),
@@ -1267,14 +1274,13 @@ class Dashboard extends Component
                     ...($this->hasPermission('umkm.view') ? [$this->umkmMenu()] : []),
                     ...($this->hasPermission('pariwisata.view') ? [$this->tourismMenu()] : []),
                     ...($this->hasPermission('stunting.view') ? [$this->stuntingMenu()] : []),
+                    ...$this->settingsMenus(),
                     [
                         'key' => 'user_management',
                         'label' => 'Manajemen Pengguna',
                         'icon' => 'lock',
                         'children' => [
                             ['key' => 'user_accounts', 'label' => 'Pengguna', 'icon' => 'users'],
-                            ['key' => 'user_roles', 'label' => 'Role & Hak Akses', 'icon' => 'shield'],
-                            ['key' => 'user_permissions', 'label' => 'Permission', 'icon' => 'lock'],
                             ['key' => 'user_login_audits', 'label' => 'Audit Login', 'icon' => 'clock'],
                             ['key' => 'user_activities', 'label' => 'Aktivitas Pengguna', 'icon' => 'file'],
                         ],
@@ -1344,6 +1350,7 @@ class Dashboard extends Component
                     ]] : []),
                     ...($this->canViewPublicServices() ? [$this->publicServiceMenu()] : []),
                     ...($this->canViewPopulation() ? [$this->populationMenu()] : []),
+                    ...(auth()->user()?->activeRoleCode() === 'operator_desa' ? [['key' => 'citizen_registrations', 'label' => 'Registrasi Masyarakat', 'icon' => 'users']] : []),
                     ...($this->hasPermission('bansos.view') ? [$this->socialAssistanceMenu()] : []),
                     ...($this->hasPermission('pengaduan.view') ? [$this->complaintMenu()] : []),
                     ...($this->canViewAdministration() ? [$this->administrationMenu()] : []),
@@ -1354,6 +1361,7 @@ class Dashboard extends Component
                     ...($this->hasPermission('umkm.view') ? [$this->umkmMenu()] : []),
                     ...($this->hasPermission('pariwisata.view') ? [$this->tourismMenu()] : []),
                     ...($this->hasPermission('stunting.view') ? [$this->stuntingMenu()] : []),
+                    ...$this->settingsMenus(),
                 ],
                 'stats' => [],
                 'activities' => [],
@@ -1384,6 +1392,7 @@ class Dashboard extends Component
                     ...($this->hasPermission('umkm.view') ? [$this->umkmMenu()] : []),
                     ...($this->hasPermission('pariwisata.view') ? [$this->tourismMenu()] : []),
                     ...($this->hasPermission('stunting.view') ? [$this->stuntingMenu()] : []),
+                    ...$this->settingsMenus(),
                 ],
                 'stats' => $districtDashboard['stats'],
                 'activities' => $districtDashboard['activities'],
@@ -1414,6 +1423,7 @@ class Dashboard extends Component
                     ...($this->hasPermission('umkm.view') ? [$this->umkmMenu()] : []),
                     ...($this->hasPermission('pariwisata.view') ? [$this->tourismMenu()] : []),
                     ...($this->hasPermission('stunting.view') ? [$this->stuntingMenu()] : []),
+                    ...$this->settingsMenus(),
                 ],
                 'stats' => $regencyDashboard['stats'],
                 'activities' => $regencyDashboard['activities'],
@@ -1515,7 +1525,7 @@ class Dashboard extends Component
 
     private function canViewMasterArea(): bool
     {
-        return $this->canViewMasterData() || $this->hasPermission('pajak_retribusi.view');
+        return $this->masterMenu() !== [];
     }
 
     private function canViewAdministration(): bool

@@ -31,6 +31,78 @@ class ComplaintManagementMvpTest extends TestCase
         $this->seed(DatabaseSeeder::class);
     }
 
+    public function test_complaint_menus_are_consolidated_and_removed_sections_cannot_be_opened(): void
+    {
+        $this->activate('operator_desa');
+        Livewire::test(Dashboard::class)
+            ->assertSee('Daftar Pengaduan')
+            ->assertDontSee('Referral Sektoral')
+            ->assertDontSee('Tugas Saya');
+
+        foreach (['complaint_verification', 'complaint_assignments', 'complaint_referrals'] as $section) {
+            Livewire::test(Dashboard::class)->call('showPage', $section)->assertNotFound();
+            Livewire::test(ComplaintWorkspace::class, ['section' => $section])->assertNotFound();
+        }
+    }
+
+    public function test_referral_action_cannot_be_invoked_from_the_workspace(): void
+    {
+        $operator = $this->activate('operator_desa');
+        $complaint = app(ManageComplaint::class)->saveDraft($operator, $this->payload((int) $operator->scope_id));
+
+        Livewire::test(ComplaintWorkspace::class)->call('openAction', $complaint->uid, 'referral')->assertNotFound();
+        Livewire::test(ComplaintWorkspace::class)
+            ->call('showDetail', $complaint->uid)
+            ->set('actionType', 'referral')
+            ->call('executeAction')
+            ->assertNotFound();
+
+        $this->assertDatabaseCount('complaint_referrals', 0);
+    }
+
+    public function test_unified_list_filters_active_tasks_and_reassigns_an_unanswered_complaint(): void
+    {
+        $operator = $this->activate('operator_desa');
+        $secretary = User::query()->where('username', 'sekretaris_desa')->firstOrFail();
+        $manager = app(ManageComplaint::class);
+        $first = $manager->saveDraft($operator, $this->payload((int) $operator->scope_id, 'Pengaduan belum direspons'));
+        $second = $manager->saveDraft($operator, $this->payload((int) $operator->scope_id, 'Pengaduan tugas petugas lain'));
+        foreach ([$first, $second] as $complaint) {
+            $manager->submit($operator, $complaint);
+            $manager->review($operator, $complaint->fresh(), 'VERIFIED', null);
+        }
+        $manager->assign($operator, $first->fresh(), $operator->id, 'Periksa laporan pertama.');
+        $manager->assign($operator, $second->fresh(), $secretary->id, 'Periksa laporan kedua.');
+        $first->refresh();
+        $oldAssignment = $first->currentAssignment;
+        $first->update(['response_due_at' => now()->subMinute()]);
+        $oldAssignment->update(['response_due_at' => now()->subMinute()]);
+
+        Livewire::test(ComplaintWorkspace::class)
+            ->assertSee('Pengaduan tugas petugas lain')
+            ->set('assignmentFilter', 'mine')
+            ->assertSet('page', 1)
+            ->assertSee('Pengaduan belum direspons')
+            ->assertDontSee('Pengaduan tugas petugas lain')
+            ->call('showDetail', $first->uid)
+            ->assertSee('Tugaskan Ulang')
+            ->assertDontSee('Referral Sektoral')
+            ->call('openAction', $first->uid, 'assign')
+            ->assertSee('Tugaskan Ulang Pengaduan')
+            ->call('selectAssignee', $secretary->id)
+            ->set('actionForm.instruction', 'Tindak lanjuti laporan yang belum direspons.')
+            ->call('executeAction')
+            ->assertHasNoErrors()
+            ->assertDontSee('Pengaduan belum direspons');
+
+        $this->assertSame('FORWARDED', $oldAssignment->fresh()->status);
+        $replacement = $first->fresh()->currentAssignment;
+        $this->assertSame($secretary->id, $replacement->to_user_id);
+        $this->assertSame($oldAssignment->id, $replacement->parent_id);
+        $this->assertSame('PENDING', $replacement->status);
+        $this->assertTrue($replacement->response_due_at->isPast());
+    }
+
     public function test_menu_and_workspace_are_available_for_staff_and_citizen(): void
     {
         $this->activate('operator_desa');
@@ -40,6 +112,60 @@ class ComplaintManagementMvpTest extends TestCase
         $this->activate('masyarakat');
         Livewire::test(Dashboard::class)->assertSee('Buat Pengaduan')->assertSee('Pengaduan Saya');
         Livewire::test(ComplaintWorkspace::class, ['section' => 'citizen_complaints_mine'])->assertOk();
+    }
+
+    public function test_dashboard_charts_count_submitted_complaints_within_village_scope(): void
+    {
+        $operator = $this->activate('operator_desa');
+        $manager = app(ManageComplaint::class);
+        $recent = $manager->saveDraft($operator, $this->payload((int) $operator->scope_id, 'Laporan bulan ini'));
+        $manager->submit($operator, $recent);
+        $previous = $manager->saveDraft($operator, $this->payload((int) $operator->scope_id, 'Laporan bulan lalu'));
+        $manager->submit($operator, $previous);
+        $previous->update(['submitted_at' => now()->subMonthNoOverflow()]);
+        $manager->saveDraft($operator, $this->payload((int) $operator->scope_id, 'Draf tidak dihitung'));
+
+        $outsideVillage = Village::query()->whereKeyNot($operator->scope_id)->firstOrFail();
+        $admin = $this->activate('super_admin');
+        $outside = $manager->saveDraft($admin, $this->payload($outsideVillage->id, 'Laporan desa lain'));
+        $manager->submit($admin, $outside);
+
+        $this->activate('operator_desa');
+        Livewire::test(ComplaintWorkspace::class, ['section' => 'complaint_dashboard'])
+            ->assertSee('Tren Pengaduan')
+            ->assertSee('Status Pengaduan')
+            ->assertViewHas('charts', function (array $charts): bool {
+                return $charts['total'] === 2
+                    && $charts['statuses'][0]['count'] === 2
+                    && $charts['months'][4]['count'] === 1
+                    && $charts['months'][5]['count'] === 1;
+            });
+    }
+
+    public function test_complaint_location_coordinates_are_saved_and_shown_in_detail(): void
+    {
+        $operator = $this->activate('operator_desa');
+        $complaint = app(ManageComplaint::class)->saveDraft($operator, [
+            ...$this->payload((int) $operator->scope_id),
+            'latitude' => -4.3312345,
+            'longitude' => 119.8976543,
+        ]);
+
+        Livewire::test(ComplaintWorkspace::class)
+            ->call('showDetail', $complaint->uid)
+            ->assertSee('Lokasi Kejadian')
+            ->assertSee('-4.3312345')
+            ->assertSee('119.8976543')
+            ->call('closeDetail')
+            ->call('openEdit', $complaint->uid)
+            ->assertSet('form.latitude', '-4.3312345')
+            ->assertSet('form.longitude', '119.8976543')
+            ->set('form.latitude', '-4.3300000')
+            ->call('save')
+            ->assertHasNoErrors();
+
+        $this->assertEquals(-4.33, $complaint->fresh()->latitude);
+        $this->assertEquals(119.8976543, $complaint->fresh()->longitude);
     }
 
     public function test_super_admin_can_open_create_without_village_then_select_a_scoped_village(): void

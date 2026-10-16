@@ -7,8 +7,8 @@
 </head>
 <body>
 @include('letters.partials.header')
-<div class="title"><h2>SURAT KETERANGAN KEMATIAN</h2><p>Nomor registrasi: {{ $registration->registration_number }}</p></div>
-<p>Yang bertanda tangan di bawah ini, {{ $presentation['signer_name'] }}, selaku {{ $presentation['signer_position'] }} {{ $presentation['village'] }}, menerangkan bahwa:</p>
+<div class="title"><h2>{{ $presentation['content_template']['title'] ?? 'SURAT KETERANGAN KEMATIAN' }}</h2><p>{{ $registration->letter_number ? 'Nomor surat' : 'Nomor registrasi' }}: {{ $registration->letter_number ?: $registration->registration_number }}</p></div>
+<p style="white-space:pre-line">{{ $presentation['content_template']['opening'] ?? ('Yang bertanda tangan di bawah ini, '.$presentation['signer_name'].', selaku '.$presentation['signer_position'].' '.$presentation['village'].', menerangkan bahwa:') }}</p>
 <table class="details">@foreach ([
     ['Nama lengkap', $registration->resident->full_name],
     ['NIK', $registration->resident->nik],
@@ -25,7 +25,7 @@
     ['Penyebab', $registration->death_cause],
     ['Pelapor', $registration->reporter_name],
 ] as [$label, $value])<tr><td class="label">{{ $label }}</td><td class="colon">:</td><td>{{ $value }}</td></tr>@endforeach</table>
-<p>Surat keterangan ini dibuat berdasarkan pengajuan yang telah diverifikasi untuk dipergunakan sebagaimana mestinya.</p>
+<p style="white-space:pre-line">{{ $presentation['content_template']['closing'] ?? 'Surat keterangan ini dibuat berdasarkan pengajuan yang telah diverifikasi untuk dipergunakan sebagaimana mestinya.' }}</p>
 @include('letters.partials.signature')
 <div class="notice">Dokumen ini adalah Surat Keterangan Kematian dari desa/kelurahan dan bukan Akta Kematian yang diterbitkan Dinas Kependudukan dan Pencatatan Sipil.</div>
 </body>

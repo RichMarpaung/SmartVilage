@@ -2,6 +2,7 @@
 
 namespace App\Actions;
 
+use App\Models\CitizenRegistration;
 use App\Models\LoginAudit;
 use App\Models\User;
 use Illuminate\Support\Facades\Hash;
@@ -105,8 +106,11 @@ class AuthenticatePortalUser
         if (! $user->is_active) {
             RateLimiter::hit($throttleKey, 60);
             $this->recordAttempt('unified', $login, $user, 'FAILED', 'INACTIVE_ACCOUNT');
+            $registrationStatus = CitizenRegistration::query()->where('user_id', $user->id)->value('status');
             throw ValidationException::withMessages([
-                'login' => 'Akun tidak aktif.',
+                'login' => $registrationStatus && $registrationStatus !== 'REJECTED'
+                    ? 'Pendaftaran akun Anda masih diproses. Lihat progres melalui tautan yang diberikan saat mendaftar.'
+                    : 'Akun tidak aktif.',
             ]);
         }
 

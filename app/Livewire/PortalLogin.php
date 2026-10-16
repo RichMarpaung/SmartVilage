@@ -3,6 +3,7 @@
 namespace App\Livewire;
 
 use App\Actions\AuthenticatePortalUser;
+use App\Actions\RegisterCitizen;
 use App\Models\FamilyCard;
 use App\Models\NeighborhoodUnit;
 use App\Models\Resident;
@@ -13,14 +14,76 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 use Livewire\Component;
+use Livewire\WithFileUploads;
 
 class PortalLogin extends Component
 {
+    use WithFileUploads;
+
     public string $login = '';
 
     public string $password = '';
 
     public bool $remember = false;
+
+    public bool $showRegistration = false;
+
+    public $ktpPhoto = null;
+
+    public string $ocrNotice = '';
+
+    public array $registrationForm = [
+        'nik' => '',
+        'family_card_number' => '',
+        'email' => '',
+        'password' => '',
+        'password_confirmation' => '',
+    ];
+
+    public function openRegistration(): void
+    {
+        abort_if(Auth::check(), 403);
+        $this->resetValidation();
+        $this->reset('registrationForm', 'ktpPhoto', 'ocrNotice');
+        $this->showRegistration = true;
+    }
+
+    public function closeRegistration(): void
+    {
+        $this->resetValidation();
+        $this->reset('registrationForm', 'ktpPhoto', 'ocrNotice', 'showRegistration');
+    }
+
+    public function updatedKtpPhoto(RegisterCitizen $registration): void
+    {
+        $this->validateKtpPhoto();
+        $nik = $registration->readNik($this->ktpPhoto);
+        $this->registrationForm['nik'] = $nik ?? '';
+        $this->ocrNotice = $nik
+            ? 'NIK terbaca dari foto. Periksa angkanya sebelum mengirim.'
+            : 'NIK tidak terbaca jelas. Isi NIK secara manual; operator akan memeriksa foto KTP.';
+    }
+
+    public function register()
+    {
+        $this->validateKtpPhoto();
+        [, $token] = app(RegisterCitizen::class)->handle($this->registrationForm, $this->ktpPhoto);
+
+        return redirect()->route('citizen-registration.status', $token);
+    }
+
+    private function validateKtpPhoto(): void
+    {
+        $this->validate(
+            ['ktpPhoto' => ['required', 'image', 'mimes:jpeg,png,webp', 'max:4096']],
+            [
+                'ktpPhoto.required' => 'Foto KTP wajib diunggah.',
+                'ktpPhoto.image' => 'Berkas harus berupa foto KTP.',
+                'ktpPhoto.mimes' => 'Foto KTP harus berformat JPG, PNG, atau WebP.',
+                'ktpPhoto.max' => 'Ukuran foto KTP maksimal 4 MB.',
+            ],
+        );
+    }
 
     public function authenticate()
     {

@@ -1,3 +1,3 @@
-<x-layouts.app title="Masuk - Smart Village">
+<x-layouts.app title="Masuk - DesaHub">
     <livewire:portal-login />
 </x-layouts.app>

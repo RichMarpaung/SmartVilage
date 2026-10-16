@@ -27,9 +27,9 @@ class RecordFamilyCardLocation
                 'village_id' => $lockedCard->village_id,
                 'latitude' => $data['latitude'],
                 'longitude' => $data['longitude'],
-                'accuracy_meters' => $data['accuracy_meters'] ?? null,
+                'accuracy_meters' => null,
                 'source' => 'MANUAL',
-                'privacy_consent_reference' => $data['privacy_consent_reference'],
+                'privacy_consent_reference' => null,
                 'notes' => $data['notes'] ?? null,
                 'is_current' => true,
                 'recorded_by' => $actor->id,
@@ -37,7 +37,7 @@ class RecordFamilyCardLocation
             ]);
         });
 
-        $this->activity->handle($actor, 'FAMILY_CARD_LOCATION_RECORDED', 'Koordinat alamat KK dicatat secara manual.', $card, after: ['location_uid' => $location->uid, 'source' => 'MANUAL', 'consent_reference' => $location->privacy_consent_reference], villageId: $card->village_id);
+        $this->activity->handle($actor, 'FAMILY_CARD_LOCATION_RECORDED', 'Koordinat alamat KK dicatat secara manual.', $card, after: ['location_uid' => $location->uid, 'source' => 'MANUAL'], villageId: $card->village_id);
 
         return $location;
     }

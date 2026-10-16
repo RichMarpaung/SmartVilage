@@ -162,9 +162,6 @@ test.describe.serial('alur lengkap temuan dokumen', () => {
         for (const [pageKey, heading] of [
             ['complaint_dashboard', 'Dashboard Pengaduan'],
             ['complaint_list', 'Daftar Pengaduan'],
-            ['complaint_verification', 'Verifikasi Pengaduan'],
-            ['complaint_assignments', 'Tugas Saya'],
-            ['complaint_referrals', 'Referral Sektoral'],
             ['complaint_reports', 'Laporan Pengaduan'],
         ] as const) {
             await page.goto(`/dashboard?page=${pageKey}`);
@@ -205,7 +202,7 @@ test.describe.serial('alur lengkap temuan dokumen', () => {
         await assertHealthy(page, failures);
     });
 
-    test('submenu Pengaduan berpindah melalui sidebar dan menampilkan identitas halaman yang benar', async ({ page }) => {
+    test('submenu Pengaduan berpindah melalui sidebar dan menampilkan identitas halaman yang benar', async ({ page }, testInfo) => {
         const failures = watchForFailures(page);
         await signIn(page);
         await page.getByRole('button', { name: 'Pengaduan Masyarakat', exact: true }).click();
@@ -213,9 +210,6 @@ test.describe.serial('alur lengkap temuan dokumen', () => {
         for (const [label, pageKey, heading] of [
             ['Dashboard', 'complaint_dashboard', 'Dashboard Pengaduan'],
             ['Daftar Pengaduan', 'complaint_list', 'Daftar Pengaduan'],
-            ['Verifikasi', 'complaint_verification', 'Verifikasi Pengaduan'],
-            ['Tugas Saya', 'complaint_assignments', 'Tugas Saya'],
-            ['Referral Sektoral', 'complaint_referrals', 'Referral Sektoral'],
             ['Laporan', 'complaint_reports', 'Laporan Pengaduan'],
         ] as const) {
             const complaintNavButton = page.locator(`nav[wire\\:key^="sidebar-nav-d"] button[wire\\:click="showPage('${pageKey}')"]`);
@@ -223,6 +217,16 @@ test.describe.serial('alur lengkap temuan dokumen', () => {
             await expect(complaintNavButton).toHaveClass(/bg-white\/20/);
             await expect(page.getByRole('heading', { name: heading, exact: true })).toBeVisible();
         }
+
+        await expect(page.getByRole('button', { name: 'Referral Sektoral', exact: true })).toHaveCount(0);
+        await expect(page.getByRole('button', { name: 'Tugas Saya', exact: true })).toHaveCount(0);
+        await page.goto('/dashboard?page=complaint_list');
+        await page.getByRole('combobox', { name: 'Filter penugasan', exact: true }).selectOption('mine');
+        await expect(page.getByRole('combobox', { name: 'Filter penugasan', exact: true })).toHaveValue('mine');
+        await page.getByRole('combobox', { name: 'Filter status', exact: true }).selectOption('SUBMITTED');
+        await expect(page.getByRole('combobox', { name: 'Filter status', exact: true })).toHaveValue('SUBMITTED');
+        await page.setViewportSize({ width: 1440, height: 1100 });
+        await page.screenshot({ path: testInfo.outputPath('pengaduan-daftar-terpadu.png'), fullPage: true });
 
         await assertHealthy(page, failures);
     });

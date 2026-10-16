@@ -18,6 +18,8 @@ class VillageAreaMaps extends Component
 {
     use InteractsWithAdministrationVillage;
 
+    public bool $embedded = false;
+
     public string $search = '';
 
     public string $level = '';

@@ -38,7 +38,7 @@ document.addEventListener('alpine:init', () => {
 
             if (geometry) {
                 L.geoJSON(geometry).eachLayer((layer) => this.layers.addLayer(layer));
-                if (this.layers.getLayers().length) this.map.fitBounds(this.layers.getBounds(), { padding: [24, 24] });
+                if (this.layers.getLayers().length) this.map.fitBounds(this.layers.getBounds(), { padding: [24, 24], animate: false });
             }
 
             if (options.editable) {
@@ -68,7 +68,11 @@ document.addEventListener('alpine:init', () => {
         },
 
         destroy() {
-            this.map?.remove();
+            if (this.map) {
+                this.map.stop();
+                this.map.remove();
+                this.map = null;
+            }
         },
 
         syncGeometry() {
@@ -254,8 +258,10 @@ document.addEventListener('alpine:init', () => {
                 this.marker.setLatLng(point);
             }
 
-            if (shouldPan) this.map.panTo(point);
-            else this.map.setView(point, 16);
+            if (shouldPan) {
+                if (options.selectionZoom) this.map.setView(point, Math.max(this.map.getZoom(), options.selectionZoom));
+                else this.map.panTo(point);
+            } else this.map.setView(point, 16);
         },
 
         setCoordinate(latitude, longitude) {

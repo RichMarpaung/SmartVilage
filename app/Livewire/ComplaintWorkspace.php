@@ -5,7 +5,6 @@ namespace App\Livewire;
 use App\Actions\AttachComplaintFile;
 use App\Actions\ConfigureComplaintRouting;
 use App\Actions\ManageComplaint;
-use App\Actions\ManageComplaintReferral;
 use App\Models\Complaint;
 use App\Models\ComplaintCategory;
 use App\Models\ComplaintRoutingRule;
@@ -39,6 +38,8 @@ class ComplaintWorkspace extends Component
     public string $statusFilter = '';
 
     public string $urgencyFilter = '';
+
+    public string $assignmentFilter = '';
 
     public int $page = 1;
 
@@ -117,6 +118,11 @@ class ComplaintWorkspace extends Component
             $this->form['reporter_resident_id'] = null;
             $this->residentSearch = '';
         }
+        $this->page = 1;
+    }
+
+    public function updatedAssignmentFilter(): void
+    {
         $this->page = 1;
     }
 
@@ -220,14 +226,13 @@ class ComplaintWorkspace extends Component
     public function openAction(string $uid, string $type): void
     {
         $record = $this->record($uid);
-        abort_unless(in_array($type, ['verify', 'revision', 'reject', 'assign', 'follow_up', 'resolve', 'close', 'reopen', 'cancel', 'referral', 'rate'], true), 404);
+        abort_unless(in_array($type, ['verify', 'revision', 'reject', 'assign', 'follow_up', 'resolve', 'close', 'reopen', 'cancel', 'rate'], true), 404);
         $this->detailUid = $uid;
         $this->actionType = $type;
         $this->attachment = null;
         $this->actionForm = match ($type) {
             'assign' => ['to_user_id' => '', 'instruction' => '', 'due_at' => now()->addDays(5)->format('Y-m-d\TH:i')],
             'follow_up' => ['action_type' => 'FIELD_CHECK', 'public_summary' => '', 'internal_notes' => '', 'result_status' => 'IN_PROGRESS'],
-            'referral' => ['target_module' => 'BANSOS', 'assigned_user_id' => '', 'reason' => ''],
             'rate' => ['rating' => 5, 'review' => '', 'improvement_suggestion' => ''],
             default => ['notes' => ''],
         };
@@ -248,7 +253,7 @@ class ComplaintWorkspace extends Component
         $this->assigneeSearch = $user->name;
     }
 
-    public function executeAction(ManageComplaint $action, ManageComplaintReferral $referrals, AttachComplaintFile $files): void
+    public function executeAction(ManageComplaint $action, AttachComplaintFile $files): void
     {
         $record = $this->record((string) $this->detailUid);
         if ($this->attachment && in_array($this->actionType, ['follow_up', 'resolve'], true)) {
@@ -264,8 +269,8 @@ class ComplaintWorkspace extends Component
             'close' => $action->close($this->user(), $record),
             'reopen' => $action->reopen($this->user(), $record, (string) ($this->actionForm['notes'] ?? '')),
             'cancel' => $action->cancel($this->user(), $record, (string) ($this->actionForm['notes'] ?? '')),
-            'referral' => $referrals->request($this->user(), $record, $this->actionForm),
             'rate' => $action->rate($this->user(), $record, $this->actionForm),
+            default => abort(404),
         };
         $this->actionOpen = false;
         $this->detailUid = null;
@@ -277,7 +282,7 @@ class ComplaintWorkspace extends Component
         abort_unless($this->user()->hasPermission('pengaduan.view'), 403);
         abort_unless(in_array($this->section, $this->sections(), true), 404);
         $table = $this->table();
-        $detail = $this->detailUid ? $this->record($this->detailUid)->load(['category', 'reporterResident', 'currentAssignment.assignee', 'assignments.assignee', 'assignments.institution', 'events', 'followUps', 'attachments', 'referrals', 'rating']) : null;
+        $detail = $this->detailUid ? $this->record($this->detailUid)->load(['category', 'reporterResident', 'currentAssignment.assignee', 'assignments.assignee', 'assignments.institution', 'events', 'followUps', 'attachments', 'rating']) : null;
 
         $routing = $this->formOpen ? ComplaintRoutingRule::query()->with(['recipients.user', 'recipients.institution'])
             ->where('village_id', $this->villageId)->where('complaint_category_id', $this->form['complaint_category_id'] ?? null)
@@ -294,6 +299,7 @@ class ComplaintWorkspace extends Component
             'sectionTitle' => $this->sectionTitle(),
             'sectionDescription' => $this->sectionDescription(),
             'stats' => $this->stats(),
+            'charts' => $this->section === 'complaint_dashboard' ? $this->charts() : null,
         ]);
     }
 
@@ -308,9 +314,6 @@ class ComplaintWorkspace extends Component
         return [
             'complaint_dashboard' => 'Dashboard Pengaduan',
             'complaint_list' => 'Daftar Pengaduan',
-            'complaint_verification' => 'Verifikasi Pengaduan',
-            'complaint_assignments' => 'Tugas Saya',
-            'complaint_referrals' => 'Referral Sektoral',
             'complaint_reports' => 'Laporan Pengaduan',
         ][$this->section] ?? 'Pengaduan Masyarakat';
     }
@@ -319,10 +322,7 @@ class ComplaintWorkspace extends Component
     {
         return [
             'complaint_dashboard' => 'Ringkasan kinerja, SLA, dan seluruh pengaduan dalam cakupan yang diizinkan.',
-            'complaint_list' => 'Kelola seluruh tiket pengaduan dan pantau status penyelesaiannya.',
-            'complaint_verification' => 'Tinjau pengaduan yang baru diajukan sebelum diteruskan ke proses berikutnya.',
-            'complaint_assignments' => 'Daftar pengaduan yang ditugaskan kepada Anda untuk ditindaklanjuti.',
-            'complaint_referrals' => 'Pantau pengaduan yang dirujuk dan menunggu tindak lanjut sektoral.',
+            'complaint_list' => 'Kelola tiket, verifikasi pengaduan, dan tindak lanjuti tugas dari satu daftar.',
             'complaint_reports' => 'Gunakan filter dan ekspor untuk menyusun laporan pengaduan.',
         ][$this->section] ?? 'Pantau tiket, SLA, penugasan, dan tindak lanjut dalam cakupan yang diizinkan.';
     }
@@ -336,12 +336,8 @@ class ComplaintWorkspace extends Component
         $query->when($this->urgencyFilter, fn (Builder $q) => $q->where('urgency', $this->urgencyFilter));
         $query->when($this->statusFilter, fn (Builder $q) => $q->where('status', $this->statusFilter))
             ->when($this->search, fn (Builder $q) => $q->where(fn (Builder $search) => $search->where('ticket_number', 'like', '%'.$this->search.'%')->orWhere('title', 'like', '%'.$this->search.'%')));
-        if ($this->section === 'complaint_verification') {
-            $query->where('status', 'SUBMITTED');
-        } elseif ($this->section === 'complaint_assignments') {
+        if ($this->assignmentFilter === 'mine') {
             $query->whereHas('assignments', fn (Builder $q) => $q->where('to_user_id', $this->user()->id)->whereIn('status', ['PENDING', 'READ', 'IN_PROGRESS']));
-        } elseif ($this->section === 'complaint_referrals') {
-            $query->whereHas('referrals', fn (Builder $q) => $q->whereIn('status', ['REQUESTED', 'ACCEPTED', 'LINKED']));
         }
         $total = (clone $query)->count();
         $lastPage = max(1, (int) ceil($total / 10));
@@ -363,6 +359,39 @@ class ComplaintWorkspace extends Component
             'waiting' => (clone $query)->whereIn('status', ['SUBMITTED', 'VERIFIED', 'ASSIGNED'])->count(),
             'progress' => (clone $query)->whereIn('status', ['IN_PROGRESS', 'REOPENED'])->count(),
             'resolved' => (clone $query)->whereIn('status', ['RESOLVED', 'CLOSED'])->count(),
+        ];
+    }
+
+    private function charts(): array
+    {
+        $query = app(ComplaintScope::class)->apply($this->user(), Complaint::query())
+            ->when($this->villageId, fn (Builder $q) => $q->where('village_id', $this->villageId))
+            ->whereNotIn('status', ['DRAFT', 'CANCELLED']);
+
+        $start = now()->startOfMonth()->subMonths(5);
+        $months = [];
+        for ($index = 0; $index < 6; $index++) {
+            $month = $start->copy()->addMonths($index);
+            $months[] = [
+                'label' => $month->translatedFormat('M Y'),
+                'count' => (clone $query)->where('submitted_at', '>=', $month)
+                    ->where('submitted_at', '<', $month->copy()->addMonth())->count(),
+            ];
+        }
+
+        $counts = (clone $query)->selectRaw('status, count(*) as total')
+            ->groupBy('status')->pluck('total', 'status');
+
+        return [
+            'months' => $months,
+            'maxMonth' => max(1, ...array_column($months, 'count')),
+            'statuses' => [
+                ['label' => 'Menunggu proses', 'count' => (int) ($counts['SUBMITTED'] ?? 0) + (int) ($counts['VERIFIED'] ?? 0) + (int) ($counts['ASSIGNED'] ?? 0), 'color' => 'bg-amber-400'],
+                ['label' => 'Dalam tindak lanjut', 'count' => (int) ($counts['IN_PROGRESS'] ?? 0) + (int) ($counts['REOPENED'] ?? 0), 'color' => 'bg-sky-500'],
+                ['label' => 'Selesai', 'count' => (int) ($counts['RESOLVED'] ?? 0) + (int) ($counts['CLOSED'] ?? 0), 'color' => 'bg-emerald-500'],
+                ['label' => 'Perlu perbaikan / ditolak', 'count' => (int) ($counts['REVISION_REQUIRED'] ?? 0) + (int) ($counts['REJECTED'] ?? 0), 'color' => 'bg-rose-400'],
+            ],
+            'total' => (int) $counts->sum(),
         ];
     }
 
@@ -417,7 +446,7 @@ class ComplaintWorkspace extends Component
 
     private function sections(): array
     {
-        return ['complaint_dashboard', 'complaint_list', 'complaint_verification', 'complaint_assignments', 'complaint_referrals', 'complaint_reports', 'citizen_complaints_new', 'citizen_complaints_mine'];
+        return ['complaint_dashboard', 'complaint_list', 'complaint_reports', 'citizen_complaints_new', 'citizen_complaints_mine'];
     }
 
     private function success(string $message): void

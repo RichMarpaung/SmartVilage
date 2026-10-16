@@ -3,7 +3,6 @@
 namespace App\Actions;
 
 use App\Models\LetterDistribution;
-use App\Models\LetterNumberSequence;
 use App\Models\OutgoingLetter;
 use App\Models\User;
 use App\Notifications\OutgoingLetterWorkflowNotification;
@@ -156,8 +155,8 @@ class ManageOutgoingLetter
             app(LetterWorkflow::class)->advance($actor, $letter, 'sign');
             $letter->update(['status' => 'SIGNED', 'approved_by' => $actor->id, 'approved_at' => now(), 'signed_by' => $actor->id, 'signed_at' => now()]);
             app(VillageLetterPresentation::class)->for($letter->fresh());
-            $this->notifyRole($letter, 'kaur_tata_usaha', 'NUMBERING_REQUESTED', 'Surat sudah ditandatangani dan menunggu penomoran.');
-            $this->activity->handle($actor, 'OUTGOING_LETTER_APPROVED', 'Surat keluar disetujui dan ditandatangani. Menunggu penomoran.', $letter);
+            $this->activity->handle($actor, 'OUTGOING_LETTER_APPROVED', 'Surat keluar disetujui dan ditandatangani.', $letter);
+            $this->finishSigning($actor, $letter);
         });
     }
 
@@ -177,20 +176,20 @@ class ManageOutgoingLetter
 
     public function sign(User $actor, OutgoingLetter $letter): void
     {
-        if ($letter->fresh()->status === 'SIGNED' && (int) $letter->fresh()->signed_by === $actor->id) {
-            return;
-        }
         abort_unless($actor->hasPermission('surat_keluar.sign'), 403);
         $this->ensureAccess($actor, $letter);
         abort_unless($letter->signer_id === $actor->id, 403);
 
         DB::transaction(function () use ($actor, $letter): void {
             $letter = OutgoingLetter::query()->lockForUpdate()->findOrFail($letter->id);
+            if (in_array($letter->status, ['SIGNED', 'NUMBERED', 'DISTRIBUTED', 'ARCHIVED'], true) && (int) $letter->signed_by === $actor->id) {
+                return;
+            }
             $this->ensureStatus($letter, ['APPROVED'], 'Surat harus disetujui sebelum ditandatangani.');
             $letter->update(['status' => 'SIGNED', 'signed_by' => $actor->id, 'signed_at' => now()]);
             app(VillageLetterPresentation::class)->for($letter->fresh());
-            $this->notifyRole($letter, 'kaur_tata_usaha', 'NUMBERING_REQUESTED', 'Surat keluar telah ditandatangani dan menunggu penomoran.');
             $this->activity->handle($actor, 'OUTGOING_LETTER_SIGNED', 'Surat keluar ditandatangani secara manual/lokal.', $letter);
+            $this->finishSigning($actor, $letter);
         });
     }
 
@@ -202,33 +201,34 @@ class ManageOutgoingLetter
         return DB::transaction(function () use ($actor, $letter): OutgoingLetter {
             $letter = OutgoingLetter::query()->lockForUpdate()->findOrFail($letter->id);
             $this->ensureStatus($letter, ['SIGNED'], 'Surat harus ditandatangani sebelum diberi nomor.');
-            $year = (int) now()->format('Y');
-            DB::table('letter_number_sequences')->insertOrIgnore([
-                'village_id' => $letter->village_id, 'type' => 'OUTGOING_LETTER', 'year' => $year,
-                'current_number' => 0, 'created_at' => now(), 'updated_at' => now(),
-            ]);
-            $sequence = LetterNumberSequence::query()->where('village_id', $letter->village_id)
-                ->where('type', 'OUTGOING_LETTER')->where('year', $year)->lockForUpdate()->firstOrFail();
-            $next = $sequence->current_number + 1;
-            $sequence->update(['current_number' => $next]);
-            $letter->update([
-                'letter_number' => sprintf('%03d/%s/%s/%d', $next, $letter->classification_code ?: 'ADM', $letter->village->code, $year),
-                'number_year' => $year,
-                'number_sequence' => $next,
-                'letter_date' => now()->toDateString(),
-                'status' => 'NUMBERED',
-                'numbered_by' => $actor->id,
-                'numbered_at' => now(),
-            ]);
-            if ($run = app(LetterWorkflow::class)->run($letter)) {
-                $history = $run->history;
-                $history[] = ['event' => 'Diterbitkan / bernomor', 'actor' => $actor->name, 'at' => now()->toIso8601String()];
-                $run->update(['state' => 'ISSUED', 'issued_at' => now(), 'history' => $history]);
-            }
-            $this->activity->handle($actor, 'OUTGOING_LETTER_NUMBERED', 'Nomor surat keluar diterbitkan.', $letter);
 
-            return $letter->fresh();
+            return $this->issueNumber($actor, $letter);
         });
+    }
+
+    private function finishSigning(User $actor, OutgoingLetter $letter): void
+    {
+        if ($letter->letter_type === 'SKTM') {
+            $this->issueNumber($actor, $letter);
+            $this->notifyCreator($letter, 'ISSUED', 'SKTM telah ditandatangani dan bernomor. Surat siap dicetak.');
+        } else {
+            $this->notifyRole($letter, 'kaur_tata_usaha', 'NUMBERING_REQUESTED', 'Surat sudah ditandatangani dan menunggu penomoran.');
+        }
+    }
+
+    // Called only after authorization, inside a transaction with the letter locked.
+    private function issueNumber(User $actor, OutgoingLetter $letter): OutgoingLetter
+    {
+        app(IssueLetterNumber::class)->handle($actor, $letter);
+        $letter->refresh();
+        if ($run = app(LetterWorkflow::class)->run($letter)) {
+            $history = $run->history;
+            $history[] = ['event' => 'Diterbitkan / bernomor', 'actor' => $actor->name, 'at' => now()->toIso8601String()];
+            $run->update(['state' => 'ISSUED', 'issued_at' => now(), 'history' => $history]);
+        }
+        $this->activity->handle($actor, 'OUTGOING_LETTER_NUMBERED', 'Nomor surat keluar diterbitkan.', $letter);
+
+        return $letter->fresh();
     }
 
     public function distribute(User $actor, OutgoingLetter $letter, array $payload): LetterDistribution

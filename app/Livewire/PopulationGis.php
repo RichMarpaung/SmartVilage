@@ -21,7 +21,7 @@ class PopulationGis extends Component
 
     public bool $formOpen = false;
 
-    public array $form = ['latitude' => '', 'longitude' => '', 'accuracy_meters' => '', 'privacy_consent_reference' => '', 'notes' => ''];
+    public array $form = ['latitude' => '', 'longitude' => '', 'notes' => ''];
 
     public ?string $notice = null;
 
@@ -50,8 +50,6 @@ class PopulationGis extends Component
         $this->form = [
             'latitude' => $current?->latitude ?? '',
             'longitude' => $current?->longitude ?? '',
-            'accuracy_meters' => $current?->accuracy_meters ?? '',
-            'privacy_consent_reference' => '',
             'notes' => '',
         ];
         $this->formOpen = true;
@@ -63,8 +61,6 @@ class PopulationGis extends Component
         $validated = $this->validate([
             'form.latitude' => ['required', 'numeric', 'between:-90,90'],
             'form.longitude' => ['required', 'numeric', 'between:-180,180'],
-            'form.accuracy_meters' => ['nullable', 'integer', 'min:1', 'max:100000'],
-            'form.privacy_consent_reference' => ['required', 'string', 'max:255'],
             'form.notes' => ['nullable', 'string', 'max:2000'],
         ])['form'];
         $card = $this->query()->where('uid', $this->detailUid)->firstOrFail();

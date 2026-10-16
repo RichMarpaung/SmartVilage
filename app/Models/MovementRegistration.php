@@ -9,7 +9,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\MorphOne;
 
 #[Fillable([
-    'uid', 'registration_number', 'movement_type', 'resident_id', 'nik',
+    'uid', 'registration_number', 'letter_number', 'number_year', 'number_sequence', 'movement_type', 'resident_id', 'nik',
     'family_card_number', 'full_name', 'nickname', 'gender', 'citizenship', 'family_relationship', 'birth_place', 'birth_date',
     'origin_village_id', 'destination_village_id', 'local_hamlet_id', 'local_neighborhood_unit_id', 'origin_address',
     'destination_address', 'movement_date', 'movement_reason',

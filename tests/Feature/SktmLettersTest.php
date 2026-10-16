@@ -12,6 +12,7 @@ use App\Models\OutgoingLetter;
 use App\Models\Position;
 use App\Models\Resident;
 use App\Models\User;
+use App\Models\UserActivityLog;
 use App\Models\Village;
 use App\Support\LetterWorkflow;
 use App\Support\VillageLetterPresentation;
@@ -21,6 +22,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\TestCase;
 
 class SktmLettersTest extends TestCase
@@ -62,18 +64,29 @@ class SktmLettersTest extends TestCase
         $this->assertPdfResponse($this->get(route('outgoing-letters.print', $letter->uid)));
     }
 
-    public function test_sktm_can_be_signed_numbered_printed_and_archived_with_frozen_identity(): void
+    public function test_sktm_is_automatically_numbered_when_signed_and_can_be_printed_and_archived(): void
     {
         $letter = $this->create();
         $flow = app(ManageOutgoingLetter::class);
         $flow->submit($this->activate('operator_desa'), $letter);
         $flow->precheck($this->activate('kasi_pemerintahan'), $letter->fresh(), true);
-        $flow->approve($this->activate('kepala_desa'), $letter->fresh());
+        $head = $this->activate('kepala_desa');
+        $this->assertFalse($head->hasPermission('surat_keluar.number'));
+        Livewire::test(OutgoingLetters::class, ['serviceType' => 'SKTM'])->call('showDetail', $letter->uid)
+            ->assertSee('Nomor surat otomatis diterbitkan')
+            ->call('approve')->assertHasNoErrors()
+            ->assertSee('SKTM ditandatangani dan nomor surat otomatis diterbitkan. Surat siap dicetak.')
+            ->assertSee('Unduh / Cetak SKTM')->assertDontSee('Terbitkan Nomor Surat');
+        $letter = $letter->fresh();
+        $this->assertSame('NUMBERED', $letter->status);
+        $this->assertSame($head->id, $letter->numbered_by);
+        $this->assertStringStartsWith('400.12/001/Kec.'.$letter->village->district->name.'/', $letter->letter_number);
+        $this->assertStringEndsWith('/'.now()->year, $letter->letter_number);
+        $this->assertDatabaseHas('user_activity_logs', ['action' => 'OUTGOING_LETTER_NUMBERED', 'subject_id' => $letter->id, 'actor_id' => $head->id]);
+        $this->assertDatabaseMissing('notifications', ['data->outgoing_letter_uid' => $letter->uid, 'data->event' => 'NUMBERING_REQUESTED']);
+        $this->assertDatabaseHas('notifications', ['notifiable_id' => $letter->created_by, 'data->outgoing_letter_uid' => $letter->uid, 'data->event' => 'ISSUED']);
         $run = app(LetterWorkflow::class)->run($letter);
-        $this->assertSame('SIGNED', $run->state);
-        $this->assertNull($run->issued_at);
-        $this->assertStringContainsString('DRAFT', $this->html($letter->fresh()));
-        $letter = $flow->number($this->activate('kaur_tata_usaha'), $letter->fresh());
+        $this->assertFalse(collect($run->history)->contains('event', 'Menunggu penomoran'));
         $this->assertSame('ISSUED', $run->fresh()->state);
         $this->assertNotNull($run->fresh()->issued_at);
         $originalName = $letter->resident->full_name;
@@ -144,7 +157,102 @@ class SktmLettersTest extends TestCase
         $secretary = $this->activate('sekretaris_desa');
         Livewire::test(OutgoingLetters::class, ['serviceType' => 'SKTM'])->call('showDetail', $letter->uid)->call('approve')->assertHasNoErrors();
         $this->assertSame($secretary->id, $letter->fresh()->signed_by);
+        $this->assertSame('NUMBERED', $letter->fresh()->status);
+        $this->assertSame($secretary->id, $letter->fresh()->numbered_by);
         $this->assertStringContainsString('Sekretaris Desa', $this->html($letter->fresh()));
+    }
+
+    public function test_automatic_sktm_numbers_share_the_outgoing_sequence_and_cannot_be_issued_twice(): void
+    {
+        $flow = app(ManageOutgoingLetter::class);
+        $first = $this->create();
+        $flow->submit($this->activate('operator_desa'), $first);
+        $flow->precheck($this->activate('kasi_pemerintahan'), $first->fresh(), true);
+        $head = $this->activate('kepala_desa');
+        $flow->approve($head, $first->fresh());
+        Livewire::test(OutgoingLetters::class, ['serviceType' => 'SKTM'])->call('showDetail', $first->uid)
+            ->call('approve')->assertForbidden();
+        $flow->sign($head, $first->fresh());
+        $this->assertSame(1, $first->fresh()->number_sequence);
+        $this->assertDatabaseHas('letter_number_sequences', ['village_id' => $first->village_id, 'type' => 'OUTGOING_LETTER', 'year' => now()->year, 'current_number' => 1]);
+
+        $general = OutgoingLetter::create(['village_id' => $first->village_id, 'letter_type' => 'GENERAL',
+            'recipient_name' => 'Kecamatan', 'subject' => 'Surat keluar umum', 'body' => 'Isi surat',
+            'classification_code' => '005', 'status' => 'SIGNED', 'signer_id' => $head->id,
+            'signed_by' => $head->id, 'signed_at' => now(), 'created_by' => $first->created_by]);
+        $flow->number($this->activate('kaur_tata_usaha'), $general);
+        $this->assertSame(2, $general->fresh()->number_sequence);
+
+        $second = $this->create();
+        $flow->submit($this->activate('operator_desa'), $second);
+        $flow->precheck($this->activate('kasi_pemerintahan'), $second->fresh(), true);
+        $flow->approve($this->activate('kepala_desa'), $second->fresh());
+        $this->assertSame(3, $second->fresh()->number_sequence);
+    }
+
+    public function test_legacy_approved_sktm_is_automatically_numbered_when_signed(): void
+    {
+        $letter = $this->create();
+        $letter->update(['status' => 'APPROVED']);
+        $head = $this->activate('kepala_desa');
+        app(ManageOutgoingLetter::class)->sign($head, $letter);
+        $this->assertSame('NUMBERED', $letter->fresh()->status);
+        $this->assertNotNull($letter->fresh()->letter_number);
+        $this->assertSame($head->id, $letter->fresh()->signed_by);
+    }
+
+    public function test_other_village_signer_cannot_sign_or_allocate_a_sktm_number(): void
+    {
+        $letter = $this->create();
+        $flow = app(ManageOutgoingLetter::class);
+        $flow->submit($this->activate('operator_desa'), $letter);
+        $flow->precheck($this->activate('kasi_pemerintahan'), $letter->fresh(), true);
+        $head = $this->activate('kepala_desa');
+        $head->update(['scope_id' => Village::where('id', '!=', $letter->village_id)->value('id')]);
+        try {
+            $flow->approve($head, $letter->fresh());
+            $this->fail('Penandatangan dari desa lain harus ditolak.');
+        } catch (HttpException $e) {
+            $this->assertSame(403, $e->getStatusCode());
+        }
+        $this->assertSame('PENDING_APPROVAL', $letter->fresh()->status);
+        $this->assertNull($letter->fresh()->letter_number);
+        $this->assertDatabaseMissing('letter_number_sequences', ['village_id' => $letter->village_id, 'type' => 'OUTGOING_LETTER']);
+    }
+
+    public function test_signing_and_automatic_numbering_are_rolled_back_together_on_failure(): void
+    {
+        $letter = $this->create();
+        $flow = app(ManageOutgoingLetter::class);
+        $flow->submit($this->activate('operator_desa'), $letter);
+        $flow->precheck($this->activate('kasi_pemerintahan'), $letter->fresh(), true);
+        UserActivityLog::creating(function (UserActivityLog $log): void {
+            if ($log->action === 'OUTGOING_LETTER_NUMBERED') {
+                throw new \RuntimeException('Pencatatan audit gagal');
+            }
+        });
+        try {
+            $flow->approve($this->activate('kepala_desa'), $letter->fresh());
+            $this->fail('Kegagalan penerbitan harus membatalkan tanda tangan.');
+        } catch (\RuntimeException $e) {
+            $this->assertSame('Pencatatan audit gagal', $e->getMessage());
+        }
+        $letter->refresh();
+        $this->assertSame('PENDING_APPROVAL', $letter->status);
+        $this->assertNull($letter->signed_at);
+        $this->assertNull($letter->letter_number);
+        $this->assertSame('SIGNING', app(LetterWorkflow::class)->run($letter)->state);
+        $this->assertDatabaseMissing('letter_number_sequences', ['village_id' => $letter->village_id, 'type' => 'OUTGOING_LETTER']);
+    }
+
+    public function test_existing_signed_sktm_can_still_be_numbered_by_the_administration_officer(): void
+    {
+        $letter = $this->create();
+        $head = $this->activate('kepala_desa');
+        $letter->update(['status' => 'SIGNED', 'signed_by' => $head->id, 'signed_at' => now()]);
+        $numbered = app(ManageOutgoingLetter::class)->number($this->activate('kaur_tata_usaha'), $letter);
+        $this->assertSame('NUMBERED', $numbered->status);
+        $this->assertNotNull($numbered->letter_number);
     }
 
     private function html(OutgoingLetter $letter): string

@@ -8,7 +8,9 @@ use App\Models\User;
 use App\Models\VillageLetterSetting;
 use App\Models\VillageOfficialAssignment;
 use App\Support\AdministrationScope;
-use App\Support\VillageLetterPresentation;
+use App\Support\LetterTemplate;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
 use Livewire\WithFileUploads;
@@ -28,7 +30,18 @@ class VillageLetterAssets extends Component
 
     public array $signature = [];
 
-    public $letterhead;
+    public $templateLogo;
+
+    public $templateRightLogo;
+
+    public string $previewType = 'sktm';
+
+    #[Locked]
+    public string $contentType = 'sktm';
+
+    public bool $contentOpen = false;
+
+    public array $contentForm = [];
 
     public $qrImage;
 
@@ -52,18 +65,45 @@ class VillageLetterAssets extends Component
     {
         $this->authorizeManage();
         $setting = VillageLetterSetting::where('village_id', $this->villageId)->first();
-        $this->settings = ['letterhead_height_mm' => $setting?->letterhead_height_mm ?? 35, 'signature_alignment' => $setting?->signature_alignment ?? 'right', 'remove_image' => false];
-        $this->letterhead = null;
+        $this->settings = [...LetterTemplate::defaults(), ...($setting?->header_template ?? []), 'signature_alignment' => $setting?->signature_alignment ?? 'right'];
+        $this->templateLogo = null;
+        $this->templateRightLogo = null;
+        $this->contentOpen = false;
         $this->settingsOpen = true;
         $this->resetValidation();
     }
 
     public function saveSettings(ManageVillageLetterAssets $action): void
     {
-        $action->settings($this->actor(), $this->villageId, $this->settings, $this->letterhead);
+        $action->template($this->actor(), $this->villageId, $this->settings, $this->templateLogo, $this->templateRightLogo);
         $this->settingsOpen = false;
-        $this->letterhead = null;
-        $this->notice = 'Kop dan tata letak surat berhasil disimpan.';
+        $this->templateLogo = null;
+        $this->templateRightLogo = null;
+        $this->notice = 'Template kop dan tata letak surat berhasil disimpan.';
+    }
+
+    public function openContentTemplate(string $type): void
+    {
+        $this->authorizeManage();
+        abort_unless(isset(LetterTemplate::TYPES[$type]), 404);
+        $setting = VillageLetterSetting::where('village_id', $this->villageId)->first();
+        $this->contentType = $type;
+        $this->contentForm = $setting?->letter_templates[$type] ?? LetterTemplate::contentDefaults($type);
+        $this->settingsOpen = false;
+        $this->contentOpen = true;
+        $this->resetValidation();
+    }
+
+    public function saveContentTemplate(ManageVillageLetterAssets $action): void
+    {
+        $action->contentTemplate($this->actor(), $this->villageId, $this->contentType, $this->contentForm);
+        $this->contentOpen = false;
+        $this->notice = 'Teks template surat berhasil disimpan untuk penerbitan berikutnya.';
+    }
+
+    public function updatedPreviewType(): void
+    {
+        abort_unless(isset(LetterTemplate::TYPES[$this->previewType]), 422);
     }
 
     public function openSignature(?int $id = null): void
@@ -142,9 +182,28 @@ class VillageLetterAssets extends Component
         $last = max(1, (int) ceil($total / 10));
         $this->page = max(1, min($this->page, $last));
         $setting = VillageLetterSetting::where('village_id', $this->villageId)->first();
+        $header = [...LetterTemplate::defaults(), ...($setting?->header_template ?? [])];
+        $content = null;
+        $type = isset(LetterTemplate::TYPES[$this->previewType]) ? $this->previewType : 'sktm';
+        if ($this->settingsOpen) {
+            try {
+                $header = LetterTemplate::validateHeader($this->settings);
+            } catch (ValidationException) {
+                // Keep the saved preview while an input is incomplete.
+            }
+        }
+        if ($this->contentOpen) {
+            $type = $this->contentType;
+            $content = array_merge(LetterTemplate::contentDefaults($type), array_intersect_key($this->contentForm, LetterTemplate::contentDefaults($type)));
+            $content = array_map(fn ($value) => is_string($value) ? $value : '', $content);
+        }
+        $logoImage = $this->templateLogo instanceof UploadedFile && in_array($this->templateLogo->getMimeType(), ['image/png', 'image/jpeg']) ? $this->templateLogo->temporaryUrl() : null;
+        $signatureAlignment = $this->settingsOpen && in_array($this->settings['signature_alignment'] ?? '', ['left', 'center', 'right'], true) ? $this->settings['signature_alignment'] : null;
+        $rightLogoImage = $this->templateRightLogo instanceof UploadedFile && in_array($this->templateRightLogo->getMimeType(), ['image/png', 'image/jpeg']) ? $this->templateRightLogo->temporaryUrl() : null;
+        $templatePreview = LetterTemplate::preview($this->villageId, $header, $type, $content, $logoImage, $signatureAlignment, $rightLogoImage);
 
         return view('livewire.village-letter-assets', [
-            'setting' => $setting, 'letterheadPreview' => VillageLetterPresentation::image($setting?->letterhead_path),
+            'autoIdentity' => LetterTemplate::villagePresentation($this->villageId), 'setting' => $setting, 'templatePreview' => $templatePreview, 'templateTypes' => LetterTemplate::TYPES,
             'rows' => $query->orderBy('id')->forPage($this->page, 10)->get(), 'total' => $total, 'lastPage' => $last,
             'from' => $total ? ($this->page - 1) * 10 + 1 : 0, 'to' => min($this->page * 10, $total),
             'canManage' => $this->actor()->hasPermission('profil_desa.manage') || $this->actor()->hasPermission('profil_desa.approve'),

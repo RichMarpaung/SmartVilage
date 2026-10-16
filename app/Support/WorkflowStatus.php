@@ -80,6 +80,12 @@ class WorkflowStatus
                 'ACTIVE' => self::item('Aktif', 'Kartu Keluarga aktif dan dapat digunakan dalam layanan.', 'emerald'),
                 'INACTIVE' => self::item('Tidak aktif', 'Kartu Keluarga tidak aktif.', 'stone'),
             ],
+            'family_decile_verification' => [
+                'PENDING' => self::item('Menunggu Verifikasi', 'Menunggu verifikasi desil oleh Kasi Pemerintahan atau petugas verifikasi desa yang berwenang. Pemeriksa harus berbeda dari pencatat.', 'amber'),
+                'VERIFIED' => self::item('Terverifikasi', 'Catatan desil telah diperiksa oleh petugas berwenang dan dapat menjadi acuan keluarga.', 'emerald'),
+                'REJECTED' => self::item('Ditolak', 'Catatan desil ditolak. Lihat alasan pemeriksaan pada detail catatan.', 'rose'),
+                'VOID' => self::item('Dibatalkan', 'Catatan desil dibatalkan dan tidak digunakan sebagai acuan keluarga. Lihat alasan pembatalan pada detail catatan.', 'stone'),
+            ],
             'special_population' => [
                 'PENDING' => self::item('Menunggu Verifikasi', 'Menunggu verifikasi data khusus oleh Kasi Pemerintahan.', 'amber'),
                 'VERIFIED' => self::item('Menunggu Penetapan', 'Verifikasi selesai. Menunggu penetapan oleh Kepala Desa.', 'sky'),

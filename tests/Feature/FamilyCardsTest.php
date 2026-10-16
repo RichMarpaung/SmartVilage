@@ -226,20 +226,18 @@ class FamilyCardsTest extends TestCase
             ->assertSee('Peta dasar berasal dari OpenStreetMap')
             ->set('locationForm.latitude', '-5.1476650')
             ->set('locationForm.longitude', '119.4327320')
-            ->set('locationForm.accuracy_meters', '8')
-            ->call('saveLocation')
-            ->assertHasErrors(['locationForm.privacy_consent_reference' => 'required'])
-            ->set('locationForm.privacy_consent_reference', 'CONSENT-KK-001')
+            ->assertDontSee('Akurasi (meter)')
+            ->assertDontSee('Referensi persetujuan privasi')
             ->call('saveLocation')
             ->assertHasNoErrors()
             ->assertSet('locationFormOpen', false)
             ->assertSet('detailTab', 'identity')
-            ->assertSee('Titik aktif')
-            ->assertSee('CONSENT-KK-001');
+            ->assertSee('Titik aktif');
 
         $this->assertDatabaseHas('family_card_locations', [
             'family_card_id' => $card->id,
-            'privacy_consent_reference' => 'CONSENT-KK-001',
+            'privacy_consent_reference' => null,
+            'accuracy_meters' => null,
             'is_current' => true,
         ]);
     }

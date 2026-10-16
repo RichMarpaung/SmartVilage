@@ -1,6 +1,6 @@
-# Smart Village
+# DesaHub
 
-Smart Village adalah aplikasi Laravel untuk data kependudukan, pelayanan publik,
+DesaHub adalah aplikasi Laravel untuk data kependudukan, pelayanan publik,
 administrasi desa, dokumen privat, rekonsiliasi data resmi, dan laporan.
 
 ## Menjalankan lokal

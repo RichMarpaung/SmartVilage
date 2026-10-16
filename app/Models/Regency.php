@@ -9,7 +9,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-#[Fillable(['uid', 'province_id', 'code', 'name', 'type'])]
+#[Fillable(['uid', 'province_id', 'code', 'name', 'type', 'logo_path'])]
 class Regency extends Model
 {
     use HasFactory;

@@ -8,6 +8,7 @@ use App\Models\Village;
 use App\Models\VillageLetterSetting;
 use App\Models\VillageOfficialAssignment;
 use App\Support\AdministrationScope;
+use App\Support\LetterTemplate;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -16,6 +17,71 @@ use Illuminate\Validation\ValidationException;
 
 class ManageVillageLetterAssets
 {
+    public function template(User $actor, int $villageId, array $input, ?UploadedFile $logo = null, ?UploadedFile $rightLogo = null): void
+    {
+        $this->authorize($actor, $villageId);
+        $header = LetterTemplate::validateHeader($input);
+        $data = validator([...$input, 'logo' => $logo, 'right_logo' => $rightLogo], ['signature_alignment' => ['required', Rule::in(['left', 'center', 'right'])], 'logo' => $this->imageRules(), 'right_logo' => $this->imageRules()])->validate();
+        $path = $rightPath = null;
+        try {
+            $path = $header['logo_source'] === 'custom' ? $logo?->store('letter-assets/'.$villageId.'/logos', 'local') : null;
+            $rightPath = $header['logo_layout'] === 'dual' && $header['right_logo_source'] === 'custom' ? $rightLogo?->store('letter-assets/'.$villageId.'/logos', 'local') : null;
+            DB::transaction(function () use ($actor, $villageId, $header, $data, $path, $rightPath): void {
+                $village = Village::with('district.regency.province')->whereKey($villageId)->lockForUpdate()->firstOrFail();
+                $setting = VillageLetterSetting::firstOrNew(['village_id' => $villageId]);
+                $regionalPaths = ['province' => $village->district?->regency?->province?->logo_path, 'regency' => $village->district?->regency?->logo_path];
+                foreach (['logo_source' => 'logo', 'right_logo_source' => 'right_logo'] as $source => $field) {
+                    if ($source === 'right_logo_source' && $header['logo_layout'] !== 'dual') {
+                        continue;
+                    }
+                    if (in_array($header[$source], ['province', 'regency'], true) && (! $regionalPaths[$header[$source]] || ! Storage::disk('local')->exists($regionalPaths[$header[$source]]))) {
+                        throw ValidationException::withMessages([$field => 'Logo '.($header[$source] === 'province' ? 'provinsi' : 'kabupaten/kota').' belum diatur oleh superadmin.']);
+                    }
+                }
+                if ($header['logo_source'] === 'custom' && ! $path && ! $setting->template_logo_path) {
+                    throw ValidationException::withMessages(['logo' => 'Unggah logo khusus, atau gunakan logo dari profil desa.']);
+                }
+                if ($header['logo_layout'] === 'dual' && $header['right_logo_source'] === 'custom' && ! $rightPath && ! $setting->template_right_logo_path) {
+                    throw ValidationException::withMessages(['right_logo' => 'Unggah logo kanan, atau gunakan logo dari profil desa.']);
+                }
+                $before = $setting->toArray();
+                $setting->fill(['header_template' => $header, 'letterhead_path' => null, 'signature_alignment' => $data['signature_alignment'], 'updated_by' => $actor->id]);
+                if ($path) {
+                    $setting->template_logo_path = $path;
+                }
+                if ($rightPath) {
+                    $setting->template_right_logo_path = $rightPath;
+                }
+                $setting->save();
+                app(RecordUserActivity::class)->handle($actor, 'VILLAGE_LETTER_TEMPLATE_UPDATED', 'Template kop dan tata letak surat diperbarui.', $setting, $before, $setting->toArray(), $villageId);
+            });
+        } catch (\Throwable $e) {
+            if ($path) {
+                Storage::disk('local')->delete($path);
+            }
+            if ($rightPath) {
+                Storage::disk('local')->delete($rightPath);
+            }
+            throw $e;
+        }
+    }
+
+    public function contentTemplate(User $actor, int $villageId, string $type, array $input): void
+    {
+        $this->authorize($actor, $villageId);
+        abort_unless(isset(LetterTemplate::TYPES[$type]), 422);
+        $data = LetterTemplate::validateContent($input);
+        DB::transaction(function () use ($actor, $villageId, $type, $data): void {
+            Village::whereKey($villageId)->lockForUpdate()->firstOrFail();
+            $setting = VillageLetterSetting::firstOrNew(['village_id' => $villageId]);
+            $before = $setting->toArray();
+            $templates = $setting->letter_templates ?? [];
+            $templates[$type] = $data;
+            $setting->fill(['letter_templates' => $templates, 'updated_by' => $actor->id])->save();
+            app(RecordUserActivity::class)->handle($actor, 'VILLAGE_LETTER_CONTENT_TEMPLATE_UPDATED', 'Teks template surat diperbarui.', $setting, $before, $setting->toArray(), $villageId);
+        });
+    }
+
     public function authorize(User $actor, int $villageId): void
     {
         abort_unless(($actor->hasPermission('profil_desa.manage') || $actor->hasPermission('profil_desa.approve'))

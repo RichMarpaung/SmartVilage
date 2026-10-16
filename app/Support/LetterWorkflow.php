@@ -183,7 +183,7 @@ class LetterWorkflow
         $history[] = ['event' => $kind === 'sign' ? 'Ditandatangani' : 'Verifikasi selesai: '.$step['position_name'], 'actor' => $actor->name, 'at' => now()->toIso8601String()];
         $next = $run->current_step + 1;
         $state = $kind === 'sign' ? ($source instanceof OutgoingLetter ? 'SIGNED' : 'ISSUED') : (($run->steps[$next]['kind'] ?? '') === 'sign' ? 'SIGNING' : 'VERIFYING');
-        if ($kind === 'sign') {
+        if ($kind === 'sign' && ! ($source instanceof OutgoingLetter && $source->letter_type === 'SKTM')) {
             $history[] = ['event' => $source instanceof OutgoingLetter ? 'Menunggu penomoran' : 'Diterbitkan', 'actor' => $actor->name, 'at' => now()->toIso8601String()];
         }
         $run->update(['current_step' => $next, 'state' => $state, 'history' => $history,

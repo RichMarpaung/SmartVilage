@@ -25,9 +25,11 @@ use App\Http\Controllers\PrintVillageLandBookController;
 use App\Http\Controllers\PrintVillageOfficialBookController;
 use App\Http\Controllers\PrintVillageProfileController;
 use App\Http\Controllers\PrintVillageRegulationBookController;
+use App\Http\Controllers\ShowCitizenRegistrationKtpController;
 use App\Http\Controllers\ShowComplaintAttachmentController;
 use App\Http\Controllers\ShowDigitalArchiveVersionController;
 use App\Http\Controllers\ShowFamilyCardDocumentController;
+use App\Http\Controllers\ShowFamilyDecileEvidenceController;
 use App\Http\Controllers\ShowIncomingLetterAttachmentController;
 use App\Http\Controllers\ShowOutgoingLetterVersionController;
 use App\Http\Controllers\ShowPopulationChangePhotoController;
@@ -101,7 +103,13 @@ Route::post('/login', function (Request $request, AuthenticatePortalUser $authen
 
     return redirect()->route('dashboard');
 })->name('login.submit');
+Route::get('/pendaftaran-masyarakat/status/{token}', function (string $token) {
+    abort_unless(preg_match('/^[A-Za-z0-9]{64}$/', $token), 404);
+
+    return view('pages.citizen-registration-status', compact('token'));
+})->middleware('private-response')->name('citizen-registration.status');
 Route::middleware(['auth', 'active-user', 'private-response'])->group(function (): void {
+    Route::get('/pendaftaran-masyarakat/ktp/{uid}', ShowCitizenRegistrationKtpController::class)->name('citizen-registration.ktp');
     Route::view('/password/change', 'pages.change-password')->name('password.change');
     Route::put('/password/change', function (Request $request, RevokeUserSessions $sessions) {
         $validated = $request->validate([
@@ -128,6 +136,7 @@ Route::middleware(['auth', 'active-user', 'private-response'])->group(function (
     Route::get('/kependudukan/data-pemilih/cetak', [VoterDataReportController::class, 'print'])->name('voter-data.print');
     Route::get('/kependudukan/data-pemilih/unduh', [VoterDataReportController::class, 'download'])->name('voter-data.download');
     Route::get('/kependudukan/kartu-keluarga/dokumen/{uid}', ShowFamilyCardDocumentController::class)->name('family-cards.documents.show');
+    Route::get('/kependudukan/kartu-keluarga/desil/{uid}/bukti', ShowFamilyDecileEvidenceController::class)->name('family-deciles.evidence');
     Route::get('/kependudukan/penduduk/{uid}/foto', ShowResidentPhotoController::class)->name('residents.photo');
     Route::get('/kependudukan/dokumen/versi/{uid}', ShowResidentDocumentVersionController::class)->name('resident-document-versions.show');
     Route::get('/kependudukan/perubahan/{uid}/foto-usulan', ShowPopulationChangePhotoController::class)->name('population-changes.photo');

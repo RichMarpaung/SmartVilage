@@ -208,7 +208,9 @@ class OutgoingLetters extends Component
     public function approve(ManageOutgoingLetter $workflow): void
     {
         $workflow->approve($this->user(), $this->detailLetter());
-        $this->notice = 'Surat ditandatangani. Menunggu penomoran oleh petugas.';
+        $this->notice = $this->detailLetter()->letter_type === 'SKTM'
+            ? 'SKTM ditandatangani dan nomor surat otomatis diterbitkan. Surat siap dicetak.'
+            : 'Surat ditandatangani. Menunggu penomoran oleh petugas.';
     }
 
     public function returnBySigner(ManageOutgoingLetter $workflow): void
@@ -220,7 +222,9 @@ class OutgoingLetters extends Component
     public function sign(ManageOutgoingLetter $workflow): void
     {
         $workflow->sign($this->user(), $this->detailLetter());
-        $this->notice = 'Tanda tangan lokal telah dicatat.';
+        $this->notice = $this->detailLetter()->letter_type === 'SKTM'
+            ? 'SKTM ditandatangani dan nomor surat otomatis diterbitkan. Surat siap dicetak.'
+            : 'Tanda tangan lokal telah dicatat.';
     }
 
     public function number(ManageOutgoingLetter $workflow): void

@@ -108,7 +108,7 @@ class GeneratePopulationReportExport implements ShouldQueue
         $metadata = [
             ['Laporan', PopulationReportData::TYPES[$export->filters['type']]],
             ['Periode', $export->filters['start'].' s.d. '.$export->filters['end']],
-            ['Sumber', 'Smart Village · data sesuai cakupan akun · mode lokal'],
+            ['Sumber', 'DesaHub · data sesuai cakupan akun · mode lokal'],
             ['Dibuat', LocalTime::format(now(), 'd F Y, H:i')],
         ];
         foreach ($metadata as $rowIndex => $row) {

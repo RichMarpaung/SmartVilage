@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Actions\ManageBirthRegistration;
 use App\Actions\ManageVillageLetterAssets;
+use App\Livewire\SettingsWorkspace;
 use App\Livewire\VillageLetterAssets;
 use App\Livewire\VillageProfile;
 use App\Models\BirthRegistration;
@@ -38,12 +39,15 @@ class VillageLetterAssetsTest extends TestCase
         $operator = $this->activate('operator_desa');
         $head = User::where('username', 'kepala_desa')->firstOrFail();
         $official = $this->official($operator->scope_id);
-        Livewire::test(VillageProfile::class)->assertSeeLivewire(VillageLetterAssets::class);
+        Livewire::test(VillageProfile::class)->assertSee('Buka Pengaturan')->assertDontSeeLivewire(VillageLetterAssets::class);
+        Livewire::test(SettingsWorkspace::class, ['section' => 'settings_letters'])->assertSeeLivewire(VillageLetterAssets::class);
         Livewire::test(VillageLetterAssets::class, ['villageId' => $operator->scope_id])->call('openSettings')
-            ->set('letterhead', UploadedFile::fake()->image('kop.png', 1200, 220))
+            ->set('settings.logo_source', 'custom')
+            ->set('templateLogo', UploadedFile::fake()->image('logo.png', 220, 220))
             ->call('saveSettings')->assertHasNoErrors()->assertSee('berhasil disimpan');
         $setting = VillageLetterSetting::firstOrFail();
-        Storage::disk('local')->assertExists($setting->letterhead_path);
+        Storage::disk('local')->assertExists($setting->template_logo_path);
+        $this->assertNull($setting->letterhead_path);
         Livewire::test(VillageLetterAssets::class, ['villageId' => $operator->scope_id])->call('openSignature')
             ->call('selectOfficial', $official->id)->call('selectUser', $head->id)
             ->set('qrImage', UploadedFile::fake()->image('qr.png', 300, 300))->call('saveSignature')->assertHasNoErrors();
@@ -65,7 +69,7 @@ class VillageLetterAssetsTest extends TestCase
     {
         $operator = $this->activate('operator_desa');
         Livewire::test(VillageLetterAssets::class, ['villageId' => $operator->scope_id])->call('openSettings')
-            ->set('letterhead', UploadedFile::fake()->create('kop.pdf', 10, 'application/pdf'))->call('saveSettings')->assertHasErrors('image');
+            ->set('settings.logo_source', 'custom')->set('templateLogo', UploadedFile::fake()->create('logo.pdf', 10, 'application/pdf'))->call('saveSettings')->assertHasErrors('logo');
         $other = Village::where('id', '!=', $operator->scope_id)->firstOrFail();
         $official = $this->official($other->id);
         Livewire::test(VillageLetterAssets::class, ['villageId' => $operator->scope_id])->call('openSignature')

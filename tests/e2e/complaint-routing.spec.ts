@@ -54,7 +54,7 @@ test('pengaturan darurat, multi penerima, pengajuan warga dan running text', asy
     const complaint = citizen.getByRole('row').filter({ hasText: 'Kecelakaan uji penerusan otomatis' });
     await complaint.getByRole('button', { name: 'Ajukan', exact: true }).click();
     await expect(complaint).toContainText('Ditugaskan');
-    await page.goto('/dashboard?page=complaint_assignments');
+    await page.goto('/dashboard?page=complaint_list');
     const ticker = page.getByRole('region', { name: 'Pengaduan darurat aktif' });
     await expect(ticker).toBeVisible();
     await expect(ticker).toContainText('Kecelakaan');

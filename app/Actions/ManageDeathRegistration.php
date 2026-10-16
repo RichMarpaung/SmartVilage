@@ -95,6 +95,8 @@ class ManageDeathRegistration
             $this->ensureVerified($registration);
             app(LetterWorkflow::class)->advance($approver, $registration, 'sign');
             $registration->update(['status' => 'APPROVED', 'approved_by' => $approver->id, 'approved_at' => now(), 'reviewed_by' => $approver->id, 'reviewed_at' => now(), 'review_note' => null]);
+            app(IssueLetterNumber::class)->handle($approver, $registration);
+            $registration->refresh();
             app(RecordPopulationRegisterEvent::class)->handle($approver, $registration->fresh());
             app(VillageLetterPresentation::class)->for($registration->fresh());
             $this->audit($approver, 'population.death.approve', 'Pengajuan kematian disetujui sebagai surat desa.', $registration, $registration->resident->village_id);

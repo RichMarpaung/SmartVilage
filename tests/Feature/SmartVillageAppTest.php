@@ -26,7 +26,8 @@ class SmartVillageAppTest extends TestCase
     {
         $this->get('/')
             ->assertOk()
-            ->assertSee('Masuk ke Smart Village')
+            ->assertSee('<title>Masuk - DesaHub</title>', false)
+            ->assertSee('Masuk ke DesaHub')
             ->assertSee('Password')
             ->assertSee('Sekilas Desa')
             ->assertSee('Tersinkron')
@@ -65,7 +66,7 @@ class SmartVillageAppTest extends TestCase
         $this->actingAs($user)
             ->get('/')
             ->assertOk()
-            ->assertSee('Masuk ke Smart Village');
+            ->assertSee('Masuk ke DesaHub');
     }
 
     public function test_dashboard_header_shows_logged_in_region_scope(): void
@@ -360,7 +361,7 @@ class SmartVillageAppTest extends TestCase
             ->assertOk()
             ->assertSee('Data Kabupaten')
             ->assertDontSee('Tambah Data')
-            ->assertDontSee('Kelola seluruh konfigurasi Smart Village');
+            ->assertDontSee('Kelola seluruh konfigurasi DesaHub');
     }
 
     public function test_district_dashboard_uses_current_scoped_data_instead_of_example_numbers(): void

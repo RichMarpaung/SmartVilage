@@ -23,5 +23,9 @@
     .signature { width: 70mm; display: inline-block; text-align: center; }
     .signature p { text-align: center; margin: 2px 0; }
     .signature-space { height: 25mm; }
+    @if(isset($presentation['header_template']))
+        @page { margin: {{ $presentation['header_template']['margin_top'] }}mm {{ $presentation['header_template']['margin_right'] }}mm {{ $presentation['header_template']['margin_bottom'] }}mm {{ $presentation['header_template']['margin_left'] }}mm; }
+        body { font-family: {{ $presentation['header_template']['font_family'] === 'sans' ? 'DejaVu Sans, sans-serif' : 'DejaVu Serif, serif' }}; font-size: {{ $presentation['header_template']['body_size'] }}pt; }
+    @endif
     .notice { margin-top: 12px; padding-top: 8px; border-top: 1px solid #ccc; font-size: 8px; color: #555; }
 </style>

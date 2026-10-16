@@ -149,7 +149,8 @@ test('village search escapes clipped cards and the family coordinate map saves n
     await expect(locationModal.getByLabel('Latitude')).toHaveValue(/-5\.147665/, { timeout: 10_000 });
     await expect(locationModal.getByLabel('Longitude')).toHaveValue(/119\.432732/, { timeout: 10_000 });
     await map.click({ position: { x: 300, y: 200 } });
-    await page.getByLabel('Referensi persetujuan privasi').fill('CONSENT-E2E-001');
+    await expect(locationModal.getByLabel('Akurasi (meter)')).toHaveCount(0);
+    await expect(locationModal.getByLabel('Referensi persetujuan privasi')).toHaveCount(0);
     await page.getByRole('button', { name: 'Simpan dengan Audit' }).click();
     await expect(page.getByText('Koordinat baru tersimpan.')).toBeVisible();
     await expect(page.locator('#livewire-error')).toHaveCount(0);

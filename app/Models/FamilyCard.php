@@ -58,6 +58,11 @@ class FamilyCard extends Model
         return $this->hasMany(FamilySocioeconomicProfile::class);
     }
 
+    public function decileRecords(): HasMany
+    {
+        return $this->hasMany(FamilyDecileRecord::class);
+    }
+
     public function village(): BelongsTo
     {
         return $this->belongsTo(Village::class);

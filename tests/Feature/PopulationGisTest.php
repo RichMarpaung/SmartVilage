@@ -22,22 +22,27 @@ class PopulationGisTest extends TestCase
         $this->seed(DatabaseSeeder::class);
     }
 
-    public function test_operator_records_versioned_private_family_location_with_consent(): void
+    public function test_operator_records_versioned_private_family_location(): void
     {
         $operator = $this->activate('operator_desa');
         $card = FamilyCard::query()->where('village_id', $operator->scope_id)->firstOrFail();
         $recorder = app(RecordFamilyCardLocation::class);
-        $recorder->handle($operator, $card, ['latitude' => -5.147665, 'longitude' => 119.432732, 'accuracy_meters' => 8, 'privacy_consent_reference' => 'CONSENT-001']);
-        $recorder->handle($operator, $card, ['latitude' => -5.147700, 'longitude' => 119.432800, 'accuracy_meters' => 5, 'privacy_consent_reference' => 'CONSENT-002']);
+        $old = $recorder->handle($operator, $card, ['latitude' => -5.147665, 'longitude' => 119.432732]);
+        $old->update(['accuracy_meters' => 8, 'privacy_consent_reference' => 'REFERENSI-LAMA']);
+        $recorder->handle($operator, $card, ['latitude' => -5.147700, 'longitude' => 119.432800]);
 
         $this->assertSame(2, $card->locations()->count());
         $this->assertSame(1, $card->locations()->where('is_current', true)->count());
+        $this->assertSame('REFERENSI-LAMA', $old->fresh()->privacy_consent_reference);
         $this->assertDatabaseHas('user_activity_logs', ['action' => 'FAMILY_CARD_LOCATION_RECORDED']);
         Livewire::test(PopulationGis::class)
             ->assertSee('Titik hanya dapat dilihat petugas berizin dan tidak dipublikasikan.')
             ->assertSee('Status lokasi')
             ->call('openForm', $card->uid)
-            ->assertSee('Peta dasar berasal dari OpenStreetMap');
+            ->assertSee('Peta dasar berasal dari OpenStreetMap')
+            ->assertDontSee('Akurasi (meter)')
+            ->assertDontSee('Referensi persetujuan privasi')
+            ->assertDontSee('REFERENSI-LAMA');
     }
 
     public function test_operator_can_save_coordinates_from_the_livewire_form(): void
@@ -49,8 +54,6 @@ class PopulationGisTest extends TestCase
             ->call('openForm', $card->uid)
             ->set('form.latitude', '-5.1476650')
             ->set('form.longitude', '119.4327320')
-            ->set('form.accuracy_meters', '8')
-            ->set('form.privacy_consent_reference', 'CONSENT-LIVEWIRE-001')
             ->set('form.notes', 'Dipilih melalui peta.')
             ->call('save')
             ->assertHasNoErrors()
@@ -59,7 +62,8 @@ class PopulationGisTest extends TestCase
 
         $this->assertDatabaseHas('family_card_locations', [
             'family_card_id' => $card->id,
-            'privacy_consent_reference' => 'CONSENT-LIVEWIRE-001',
+            'privacy_consent_reference' => null,
+            'accuracy_meters' => null,
             'is_current' => true,
         ]);
         $this->assertNotEmpty(config('administration.maps.tile_url'));

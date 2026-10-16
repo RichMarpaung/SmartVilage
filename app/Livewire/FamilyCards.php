@@ -2,10 +2,12 @@
 
 namespace App\Livewire;
 
+use App\Actions\ManageFamilyDecileRecord;
 use App\Actions\ManagePopulationChange;
 use App\Actions\RecordFamilyCardLocation;
 use App\Models\FamilyCard;
 use App\Models\FamilyCardDocument;
+use App\Models\FamilyDecileRecord;
 use App\Models\FamilySocioeconomicProfile;
 use App\Models\Hamlet;
 use App\Models\NeighborhoodUnit;
@@ -88,9 +90,21 @@ class FamilyCards extends Component
 
     public array $socioeconomicForm = [];
 
+    public bool $decileModalOpen = false;
+
+    public array $decileForm = [];
+
+    public $decileEvidence = null;
+
+    public ?string $decileDetailUid = null;
+
+    public ?string $decileReviewUid = null;
+
+    public string $decileReviewNote = '';
+
     public bool $locationFormOpen = false;
 
-    public array $locationForm = ['latitude' => '', 'longitude' => '', 'accuracy_meters' => '', 'privacy_consent_reference' => '', 'notes' => ''];
+    public array $locationForm = ['latitude' => '', 'longitude' => '', 'notes' => ''];
 
     public function mount(): void
     {
@@ -225,6 +239,9 @@ class FamilyCards extends Component
         $this->closeDocumentModal();
         $this->closeSplitModal();
         $this->closeSocioeconomicProfile();
+        $this->closeDecileModal();
+        $this->decileDetailUid = null;
+        $this->decileReviewUid = null;
         $this->closeLocationForm();
     }
 
@@ -236,8 +253,6 @@ class FamilyCards extends Component
         $this->locationForm = [
             'latitude' => $current?->latitude ?? '',
             'longitude' => $current?->longitude ?? '',
-            'accuracy_meters' => $current?->accuracy_meters ?? '',
-            'privacy_consent_reference' => '',
             'notes' => '',
         ];
         $this->locationFormOpen = true;
@@ -248,7 +263,7 @@ class FamilyCards extends Component
     public function closeLocationForm(): void
     {
         $this->locationFormOpen = false;
-        $this->locationForm = ['latitude' => '', 'longitude' => '', 'accuracy_meters' => '', 'privacy_consent_reference' => '', 'notes' => ''];
+        $this->locationForm = ['latitude' => '', 'longitude' => '', 'notes' => ''];
         $this->resetValidation();
     }
 
@@ -258,8 +273,6 @@ class FamilyCards extends Component
         $validated = $this->validate([
             'locationForm.latitude' => ['required', 'numeric', 'between:-90,90'],
             'locationForm.longitude' => ['required', 'numeric', 'between:-180,180'],
-            'locationForm.accuracy_meters' => ['nullable', 'integer', 'min:1', 'max:100000'],
-            'locationForm.privacy_consent_reference' => ['required', 'string', 'max:255'],
             'locationForm.notes' => ['nullable', 'string', 'max:2000'],
         ])['locationForm'];
 
@@ -320,6 +333,93 @@ class FamilyCards extends Component
         $this->flash++;
         $this->closeSocioeconomicProfile();
         $this->detailTab = 'socioeconomic';
+    }
+
+    public function openDecileModal(): void
+    {
+        abort_unless($this->detailUid && $this->user()->hasPermission('population.update'), 403);
+        $this->findCard($this->detailUid);
+        $this->decileForm = [
+            'value_type' => 'DECILE', 'decile' => '', 'source_type' => 'DTSEN',
+            'source_name' => '', 'source_period' => '', 'reference_number' => '',
+            'source_date' => today()->toDateString(), 'notes' => '',
+        ];
+        $this->decileModalOpen = true;
+        $this->decileEvidence = null;
+        $this->resetValidation();
+    }
+
+    public function closeDecileModal(): void
+    {
+        $this->decileModalOpen = false;
+        $this->decileForm = [];
+        $this->decileEvidence = null;
+        $this->resetValidation();
+    }
+
+    public function updatedDecileFormValueType(): void
+    {
+        $this->decileForm['decile'] = '';
+    }
+
+    public function updatedDecileEvidence(): void
+    {
+        $this->validateOnly('decileEvidence', [
+            'decileEvidence' => ['required', 'file', 'mimes:pdf', 'max:5120'],
+        ], [
+            'decileEvidence.required' => 'Unggah bukti sumber dalam format PDF sebelum menyimpan catatan.',
+            'decileEvidence.file' => 'Bukti sumber harus berupa berkas yang berhasil diunggah.',
+            'decileEvidence.mimes' => 'Bukti sumber harus berformat PDF.',
+            'decileEvidence.max' => 'Ukuran bukti sumber maksimal 5 MB.',
+        ]);
+    }
+
+    public function saveDecile(ManageFamilyDecileRecord $manager): void
+    {
+        abort_unless($this->detailUid, 404);
+        $manager->create($this->user(), $this->findCard($this->detailUid), $this->decileForm, $this->decileEvidence);
+        $this->closeDecileModal();
+        $this->detailTab = 'socioeconomic';
+        $this->notice = 'Catatan desil disimpan dan menunggu verifikasi.';
+        $this->error = null;
+        $this->flash++;
+    }
+
+    public function openDecileDetail(string $uid): void
+    {
+        $this->findDecileRecord($uid);
+        $this->decileDetailUid = $uid;
+    }
+
+    public function closeDecileDetail(): void
+    {
+        $this->decileDetailUid = null;
+    }
+
+    public function openDecileReview(string $uid): void
+    {
+        abort_unless($this->user()->hasPermission('population.verify'), 403);
+        $this->findDecileRecord($uid);
+        $this->decileReviewUid = $uid;
+        $this->decileReviewNote = '';
+        $this->resetValidation();
+    }
+
+    public function closeDecileReview(): void
+    {
+        $this->decileReviewUid = null;
+        $this->decileReviewNote = '';
+        $this->resetValidation();
+    }
+
+    public function reviewDecile(ManageFamilyDecileRecord $manager, string $action): void
+    {
+        abort_unless($this->decileReviewUid, 404);
+        $manager->review($this->user(), $this->findDecileRecord($this->decileReviewUid), $action, trim($this->decileReviewNote) ?: null);
+        $this->closeDecileReview();
+        $this->notice = 'Status catatan desil berhasil diperbarui.';
+        $this->error = null;
+        $this->flash++;
     }
 
     public function openSplit(): void
@@ -694,8 +794,8 @@ class FamilyCards extends Component
         abort_unless($this->user()->hasPermission('population.delete'), 403);
         $card = $this->findCard($uid);
 
-        if ($card->members()->exists()) {
-            $this->error = 'Kartu Keluarga masih memiliki anggota. Pindahkan atau arsipkan data anggota terlebih dahulu.';
+        if ($card->members()->exists() || $card->decileRecords()->exists()) {
+            $this->error = 'Kartu Keluarga masih memiliki anggota atau riwayat desil dan tidak dapat dihapus.';
             $this->notice = null;
             $this->flash++;
 
@@ -743,6 +843,8 @@ class FamilyCards extends Component
             'canDelete' => $this->user()->hasPermission('population.delete'),
             'canVerify' => $this->user()->hasPermission('population.verify'),
             'canManageLocation' => $this->user()->hasPermission('gis_penduduk.manage'),
+            'decileDetail' => $this->decileDetailUid ? $this->findDecileRecord($this->decileDetailUid) : null,
+            'decileReview' => $this->decileReviewUid ? $this->findDecileRecord($this->decileReviewUid) : null,
         ]);
     }
 
@@ -882,7 +984,7 @@ class FamilyCards extends Component
     private function detailCard(): ?FamilyCard
     {
         return $this->detailUid
-            ? $this->scopedCards()->with(['head', 'members' => fn ($query) => $query->with(['changeRequests' => fn ($query) => $query->where('status', 'PENDING')])->orderByRaw("case when family_relationship = 'HEAD' then 0 else 1 end")->orderBy('full_name'), 'village.district.regency.province', 'hamlet', 'neighborhoodUnit', 'documents' => fn ($query) => $query->with(['uploader', 'verifier'])->latest('issued_date')->latest('id'), 'socioeconomicProfiles' => fn ($query) => $query->with('creator')->latest('assessed_at')->latest('version'), 'locations' => fn ($query) => $query->with('recorder')->latest('recorded_at')->latest('id')])->where('uid', $this->detailUid)->firstOrFail()
+            ? $this->scopedCards()->with(['head', 'members' => fn ($query) => $query->with(['changeRequests' => fn ($query) => $query->where('status', 'PENDING')])->orderByRaw("case when family_relationship = 'HEAD' then 0 else 1 end")->orderBy('full_name'), 'village.district.regency.province', 'hamlet', 'neighborhoodUnit', 'documents' => fn ($query) => $query->with(['uploader', 'verifier'])->latest('issued_date')->latest('id'), 'socioeconomicProfiles' => fn ($query) => $query->with('creator')->latest('assessed_at')->latest('version'), 'decileRecords' => fn ($query) => $query->with(['recorder', 'reviewer', 'voider'])->orderByDesc('source_date')->orderByDesc('id'), 'locations' => fn ($query) => $query->with('recorder')->latest('recorded_at')->latest('id')])->where('uid', $this->detailUid)->firstOrFail()
             : null;
     }
 
@@ -1080,6 +1182,13 @@ class FamilyCards extends Component
     private function findCard(string $uid): FamilyCard
     {
         return $this->scopedCards()->where('uid', $uid)->firstOrFail();
+    }
+
+    private function findDecileRecord(string $uid): FamilyDecileRecord
+    {
+        abort_unless($this->detailUid, 404);
+
+        return $this->findCard($this->detailUid)->decileRecords()->with(['recorder', 'reviewer', 'voider'])->where('uid', $uid)->firstOrFail();
     }
 
     private function scopedCards(): Builder

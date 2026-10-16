@@ -18,13 +18,13 @@
 
             <div class="relative z-10 flex shrink-0 items-center justify-between gap-3 border-b px-1 pb-4 {{ $hasVillageSidebar ? 'border-white/15' : 'border-stone-200/60' }}">
                 <div class="flex items-center gap-3">
-                    <div class="relative grid h-11 w-11 place-items-center rounded-2xl bg-gradient-to-br from-emerald-500 to-emerald-600 text-white shadow-lg shadow-emerald-600/25 ring-1 ring-white/60">
-                        <x-icon name="building" class="h-5 w-5" />
-                        <span class="absolute -right-0.5 -top-0.5 h-3 w-3 rounded-full bg-amber-300 ring-2 ring-white"></span>
-                        <span class="absolute -right-0.5 -top-0.5 h-3 w-3 animate-ping rounded-full bg-amber-300/70"></span>
-                    </div>
+                    @if($appLogo)
+                        <img src="{{ $appLogo['src'] }}" alt="{{ $appLogo['alt'] }}" class="h-11 w-11 shrink-0 rounded-2xl bg-white object-contain p-1 shadow-lg ring-1 ring-white/60">
+                    @else
+                        <div class="relative grid h-11 w-11 place-items-center rounded-2xl bg-gradient-to-br from-emerald-500 to-emerald-600 text-white shadow-lg shadow-emerald-600/25 ring-1 ring-white/60"><x-icon name="building" class="h-5 w-5" /><span class="absolute -right-0.5 -top-0.5 h-3 w-3 rounded-full bg-amber-300 ring-2 ring-white"></span><span class="absolute -right-0.5 -top-0.5 h-3 w-3 animate-ping rounded-full bg-amber-300/70"></span></div>
+                    @endif
                     <div>
-                        <p class="text-xs font-bold uppercase tracking-[0.16em] {{ $hasVillageSidebar ? 'text-emerald-200' : 'text-emerald-700' }}">Smart Village</p>
+                        <p class="text-xs font-bold uppercase tracking-[0.16em] {{ $hasVillageSidebar ? 'text-emerald-200' : 'text-emerald-700' }}">DesaHub</p>
                         <p class="text-base font-bold leading-tight {{ $hasVillageSidebar ? 'text-white' : 'text-stone-900' }}">{{ $config['label'] }}</p>
                     </div>
                 </div>
@@ -52,13 +52,13 @@
             @endif
 
             <div class="relative z-10 flex shrink-0 items-center gap-3 border-b px-1 pb-4 {{ $hasVillageSidebar ? 'border-white/15' : 'border-stone-200/60' }}">
-                <div class="relative grid h-12 w-12 place-items-center rounded-2xl bg-gradient-to-br from-emerald-500 to-emerald-600 text-white shadow-lg shadow-emerald-600/25 ring-1 ring-white/60">
-                    <x-icon name="building" class="h-6 w-6" />
-                    <span class="absolute -right-0.5 -top-0.5 h-3 w-3 rounded-full bg-amber-300 ring-2 ring-white"></span>
-                    <span class="absolute -right-0.5 -top-0.5 h-3 w-3 animate-ping rounded-full bg-amber-300/70"></span>
-                </div>
+                @if($appLogo)
+                    <img src="{{ $appLogo['src'] }}" alt="{{ $appLogo['alt'] }}" class="h-12 w-12 shrink-0 rounded-2xl bg-white object-contain p-1 shadow-lg ring-1 ring-white/60">
+                @else
+                    <div class="relative grid h-12 w-12 place-items-center rounded-2xl bg-gradient-to-br from-emerald-500 to-emerald-600 text-white shadow-lg shadow-emerald-600/25 ring-1 ring-white/60"><x-icon name="building" class="h-6 w-6" /><span class="absolute -right-0.5 -top-0.5 h-3 w-3 rounded-full bg-amber-300 ring-2 ring-white"></span><span class="absolute -right-0.5 -top-0.5 h-3 w-3 animate-ping rounded-full bg-amber-300/70"></span></div>
+                @endif
                 <div>
-                    <p class="text-xs font-bold uppercase tracking-[0.16em] {{ $hasVillageSidebar ? 'text-emerald-200' : 'text-emerald-700' }}">Smart Village</p>
+                    <p class="text-xs font-bold uppercase tracking-[0.16em] {{ $hasVillageSidebar ? 'text-emerald-200' : 'text-emerald-700' }}">DesaHub</p>
                     <p class="text-lg font-bold leading-tight {{ $hasVillageSidebar ? 'text-white' : 'text-stone-900' }}">{{ $config['label'] }}</p>
                 </div>
             </div>
@@ -108,7 +108,7 @@
 
                         <form method="POST" action="{{ route('logout') }}" class="hidden lg:block">
                             @csrf
-                            <button type="submit" class="group grid h-11 w-11 shrink-0 cursor-pointer place-items-center rounded-2xl border border-stone-200/80 bg-white/70 text-stone-500 shadow-sm ring-1 ring-white/40 transition hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600" title="Keluar" aria-label="Keluar dari Smart Village">
+                            <button type="submit" class="group grid h-11 w-11 shrink-0 cursor-pointer place-items-center rounded-2xl border border-stone-200/80 bg-white/70 text-stone-500 shadow-sm ring-1 ring-white/40 transition hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600" title="Keluar" aria-label="Keluar dari DesaHub">
                                 <x-icon name="arrow-right" class="h-5 w-5 transition duration-300 group-hover:translate-x-0.5" />
                             </button>
                         </form>
@@ -143,6 +143,12 @@
 
             {{-- Area konten: satu-satunya bagian yang scroll --}}
             <div class="flex-1 p-4 sm:p-6 lg:p-8">
+                @php
+                    $activeSetting = collect(\App\Support\SettingsNavigation::items(auth()->user()))->firstWhere('key', $activePage);
+                @endphp
+                @if($activeSetting)
+                    <div class="mb-5 flex flex-wrap items-center justify-between gap-3"><p class="text-sm font-semibold text-stone-500">Pengaturan <span class="mx-2">/</span> {{ $activeSetting['label'] }}</p><x-button variant="secondary" :href="route('dashboard', ['page' => 'settings_overview'])"><x-icon name="arrow-left" class="h-4 w-4" /> Semua Pengaturan</x-button></div>
+                @endif
                 @if(auth()->user()?->hasPermission('pengaduan.view'))<livewire:emergency-complaint-ticker />@endif
                 @if ($activePage === 'dashboard')
                 @if ($role !== 'citizen' && auth()->check())
@@ -302,6 +308,8 @@
                 @endif
                 @elseif ($activePage === 'master_revenue_types')
                     <livewire:village-revenue-types />
+                @elseif ($activePage === 'master_gis')
+                    <livewire:master-gis />
                 @elseif (in_array($activePage, ['village_profile', 'administration_profile']))
                     <livewire:village-profile />
                 @elseif ($activePage === 'population_residents')
@@ -372,6 +380,8 @@
                     <livewire:public-services :section="$activePage" :key="$activePage" />
                 @elseif ($activePage === 'public_service_sktm')
                     <livewire:outgoing-letters service-type="SKTM" key="public-service-sktm" />
+                @elseif ($activePage === 'public_service_numbers')
+                    <livewire:letter-number-settings />
                 @elseif ($activePage === 'public_service_workflows')
                     <livewire:letter-workflow-settings />
                 @elseif ($activePage === 'public_service_births')
@@ -394,6 +404,10 @@
                     <livewire:death-registrations />
                 @elseif ($activePage === 'citizen_movements')
                     <livewire:movement-registrations />
+                @elseif (in_array($activePage, ['settings_overview', 'settings_profile', 'settings_letters', 'settings_regional_logos']))
+                    <livewire:settings-workspace :section="$activePage" :key="$activePage" />
+                @elseif ($activePage === 'citizen_registrations')
+                    <livewire:citizen-registration-review />
                 @elseif (str_starts_with($activePage, 'user_'))
                     <livewire:user-management :section="$activePage" :key="$activePage" />
                 @else
