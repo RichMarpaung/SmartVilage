@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Models\Village;
 use App\Models\VillageOfficialAssignment;
 use App\Support\AdministrationScope;
+use App\Support\VillageOfficerIdentity;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -41,10 +42,8 @@ class PrintVillageOfficialBookController extends Controller
                     ->orWhere('nip', 'like', $term));
             })
             ->orderBy('started_at')->orderBy('id')->get();
-        $activeOfficials = VillageOfficialAssignment::query()->with('position')
-            ->where('village_id', $villageId)->where('status', 'ACTIVE')->get();
-        $head = $activeOfficials->first(fn ($item) => $item->position?->code === 'kepala_desa');
-        $secretary = $activeOfficials->first(fn ($item) => $item->position?->code === 'sekretaris_desa');
+        $head = VillageOfficerIdentity::forRole($villageId, 'kepala_desa');
+        $secretary = VillageOfficerIdentity::forRole($villageId, 'sekretaris_desa');
 
         $activity->handle($user, 'VILLAGE_OFFICIAL_BOOK_PRINTED', 'Buku Aparat Pemerintah Desa dicetak.', null, null, [
             'village_id' => $villageId, 'row_count' => $officials->count(),

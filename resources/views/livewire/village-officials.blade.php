@@ -4,49 +4,43 @@
             <div class="min-w-0">
                 <span class="inline-flex items-center rounded-full bg-emerald-50 px-3 py-1 text-[0.62rem] font-bold uppercase tracking-[0.14em] text-emerald-700 ring-1 ring-emerald-100">Administrasi Desa</span>
                 <h2 class="mt-2.5 text-2xl font-bold tracking-tight text-stone-900 sm:text-[1.75rem]">{{ $mode === 'organization' ? 'Struktur Organisasi' : 'Aparat Pemerintah Desa' }}</h2>
-                <p class="mt-1.5 max-w-2xl text-sm leading-6 text-stone-500">{{ $mode === 'organization' ? 'Susunan pejabat aktif berdasarkan jabatan dan masa penugasan resmi.' : 'Register riwayat aparat Pemerintah Desa sesuai Permendagri Nomor 47 Tahun 2016.' }}</p>
+                <p class="mt-1.5 max-w-2xl text-sm leading-6 text-stone-500">{{ $mode === 'organization' ? 'Susunan perangkat aktif mengikuti role dan desa pada Manajemen Pengguna.' : 'Register SK dan riwayat aparat Pemerintah Desa.' }}</p>
             </div>
             <div class="flex flex-wrap gap-2">
                 @if($mode === 'register' && $printVillageId)<x-button variant="secondary" :href="route('village-officials.print', ['village_id' => $printVillageId, 'search' => $search, 'status' => $status])" target="_blank"><x-icon name="file" class="h-4 w-4" /> Cetak Buku</x-button>@endif
-                @if($canManage)<x-button wire:click="openCreate"><x-icon name="file-plus" class="h-4 w-4" /> Tambah Pejabat</x-button>@endif
+                @if($canManage && $mode === 'register')<x-button wire:click="openCreate"><x-icon name="file-plus" class="h-4 w-4" /> Tambah Catatan SK</x-button>@endif
             </div>
         </div>
 
         @if($notice)<div class="border-t border-emerald-100 bg-emerald-50/70 px-5 py-3 text-sm font-semibold text-emerald-800 sm:px-6">{{ $notice }}</div>@endif
 
         @if($requiresVillageSelection)
-            <x-filter.bar><div class="w-full max-w-xl"><x-searchable-select label="Desa" search-model="registerVillageSearch" select-action="selectRegisterVillage" :options="$registerVillageOptions" :search-value="$registerVillageSearch" :selected-value="$registerVillageId" placeholder="Ketik lalu pilih desa..." empty-text="Desa tidak ditemukan dalam cakupan akses Anda." />@if($registerVillageId)<p class="mt-2 text-xs font-semibold text-emerald-700">Data aktif: {{ $selectedRegisterVillageLabel }}</p>@else<p class="mt-2 text-xs text-amber-700">Pilih satu desa untuk menampilkan data.</p>@endif</div><x-filter.summary :total="$table['total']" :from="$table['from']" :to="$table['to']" noun="aparat" /></x-filter.bar>
+            <x-filter.bar><div class="w-full max-w-xl"><x-searchable-select label="Desa" search-model="registerVillageSearch" select-action="selectRegisterVillage" :options="$registerVillageOptions" :search-value="$registerVillageSearch" :selected-value="$registerVillageId" placeholder="Ketik lalu pilih desa..." empty-text="Desa tidak ditemukan dalam cakupan akses Anda." />@if($registerVillageId)<p class="mt-2 text-xs font-semibold text-emerald-700">Data aktif: {{ $selectedRegisterVillageLabel }}</p>@else<p class="mt-2 text-xs text-amber-700">Pilih satu desa untuk menampilkan data.</p>@endif</div>@if($mode === 'organization')<x-filter.summary :total="count($roleAccounts)" :from="count($roleAccounts) ? 1 : 0" :to="count($roleAccounts)" noun="akun perangkat" />@else<x-filter.summary :total="$table['total']" :from="$table['from']" :to="$table['to']" noun="aparat" />@endif</x-filter.bar>
         @else
-            <x-filter.bar><x-filter.summary :total="$table['total']" :from="$table['from']" :to="$table['to']" noun="aparat" /></x-filter.bar>
+            <x-filter.bar>@if($mode === 'organization')<x-filter.summary :total="count($roleAccounts)" :from="count($roleAccounts) ? 1 : 0" :to="count($roleAccounts)" noun="akun perangkat" />@else<x-filter.summary :total="$table['total']" :from="$table['from']" :to="$table['to']" noun="aparat" />@endif</x-filter.bar>
         @endif
 
-        <x-filter.bar :class="$mode === 'register' ? '!grid gap-3 sm:grid-cols-[minmax(16rem,1fr)_15rem]' : ''">
+        @if($mode === 'register')<x-filter.bar class="!grid gap-3 sm:grid-cols-[minmax(16rem,1fr)_15rem]">
             <x-filter.search wire:model.live.debounce.300ms="search" placeholder="Cari nama, jabatan, NIAP, NIP, atau nomor SK..." label="Cari aparat Pemerintah Desa" loading-target="search" />
             @if($mode === 'register')<x-filter.select wire:model.live="status" label="Filter status"><option value="">Semua status</option>@foreach($statusOptions as $value => $label)<option value="{{ $value }}">{{ $label }}</option>@endforeach</x-filter.select>@endif
-        </x-filter.bar>
+        </x-filter.bar>@endif
 
         @if($mode === 'organization' && $registerVillageId)
             <div class="space-y-5 border-t border-stone-100 bg-stone-50/40 p-5 sm:p-6">
-                @foreach($organizationGroups as $group => $officials)
-                    <section>
-                        <div class="mb-3 flex items-center gap-3"><h3 class="text-sm font-bold text-stone-800">{{ $group }}</h3><span class="rounded-full bg-white px-2.5 py-1 text-xs font-bold text-stone-500 ring-1 ring-stone-200">{{ $officials->count() }} aktif</span></div>
-                        @if($officials->isNotEmpty())
-                            <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                                @foreach($officials as $official)
-                                    <button type="button" wire:click="showDetail('{{ $official->uid }}')" class="group flex items-center gap-3 rounded-2xl border border-stone-100 bg-white p-4 text-left shadow-sm transition hover:border-emerald-200 hover:shadow-md">
-                                        <span class="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-emerald-50 text-sm font-black text-emerald-700">{{ str($official->official_name)->substr(0, 1)->upper() }}</span>
-                                        <span class="min-w-0"><span class="block truncate text-sm font-bold text-stone-900">{{ $official->official_name }}</span><span class="mt-0.5 block truncate text-xs font-semibold text-emerald-700">{{ $official->position_name }} · {{ $official->appointmentTypeLabel() }}</span>@if($official->position?->parent)<span class="mt-1 block truncate text-[0.68rem] text-stone-400">Di bawah {{ $official->position->parent->name }}</span>@endif</span>
-                                    </button>
-                                @endforeach
-                            </div>
-                        @else
-                            <div class="rounded-2xl border border-dashed border-stone-200 bg-white px-4 py-5 text-sm text-stone-400">Belum ada pejabat aktif pada kelompok ini.</div>
-                        @endif
-                    </section>
-                @endforeach
+                <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                    @forelse($roleAccounts as $account)
+                        <article class="flex items-center gap-3 rounded-2xl border border-stone-100 bg-white p-4 shadow-sm">
+                            <span class="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-emerald-50 text-sm font-black text-emerald-700">{{ str($account['name'])->substr(0, 1)->upper() }}</span>
+                            <span class="min-w-0"><span class="block truncate text-sm font-bold text-stone-900">{{ $account['name'] }}</span><span class="mt-0.5 block truncate text-xs font-semibold text-emerald-700">{{ $account['position'] }}</span></span>
+                        </article>
+                    @empty
+                        <div class="rounded-2xl border border-dashed border-stone-200 bg-white px-4 py-5 text-sm text-stone-500 sm:col-span-2 xl:col-span-3">Belum ada akun perangkat aktif untuk desa ini. Atur role dan desa melalui Manajemen Pengguna.</div>
+                    @endforelse
+                </div>
             </div>
         @endif
 
+        @if($mode === 'register')
         <div class="overflow-x-auto border-t border-stone-100 transition-opacity duration-200" wire:loading.class="pointer-events-none opacity-40" wire:target="search,status,registerVillageSearch,selectRegisterVillage,nextPage,previousPage">
             <table class="min-w-[68rem] w-full text-left">
                 <thead><tr class="bg-stone-50/70"><th class="w-14 px-5 py-3 text-xs font-bold uppercase tracking-[.12em] text-stone-400">#</th><th class="px-5 py-3 text-xs font-bold uppercase tracking-[.12em] text-stone-500">Nama Aparat</th><th class="px-5 py-3 text-xs font-bold uppercase tracking-[.12em] text-stone-500">Jabatan</th><th class="px-5 py-3 text-xs font-bold uppercase tracking-[.12em] text-stone-500">Jenis Penugasan</th><th class="px-5 py-3 text-xs font-bold uppercase tracking-[.12em] text-stone-500">SK Pengangkatan</th><th class="px-5 py-3 text-xs font-bold uppercase tracking-[.12em] text-stone-500">Masa Jabatan</th><th class="px-5 py-3 text-xs font-bold uppercase tracking-[.12em] text-stone-500">Status</th><th class="px-5 py-3 text-right text-xs font-bold uppercase tracking-[.12em] text-stone-500">Aksi</th></tr></thead>
@@ -63,12 +57,13 @@
                             <td class="px-5 py-3.5"><div class="flex justify-end gap-2"><x-button variant="soft" size="sm" wire:click="showDetail('{{ $official->uid }}')"><x-icon name="file" class="h-3.5 w-3.5" /> Detail</x-button>@if($canManage)<x-button variant="soft" size="sm" wire:click="openEdit('{{ $official->uid }}')"><x-icon name="pencil" class="h-3.5 w-3.5" /> Edit</x-button>@endif</div></td>
                         </tr>
                     @empty
-                        <tr class="border-t border-stone-100"><td colspan="8" class="px-5 py-16"><div class="mx-auto flex max-w-sm flex-col items-center text-center"><span class="grid h-16 w-16 place-items-center rounded-3xl bg-emerald-50 text-emerald-500 ring-1 ring-inset ring-emerald-100"><x-icon name="users" class="h-7 w-7" /></span><p class="mt-4 text-base font-bold text-stone-800">Belum ada data aparat</p><p class="mt-1 text-sm text-stone-500">Tambahkan penempatan pejabat untuk membentuk struktur organisasi dan buku register.</p>@if($canManage)<x-button wire:click="openCreate" class="mt-5"><x-icon name="file-plus" class="h-4 w-4" /> Tambah Pejabat</x-button>@endif</div></td></tr>
+                        <tr class="border-t border-stone-100"><td colspan="8" class="px-5 py-16"><div class="mx-auto flex max-w-sm flex-col items-center text-center"><span class="grid h-16 w-16 place-items-center rounded-3xl bg-emerald-50 text-emerald-500 ring-1 ring-inset ring-emerald-100"><x-icon name="users" class="h-7 w-7" /></span><p class="mt-4 text-base font-bold text-stone-800">Belum ada catatan SK aparat</p><p class="mt-1 text-sm text-stone-500">Catat SK pengangkatan bila diperlukan untuk buku register resmi.</p>@if($canManage)<x-button wire:click="openCreate" class="mt-5"><x-icon name="file-plus" class="h-4 w-4" /> Tambah Catatan SK</x-button>@endif</div></td></tr>
                     @endforelse
                 </tbody>
             </table>
         </div>
         <div class="flex flex-wrap items-center justify-between gap-3 border-t border-stone-100 px-5 py-4 sm:px-6"><p class="text-sm font-medium text-stone-500">Halaman <span class="tabular-nums">{{ $table['page'] }}</span> dari <span class="tabular-nums">{{ $table['lastPage'] }}</span></p><div class="flex gap-2"><x-button variant="secondary" size="sm" wire:click="previousPage" :disabled="$table['page'] <= 1"><x-icon name="arrow-right" class="h-4 w-4 rotate-180" /> Sebelumnya</x-button><x-button variant="secondary" size="sm" wire:click="nextPage" :disabled="$table['page'] >= $table['lastPage']">Berikutnya <x-icon name="arrow-right" class="h-4 w-4" /></x-button></div></div>
+        @endif
     </section>
 
     @if($detail)

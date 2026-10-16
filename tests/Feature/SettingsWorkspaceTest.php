@@ -6,8 +6,10 @@ use App\Livewire\Dashboard;
 use App\Livewire\SettingsWorkspace;
 use App\Livewire\VillageLetterAssets;
 use App\Livewire\VillageProfile;
+use App\Models\Position;
 use App\Models\User;
 use App\Models\Village;
+use App\Models\VillageOfficialAssignment;
 use App\Models\VillageProfileVersion;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -81,6 +83,36 @@ class SettingsWorkspaceTest extends TestCase
         ]);
         Storage::disk('public')->assertExists(VillageProfileVersion::where('village_id', $operator->scope_id)->firstOrFail()->logo_path);
         $this->assertSame('APPROVED', Village::findOrFail($operator->scope_id)->currentProfile?->status);
+    }
+
+    public function test_profile_shows_the_scoped_head_account_without_reentering_the_official(): void
+    {
+        $operator = $this->activate('operator_desa');
+        $head = User::where('username', 'kepala_desa')->firstOrFail();
+
+        Livewire::test(VillageProfile::class, ['settingsContext' => true])
+            ->assertSee('Akun Pejabat Desa')
+            ->assertSee($head->name);
+
+        VillageOfficialAssignment::create([
+            'village_id' => $operator->scope_id,
+            'position_id' => Position::where('code', 'kepala_desa')->value('id'),
+            'source_type' => 'EXTERNAL',
+            'official_name' => 'Kepala Desa Sesuai SK',
+            'position_name' => 'Kepala Desa',
+            'appointment_type' => 'DEFINITIVE',
+            'appointment_decision_number' => 'SK-01',
+            'appointment_decision_date' => '2026-09-01',
+            'started_at' => '2026-09-01',
+            'status' => 'ACTIVE',
+            'external_reason' => 'Pengujian data resmi',
+            'created_by' => $operator->id,
+            'updated_by' => $operator->id,
+        ]);
+
+        Livewire::test(VillageProfile::class, ['settingsContext' => true])
+            ->assertSee($head->name)
+            ->assertDontSee('Kepala Desa Sesuai SK');
     }
 
     public function test_existing_letter_settings_urls_still_work_under_settings(): void

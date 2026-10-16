@@ -71,9 +71,11 @@ class VillageLetterPresentation
         $signerStep = $run ? collect($run->steps)->firstWhere('kind', 'sign') : null;
         $signature = $issued && $date ? OfficialLetterSignature::with('official.position')
             ->where('village_id', $villageId)->where('user_id', $signerId)->where('updated_at', '<=', $date)
-            ->when($signerStep, fn ($q) => $q->whereHas('official', fn ($q) => $q->where('position_id', $signerStep['position_id'])))
-            ->whereHas('official', fn ($q) => $q->where('status', 'ACTIVE')->whereDate('started_at', '<=', $date)
-                ->where(fn ($q) => $q->whereNull('ended_at')->orWhereDate('ended_at', '>=', $date)))->first() : null;
+            ->when($signerStep, fn ($q) => $q->where(fn ($match) => $match->whereNull('village_official_assignment_id')
+                ->orWhereHas('official', fn ($official) => $official->where('position_id', $signerStep['position_id']))))
+            ->where(fn ($q) => $q->whereNull('village_official_assignment_id')
+                ->orWhereHas('official', fn ($official) => $official->where('status', 'ACTIVE')->whereDate('started_at', '<=', $date)
+                    ->where(fn ($dates) => $dates->whereNull('ended_at')->orWhereDate('ended_at', '>=', $date))))->first() : null;
         $official = $signature?->official;
         $position = $official?->position?->name ?? $official?->position_name ?? ($signerStep['position_name'] ?? null);
         if ($official && $official->appointment_type !== 'DEFINITIVE') {

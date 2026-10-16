@@ -120,31 +120,40 @@ class ManageVillageLetterAssets
     {
         $this->authorize($actor, $villageId);
         $data = validator([...$input, 'image' => $image], [
-            'official_id' => ['required', 'integer'], 'user_id' => ['required', 'integer'],
+            'official_id' => ['nullable', 'integer'], 'signature_id' => ['nullable', 'integer'], 'user_id' => ['required', 'integer'],
             'size_mm' => ['required', 'integer', 'between:15,40'], 'image' => $this->imageRules(),
         ])->validate();
-        $official = VillageOfficialAssignment::where('village_id', $villageId)->where('status', 'ACTIVE')
-            ->whereDate('started_at', '<=', today())->where(fn ($q) => $q->whereNull('ended_at')->orWhereDate('ended_at', '>=', today()))->find($data['official_id']);
-        if (! $official) {
-            throw ValidationException::withMessages(['official_id' => 'Pilih pejabat aktif di desa ini.']);
+        $official = null;
+        if (! empty($data['official_id'])) {
+            $official = VillageOfficialAssignment::where('village_id', $villageId)->where('status', 'ACTIVE')
+                ->whereDate('started_at', '<=', today())->where(fn ($q) => $q->whereNull('ended_at')->orWhereDate('ended_at', '>=', today()))->find($data['official_id']);
+            if (! $official) {
+                throw ValidationException::withMessages(['official_id' => 'Pejabat tidak aktif di desa ini.']);
+            }
         }
         $user = User::where('scope_type', 'village')->where('scope_id', $villageId)->where('is_active', true)->find($data['user_id']);
         if (! $user || $user->isCitizen()) {
             throw ValidationException::withMessages(['user_id' => 'Pilih akun perangkat aktif di desa ini.']);
         }
+        if (! $user->roles()->whereIn('code', ['kepala_desa', 'sekretaris_desa', 'kaur_tata_usaha', 'kaur_keuangan', 'kasi_pemerintahan'])->exists()) {
+            throw ValidationException::withMessages(['user_id' => 'Akun ini tidak memiliki role pejabat penandatangan.']);
+        }
         $path = $image?->store('letter-assets/'.$villageId.'/signatures', 'local');
         try {
             DB::transaction(function () use ($actor, $villageId, $official, $data, $path) {
                 Village::whereKey($villageId)->lockForUpdate()->firstOrFail();
-                if (OfficialLetterSignature::where('village_id', $villageId)->where('user_id', $data['user_id'])->where('village_official_assignment_id', '!=', $official->id)->exists()) {
-                    throw ValidationException::withMessages(['user_id' => 'Akun ini sudah terhubung ke QR pejabat lain. Hapus pengaturan lama terlebih dahulu.']);
+                $signature = ! empty($data['signature_id'])
+                    ? OfficialLetterSignature::where('village_id', $villageId)->lockForUpdate()->findOrFail($data['signature_id'])
+                    : OfficialLetterSignature::where('village_id', $villageId)->where('user_id', $data['user_id'])->lockForUpdate()->first();
+                if ($signature && (int) $signature->user_id !== (int) $data['user_id']) {
+                    throw ValidationException::withMessages(['user_id' => 'Akun penandatangan tidak dapat diganti pada QR yang sudah ada.']);
                 }
-                $signature = OfficialLetterSignature::firstOrNew(['village_official_assignment_id' => $official->id]);
+                $signature ??= new OfficialLetterSignature;
                 $before = $signature->toArray();
                 if (! $path && ! $signature->exists) {
                     throw ValidationException::withMessages(['image' => 'Unggah gambar QR tanda tangan.']);
                 }
-                $signature->fill(['village_id' => $villageId, 'user_id' => $data['user_id'], 'size_mm' => $data['size_mm'], 'updated_by' => $actor->id]);
+                $signature->fill(['village_id' => $villageId, 'village_official_assignment_id' => $official?->id, 'user_id' => $data['user_id'], 'size_mm' => $data['size_mm'], 'updated_by' => $actor->id]);
                 if ($path) {
                     $signature->image_path = $path;
                 }

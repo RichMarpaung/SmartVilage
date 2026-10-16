@@ -8,8 +8,8 @@ use App\Models\GeneralAgendaEntry;
 use App\Models\PromulgationRegisterEntry;
 use App\Models\User;
 use App\Models\Village;
-use App\Models\VillageOfficialAssignment;
 use App\Support\AdministrationScope;
+use App\Support\VillageOfficerIdentity;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -50,9 +50,8 @@ class PrintGeneralAdministrationBookController extends Controller
                 ->orderBy('sequence')->get(),
         };
 
-        $officials = VillageOfficialAssignment::with('position')->where('village_id', $villageId)->where('status', 'ACTIVE')->get();
-        $head = $officials->first(fn ($item) => $item->position?->code === 'kepala_desa');
-        $secretary = $officials->first(fn ($item) => $item->position?->code === 'sekretaris_desa');
+        $head = VillageOfficerIdentity::forRole($villageId, 'kepala_desa');
+        $secretary = VillageOfficerIdentity::forRole($villageId, 'sekretaris_desa');
         $labels = ['agenda' => 'Buku Agenda', 'expedition' => 'Buku Ekspedisi', 'promulgation' => 'Buku Lembaran Desa dan Berita Desa'];
         $activity->handle($user, 'GENERAL_ADMINISTRATION_BOOK_PRINTED', $labels[$book].' dicetak.', null, null, ['book' => $book, 'village_id' => $villageId, 'year' => $year, 'row_count' => $records->count()], $villageId);
 

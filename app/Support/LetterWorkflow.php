@@ -44,36 +44,19 @@ class LetterWorkflow
     public function resolvePosition(int $villageId, int $positionId, string $kind): array
     {
         $position = Position::where('is_active', true)->findOrFail($positionId);
-        $officials = VillageOfficialAssignment::where('village_id', $villageId)->where('position_id', $positionId)
-            ->where('status', 'ACTIVE')->whereDate('started_at', '<=', LocalTime::now()->toDateString())
-            ->where(fn ($q) => $q->whereNull('ended_at')->orWhereDate('ended_at', '>=', LocalTime::now()->toDateString()))->get();
-        if ($officials->count() > 1) {
-            throw ValidationException::withMessages(['workflow' => 'Jabatan '.$position->name.' mempunyai beberapa pemegang. Pilih jabatan dengan satu penanggung jawab.']);
-        }
-        $official = $officials->first();
-        $query = User::where('is_active', true)->where('scope_type', 'village')->where('scope_id', $villageId);
-        if ($official) {
-            $signatureUser = OfficialLetterSignature::where('village_official_assignment_id', $official->id)->value('user_id');
-            $grantUsers = $official->accessGrants()->whereNull('revoked_at')->pluck('user_id');
-            $query->where(function ($q) use ($official, $signatureUser, $grantUsers) {
-                $q->whereIn('id', $grantUsers);
-                if ($signatureUser) {
-                    $q->orWhere('id', $signatureUser);
-                }
-                if ($official->resident_id) {
-                    $q->orWhere('resident_id', $official->resident_id);
-                }
-            });
-        } else {
-            // Existing installations can use their role-linked village accounts before
-            // the official register is populated. The resolved account is still frozen.
-            $query->whereHas('roles', fn ($q) => $q->where('code', $position->code));
-        }
+        $query = User::where('is_active', true)->where('scope_type', 'village')->where('scope_id', $villageId)
+            ->whereHas('roles', fn ($roles) => $roles->where('code', $position->code));
         $users = $query->get()->filter(fn ($u) => ! $u->isCitizen() && ($u->hasPermission('population.view') || $u->hasPermission('pelayanan_publik.view') || $u->hasPermission('surat_keluar.view')));
         if ($users->count() !== 1) {
-            throw ValidationException::withMessages(['workflow' => 'Hubungkan satu akun perangkat aktif untuk jabatan '.$position->name.' melalui Data Aparatur atau pengaturan QR pejabat.']);
+            throw ValidationException::withMessages(['workflow' => 'Atur tepat satu akun aktif dengan role '.$position->name.' dan desa ini melalui Manajemen Pengguna.']);
         }
         $user = $users->first();
+        $official = VillageOfficialAssignment::where('village_id', $villageId)->where('position_id', $positionId)
+            ->where('status', 'ACTIVE')->whereDate('started_at', '<=', LocalTime::now()->toDateString())
+            ->where(fn ($q) => $q->whereNull('ended_at')->orWhereDate('ended_at', '>=', LocalTime::now()->toDateString()))
+            ->get()->first(fn (VillageOfficialAssignment $item) => ($item->resident_id && (int) $item->resident_id === (int) $user->resident_id)
+                || OfficialLetterSignature::where('village_official_assignment_id', $item->id)->where('user_id', $user->id)->exists()
+                || $item->accessGrants()->where('user_id', $user->id)->whereNull('revoked_at')->exists());
 
         return ['kind' => $kind, 'position_id' => $position->id, 'position_name' => $position->name,
             'official_id' => $official?->id, 'user_id' => $user->id, 'name' => $user->name];

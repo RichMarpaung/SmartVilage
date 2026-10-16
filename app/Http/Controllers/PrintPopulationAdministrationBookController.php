@@ -5,9 +5,9 @@ namespace App\Http\Controllers;
 use App\Actions\RecordUserActivity;
 use App\Models\User;
 use App\Models\Village;
-use App\Models\VillageOfficialAssignment;
 use App\Support\AdministrationScope;
 use App\Support\PopulationAdministrationBookData;
+use App\Support\VillageOfficerIdentity;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -59,10 +59,8 @@ class PrintPopulationAdministrationBookController extends Controller
             abort_unless(PopulationAdministrationBookData::recap($user, $villageId, $year, $month), 404);
         }
 
-        $officials = VillageOfficialAssignment::query()->with('position')
-            ->where('village_id', $villageId)->where('status', 'ACTIVE')->get();
-        $head = $officials->first(fn (VillageOfficialAssignment $item) => $item->position?->code === 'kepala_desa');
-        $secretary = $officials->first(fn (VillageOfficialAssignment $item) => $item->position?->code === 'sekretaris_desa');
+        $head = VillageOfficerIdentity::forRole($villageId, 'kepala_desa');
+        $secretary = VillageOfficerIdentity::forRole($villageId, 'sekretaris_desa');
 
         $activity->handle($user, 'POPULATION_ADMINISTRATION_BOOK_PRINTED', self::BOOKS[$book].' dicetak.', null, null, [
             'book' => $book, 'village_id' => $villageId, 'year' => $year, 'month' => $month, 'row_count' => $records->count(),

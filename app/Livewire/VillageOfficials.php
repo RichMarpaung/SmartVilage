@@ -248,12 +248,14 @@ class VillageOfficials extends Component
 
     public function render(AdministrationScope $scope): View
     {
+        $roleAccounts = $this->roleAccounts($scope);
+
         return view('livewire.village-officials', [
             'table' => $this->tableData($this->assignmentQuery()),
             'detail' => $this->detailUid
                 ? $this->scopedAssignments()->with(['position.parent', 'resident.user', 'creator', 'updater', 'accessGrants'])->where('uid', $this->detailUid)->firstOrFail()
                 : null,
-            'organizationGroups' => $this->organizationGroups(),
+            'roleAccounts' => $roleAccounts,
             'positions' => Position::query()->where('is_active', true)
                 ->whereIn('organization_group', ['VILLAGE_GOVERNMENT', 'BPD'])
                 ->orderBy('sort_order')->orderBy('name')->get(),
@@ -379,23 +381,25 @@ class VillageOfficials extends Component
         ];
     }
 
-    private function organizationGroups(): array
+    private function roleAccounts(AdministrationScope $scope): array
     {
-        if ($this->mode !== 'organization' || ! $this->registerVillageId) {
+        $villageId = (int) $this->registerVillageId;
+        if ($this->mode !== 'organization' || ! $villageId || ! $scope->allowsVillage($this->user(), $villageId)) {
             return [];
         }
 
-        $assignments = $this->scopedAssignments()
-            ->with(['position.parent'])
-            ->where('village_id', $this->registerVillageId)
-            ->where('status', 'ACTIVE')
-            ->get()
-            ->sortBy(fn (VillageOfficialAssignment $item) => $item->position?->sort_order ?? 999);
+        $positions = Position::query()->where('is_active', true)
+            ->where('organization_group', 'VILLAGE_GOVERNMENT')
+            ->get(['code', 'name', 'sort_order'])->keyBy('code');
 
-        return [
-            'Pemerintah Desa' => $assignments->filter(fn ($item) => $item->position?->organization_group === 'VILLAGE_GOVERNMENT')->values(),
-            'Badan Permusyawaratan Desa' => $assignments->filter(fn ($item) => $item->position?->organization_group === 'BPD')->values(),
-        ];
+        return User::query()->with('roles')
+            ->where('scope_type', 'village')->where('scope_id', $villageId)->where('is_active', true)
+            ->whereHas('roles', fn (Builder $query) => $query->whereIn('code', $positions->keys()))
+            ->get()
+            ->flatMap(fn (User $account) => $account->roles->filter(fn ($role) => $positions->has($role->code))
+                ->map(fn ($role) => ['name' => $account->name, 'position' => $positions->get($role->code)->name, 'sort_order' => $positions->get($role->code)->sort_order]))
+            ->sortBy(fn (array $account) => sprintf('%04d-%s', $account['sort_order'], $account['name']))
+            ->values()->all();
     }
 
     private function residentOptions(): array

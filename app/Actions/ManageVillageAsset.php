@@ -16,7 +16,7 @@ use Illuminate\Support\Facades\DB;
 class ManageVillageAsset
 {
     private const AUDIT_FIELDS = [
-        'asset_category_id', 'asset_location_id', 'responsible_official_assignment_id',
+        'asset_category_id', 'asset_location_id', 'responsible_official_assignment_id', 'responsible_user_id',
         'village_finance_transaction_id', 'inventory_number', 'name', 'brand', 'model', 'serial_number',
         'acquired_at', 'acquisition_source', 'acquisition_source_detail', 'acquisition_value', 'ownership_status', 'condition', 'status',
         'specification', 'notes',
@@ -56,7 +56,7 @@ class ManageVillageAsset
             $this->history($actor, $asset, 'CREATED', null, $after, 'Aset dicatat dalam register.');
             $this->activity->handle($actor, 'VILLAGE_ASSET_CREATED', 'Aset desa ditambahkan ke register.', $asset, null, $after, $villageId);
 
-            return $asset->load(['category', 'location', 'responsibleOfficial.position']);
+            return $asset->load(['category', 'location', 'responsibleOfficial.position', 'responsibleUser']);
         });
     }
 
@@ -76,7 +76,7 @@ class ManageVillageAsset
             $this->history($actor, $fresh, 'UPDATED', $before, $after, 'Data aset diperbarui.');
             $this->activity->handle($actor, 'VILLAGE_ASSET_UPDATED', 'Data aset desa diperbarui.', $fresh, $before, $after, (int) $fresh->village_id);
 
-            return $fresh->load(['category', 'location', 'responsibleOfficial.position']);
+            return $fresh->load(['category', 'location', 'responsibleOfficial.position', 'responsibleUser']);
         });
     }
 
@@ -101,6 +101,11 @@ class ManageVillageAsset
         AssetLocation::query()->where('village_id', $villageId)->where('is_active', true)->findOrFail($payload['asset_location_id']);
         if (! empty($payload['responsible_official_assignment_id'])) {
             VillageOfficialAssignment::query()->where('village_id', $villageId)->where('status', 'ACTIVE')->findOrFail($payload['responsible_official_assignment_id']);
+        }
+        if (! empty($payload['responsible_user_id'])) {
+            User::query()->where('scope_type', 'village')->where('scope_id', $villageId)->where('is_active', true)
+                ->whereHas('roles', fn ($query) => $query->where('code', '!=', 'masyarakat'))
+                ->findOrFail($payload['responsible_user_id']);
         }
         if (! empty($payload['village_finance_transaction_id'])) {
             VillageFinanceTransaction::query()->where('village_id', $villageId)->where('transaction_type', 'EXPENSE')->where('status', 'POSTED')->findOrFail($payload['village_finance_transaction_id']);

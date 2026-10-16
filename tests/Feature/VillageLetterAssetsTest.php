@@ -102,6 +102,31 @@ class VillageLetterAssetsTest extends TestCase
         $this->get(route('birth-registrations.print', $birth->uid))->assertOk()->assertHeader('content-type', 'application/pdf');
     }
 
+    public function test_head_account_can_use_a_qr_without_an_official_assignment(): void
+    {
+        $operator = $this->activate('operator_desa');
+        $head = User::where('username', 'kepala_desa')->firstOrFail();
+
+        Livewire::test(VillageLetterAssets::class, ['villageId' => $operator->scope_id])
+            ->call('openSignature')
+            ->assertDontSee('Cari pejabat dari Data Aparatur')
+            ->call('selectUser', $head->id)
+            ->set('qrImage', UploadedFile::fake()->image('qr-akun.png'))
+            ->call('saveSignature')
+            ->assertHasNoErrors();
+
+        $signature = OfficialLetterSignature::firstOrFail();
+        $this->assertNull($signature->village_official_assignment_id);
+        $this->assertSame($head->id, $signature->user_id);
+
+        $birth = $this->birth($operator, 'VERIFIED');
+        $this->activate('kepala_desa');
+        app(ManageBirthRegistration::class)->approve($head, $birth);
+        $presentation = app(VillageLetterPresentation::class)->for($birth->fresh());
+        $this->assertSame($head->name, $presentation['signer_name']);
+        $this->assertNotNull($presentation['signature_image']);
+    }
+
     public function test_verifier_does_not_receive_head_qr_and_new_upload_does_not_stamp_old_approval(): void
     {
         $operator = $this->activate('operator_desa');

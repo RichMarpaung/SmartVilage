@@ -10,7 +10,6 @@ use App\Models\User;
 use App\Models\Village;
 use App\Models\VillageAsset;
 use App\Models\VillageFinanceTransaction;
-use App\Models\VillageOfficialAssignment;
 use App\Support\AdministrationScope;
 use App\Support\FinanceScope;
 use Illuminate\Contracts\View\View;
@@ -105,6 +104,7 @@ class VillageAssets extends Component
     {
         if ($this->officialSearch !== $this->selectedOfficialLabel) {
             $this->form['responsible_official_assignment_id'] = '';
+            $this->form['responsible_user_id'] = '';
             $this->selectedOfficialLabel = '';
         }
     }
@@ -137,9 +137,11 @@ class VillageAssets extends Component
     public function selectOfficial(int $id): void
     {
         $villageId = (int) ($this->form['village_id'] ?? 0);
-        $official = VillageOfficialAssignment::query()->with('position')->where('village_id', $villageId)->where('status', 'ACTIVE')->findOrFail($id);
-        $this->form['responsible_official_assignment_id'] = $official->id;
-        $this->officialSearch = $official->official_name.' · '.$official->position_name;
+        $account = User::query()->where('scope_type', 'village')->where('scope_id', $villageId)->where('is_active', true)
+            ->whereHas('roles', fn (Builder $query) => $query->where('code', '!=', 'masyarakat'))->findOrFail($id);
+        $this->form['responsible_official_assignment_id'] = '';
+        $this->form['responsible_user_id'] = $account->id;
+        $this->officialSearch = $account->name;
         $this->selectedOfficialLabel = $this->officialSearch;
     }
 
@@ -168,16 +170,16 @@ class VillageAssets extends Component
     public function openEdit(string $uid): void
     {
         abort_unless($this->canManage(), 403);
-        $asset = $this->scopedAssets()->with(['responsibleOfficial', 'financeTransaction'])->where('uid', $uid)->firstOrFail();
+        $asset = $this->scopedAssets()->with(['responsibleOfficial', 'responsibleUser', 'financeTransaction'])->where('uid', $uid)->firstOrFail();
         $this->editingUid = $asset->uid;
         $this->form = $asset->only([
-            'village_id', 'asset_category_id', 'asset_location_id', 'responsible_official_assignment_id',
+            'village_id', 'asset_category_id', 'asset_location_id', 'responsible_official_assignment_id', 'responsible_user_id',
             'village_finance_transaction_id', 'name', 'brand', 'model', 'serial_number', 'acquisition_source',
             'acquisition_source_detail', 'acquisition_value', 'ownership_status', 'condition', 'status', 'specification', 'notes',
         ]);
         $this->form['acquired_at'] = $asset->acquired_at->format('Y-m-d');
         $this->initializeAdministrationVillage((int) $asset->village_id);
-        $this->officialSearch = $asset->responsibleOfficial ? $asset->responsibleOfficial->official_name.' · '.$asset->responsibleOfficial->position_name : '';
+        $this->officialSearch = $asset->responsibleUser?->name ?? ($asset->responsibleOfficial ? $asset->responsibleOfficial->official_name.' · '.$asset->responsibleOfficial->position_name : '');
         $this->selectedOfficialLabel = $this->officialSearch;
         $this->transactionSearch = $asset->financeTransaction ? $asset->financeTransaction->transaction_number.' · '.$asset->financeTransaction->description : '';
         $this->selectedTransactionLabel = $this->transactionSearch;
@@ -247,7 +249,7 @@ class VillageAssets extends Component
 
     public function render(AdministrationScope $administrationScope, FinanceScope $financeScope): View
     {
-        $detail = $this->detailUid ? $this->scopedAssets()->with(['village', 'category', 'location', 'responsibleOfficial.position', 'financeTransaction', 'histories.actor', 'creator', 'updater'])->where('uid', $this->detailUid)->firstOrFail() : null;
+        $detail = $this->detailUid ? $this->scopedAssets()->with(['village', 'category', 'location', 'responsibleOfficial.position', 'responsibleUser', 'financeTransaction', 'histories.actor', 'creator', 'updater'])->where('uid', $this->detailUid)->firstOrFail() : null;
 
         return view('livewire.village-assets', [
             'table' => $this->tableData($this->assetQuery()), 'stats' => $this->stats(), 'detail' => $detail,
@@ -266,7 +268,7 @@ class VillageAssets extends Component
 
     protected function administrationVillageChanged(?Village $village): void
     {
-        $this->form['asset_location_id'] = $this->form['responsible_official_assignment_id'] = $this->form['village_finance_transaction_id'] = '';
+        $this->form['asset_location_id'] = $this->form['responsible_official_assignment_id'] = $this->form['responsible_user_id'] = $this->form['village_finance_transaction_id'] = '';
         $this->officialSearch = $this->selectedOfficialLabel = $this->transactionSearch = $this->selectedTransactionLabel = '';
     }
 
@@ -277,6 +279,7 @@ class VillageAssets extends Component
             'form.asset_category_id' => ['required', 'integer', 'exists:asset_categories,id'],
             'form.asset_location_id' => ['required', 'integer', 'exists:asset_locations,id'],
             'form.responsible_official_assignment_id' => ['nullable', 'integer'],
+            'form.responsible_user_id' => ['nullable', 'integer'],
             'form.village_finance_transaction_id' => ['nullable', 'integer'],
             'form.name' => ['required', 'string', 'max:255'], 'form.brand' => ['nullable', 'string', 'max:255'],
             'form.model' => ['nullable', 'string', 'max:255'], 'form.serial_number' => ['nullable', 'string', 'max:255'],
@@ -289,7 +292,7 @@ class VillageAssets extends Component
             'form.status' => ['required', Rule::in(array_keys(VillageAsset::STATUSES))],
             'form.specification' => ['nullable', 'string', 'max:5000'], 'form.notes' => ['nullable', 'string', 'max:5000'],
         ], ['form.*.required' => 'Kolom ini wajib diisi.', 'form.acquisition_value.min' => 'Nilai perolehan tidak boleh negatif.'])['form'];
-        foreach (['responsible_official_assignment_id', 'village_finance_transaction_id', 'brand', 'model', 'serial_number', 'acquisition_source_detail', 'specification', 'notes'] as $key) {
+        foreach (['responsible_official_assignment_id', 'responsible_user_id', 'village_finance_transaction_id', 'brand', 'model', 'serial_number', 'acquisition_source_detail', 'specification', 'notes'] as $key) {
             $data[$key] = blank($data[$key] ?? null) ? null : $data[$key];
         }
 
@@ -298,7 +301,7 @@ class VillageAssets extends Component
 
     private function emptyForm(): array
     {
-        return ['village_id' => '', 'asset_category_id' => '', 'asset_location_id' => '', 'responsible_official_assignment_id' => '',
+        return ['village_id' => '', 'asset_category_id' => '', 'asset_location_id' => '', 'responsible_official_assignment_id' => '', 'responsible_user_id' => '',
             'village_finance_transaction_id' => '', 'name' => '', 'brand' => '', 'model' => '', 'serial_number' => '',
             'acquired_at' => now()->format('Y-m-d'), 'acquisition_source' => 'PURCHASE', 'acquisition_source_detail' => '',
             'acquisition_value' => '', 'ownership_status' => 'VILLAGE_OWNED', 'condition' => 'GOOD', 'status' => 'ACTIVE',
@@ -307,7 +310,7 @@ class VillageAssets extends Component
 
     private function assetQuery(): Builder
     {
-        return $this->scopedAssets()->with(['village', 'category', 'location', 'responsibleOfficial'])
+        return $this->scopedAssets()->with(['village', 'category', 'location', 'responsibleOfficial', 'responsibleUser'])
             ->when($this->registerVillageId, fn (Builder $q) => $q->where('village_id', $this->registerVillageId))
             ->when($this->search, fn (Builder $q) => $q->where(fn (Builder $n) => $n->where('inventory_number', 'like', '%'.trim($this->search).'%')->orWhere('name', 'like', '%'.trim($this->search).'%')->orWhere('serial_number', 'like', '%'.trim($this->search).'%')))
             ->when($this->categoryFilter, fn (Builder $q) => $q->where('asset_category_id', $this->categoryFilter))
@@ -350,7 +353,10 @@ class VillageAssets extends Component
             return [];
         }
 
-        return VillageOfficialAssignment::query()->where('village_id', $id)->where('status', 'ACTIVE')->where(fn (Builder $q) => $q->where('official_name', 'like', "%{$term}%")->orWhere('position_name', 'like', "%{$term}%"))->limit(20)->get()->map(fn ($o) => ['value' => $o->id, 'label' => $o->official_name, 'description' => $o->position_name])->all();
+        return User::query()->with('roles')->where('scope_type', 'village')->where('scope_id', $id)->where('is_active', true)
+            ->whereHas('roles', fn (Builder $query) => $query->where('code', '!=', 'masyarakat'))
+            ->where('name', 'like', "%{$term}%")
+            ->limit(20)->get()->map(fn (User $account) => ['value' => $account->id, 'label' => $account->name, 'description' => $account->roles->pluck('name')->join(', ')])->all();
     }
 
     private function transactionOptions(): array

@@ -110,7 +110,7 @@ class VillageLetterAssets extends Component
     {
         $this->authorizeManage();
         $record = $id ? OfficialLetterSignature::where('village_id', $this->villageId)->with(['official', 'user'])->findOrFail($id) : null;
-        $this->signature = ['official_id' => $record?->village_official_assignment_id, 'user_id' => $record?->user_id, 'size_mm' => $record?->size_mm ?? 25];
+        $this->signature = ['signature_id' => $record?->id, 'official_id' => $record?->village_official_assignment_id, 'user_id' => $record?->user_id, 'size_mm' => $record?->size_mm ?? 25];
         $this->officialSearch = $record?->official?->official_name ?? '';
         $this->userSearch = $record?->user?->name ?? '';
         $this->qrImage = null;
@@ -176,8 +176,8 @@ class VillageLetterAssets extends Component
     public function render()
     {
         $this->authorizeView();
-        $query = OfficialLetterSignature::where('village_id', $this->villageId)->with(['official.position', 'user'])
-            ->when($this->search !== '', fn ($q) => $q->whereHas('official', fn ($q) => $q->where('official_name', 'like', '%'.mb_substr($this->search, 0, 100).'%')));
+        $query = OfficialLetterSignature::where('village_id', $this->villageId)->with(['official.position', 'user.roles'])
+            ->when($this->search !== '', fn ($q) => $q->whereHas('user', fn ($account) => $account->where('name', 'like', '%'.mb_substr($this->search, 0, 100).'%')));
         $total = $query->count();
         $last = max(1, (int) ceil($total / 10));
         $this->page = max(1, min($this->page, $last));
@@ -220,7 +220,8 @@ class VillageLetterAssets extends Component
 
     private function users()
     {
-        return User::where('scope_type', 'village')->where('scope_id', $this->villageId)->where('is_active', true)->whereHas('roles', fn ($q) => $q->where('code', '!=', 'masyarakat'));
+        return User::where('scope_type', 'village')->where('scope_id', $this->villageId)->where('is_active', true)
+            ->whereHas('roles', fn ($q) => $q->whereIn('code', ['kepala_desa', 'sekretaris_desa', 'kaur_tata_usaha', 'kaur_keuangan', 'kasi_pemerintahan']));
     }
 
     private function actor(): User

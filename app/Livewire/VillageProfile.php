@@ -9,9 +9,9 @@ use App\Models\CommunityUnit;
 use App\Models\NeighborhoodUnit;
 use App\Models\User;
 use App\Models\Village;
-use App\Models\VillageOfficialAssignment;
 use App\Models\VillageProfileVersion;
 use App\Support\AdministrationScope;
+use App\Support\VillageOfficerIdentity;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Livewire\Attributes\Locked;
@@ -95,13 +95,10 @@ class VillageProfile extends Component
         $id = (int) ($this->form['village_id'] ?? 0);
         $village = $id ? $scope->apply($this->user(), Village::with('district.regency.province'), 'villages.id')->find($id) : null;
         $current = $village ? VillageProfileVersion::where('village_id', $id)->where('is_current', true)->first() : null;
+        $head = $village ? VillageOfficerIdentity::forRole($id, 'kepala_desa') : null;
+        $secretary = $village ? VillageOfficerIdentity::forRole($id, 'sekretaris_desa') : null;
 
-        return view('livewire.village-profile', ['village' => $village, 'display' => $current, 'villageOptions' => $this->villageOptions($scope), 'requiresVillageSelection' => $this->user()->scope_type !== 'village', 'canManage' => $this->user()->hasPermission('profil_desa.manage'), 'canExport' => $this->user()->hasPermission('profil_desa.export'), 'counts' => $village ? ['hamlets' => $village->hamlets()->where('is_active', true)->count(), 'rw' => CommunityUnit::whereHas('hamlet', fn (Builder $q) => $q->where('village_id', $id))->where('is_active', true)->count(), 'rt' => NeighborhoodUnit::whereHas('hamlet', fn (Builder $q) => $q->where('village_id', $id))->where('is_active', true)->count()] : [], 'polygon' => $village ? AdministrativeAreaGeometry::where('village_id', $id)->where('area_level', 'VILLAGE')->where('is_current', true)->first() : null, 'head' => $this->activeOfficial($id, 'kepala_desa'), 'secretary' => $this->activeOfficial($id, 'sekretaris_desa')]);
-    }
-
-    private function activeOfficial(int $villageId, string $code): ?VillageOfficialAssignment
-    {
-        return $villageId ? VillageOfficialAssignment::where('village_id', $villageId)->where('status', 'ACTIVE')->whereHas('position', fn (Builder $q) => $q->where('code', $code))->first() : null;
+        return view('livewire.village-profile', ['village' => $village, 'display' => $current, 'villageOptions' => $this->villageOptions($scope), 'requiresVillageSelection' => $this->user()->scope_type !== 'village', 'canManage' => $this->user()->hasPermission('profil_desa.manage'), 'canExport' => $this->user()->hasPermission('profil_desa.export'), 'counts' => $village ? ['hamlets' => $village->hamlets()->where('is_active', true)->count(), 'rw' => CommunityUnit::whereHas('hamlet', fn (Builder $q) => $q->where('village_id', $id))->where('is_active', true)->count(), 'rt' => NeighborhoodUnit::whereHas('hamlet', fn (Builder $q) => $q->where('village_id', $id))->where('is_active', true)->count()] : [], 'polygon' => $village ? AdministrativeAreaGeometry::where('village_id', $id)->where('area_level', 'VILLAGE')->where('is_current', true)->first() : null, 'headName' => $head?->official_name, 'secretaryName' => $secretary?->official_name]);
     }
 
     private function villageOptions(AdministrationScope $scope): array

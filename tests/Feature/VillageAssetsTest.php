@@ -80,6 +80,34 @@ class VillageAssetsTest extends TestCase
         $this->assertDatabaseHas('asset_histories', ['village_asset_id' => $asset->id, 'event' => 'UPDATED']);
     }
 
+    public function test_responsible_person_uses_a_village_account_without_an_official_assignment(): void
+    {
+        $operator = $this->activate('operator_desa');
+        $head = User::where('username', 'kepala_desa')->firstOrFail();
+        $location = AssetLocation::create(['village_id' => $operator->scope_id, 'code' => 'KTR', 'name' => 'Kantor Desa', 'is_active' => true, 'created_by' => $operator->id]);
+
+        Livewire::test(VillageAssets::class)
+            ->call('openCreate')
+            ->set('officialSearch', 'Kepala Desa')
+            ->assertSee($head->name)
+            ->call('selectOfficial', $head->id)
+            ->set('form.asset_category_id', AssetCategory::firstOrFail()->id)
+            ->set('form.asset_location_id', $location->id)
+            ->set('form.name', 'Aset Akun Desa')
+            ->set('form.acquired_at', '2026-09-01')
+            ->set('form.acquisition_value', 1000)
+            ->call('save')
+            ->assertHasNoErrors();
+
+        $asset = VillageAsset::firstOrFail();
+        $this->assertSame($head->id, $asset->responsible_user_id);
+        $this->assertNull($asset->responsible_official_assignment_id);
+
+        $this->expectException(ModelNotFoundException::class);
+        Livewire::test(VillageAssets::class)->call('openCreate')
+            ->call('selectOfficial', User::where('username', 'super_admin')->firstOrFail()->id);
+    }
+
     public function test_location_must_belong_to_the_same_village(): void
     {
         $operator = $this->activate('operator_desa');

@@ -111,14 +111,16 @@ class VillageOfficialsTest extends TestCase
         $this->assertSame(1, VillageOfficialAssignment::query()->where('position_id', $position->id)->count());
     }
 
-    public function test_ending_assignment_updates_structure_but_preserves_register_history(): void
+    public function test_ending_assignment_preserves_account_structure_and_register_history(): void
     {
         $operator = $this->activate('operator_desa');
         $resident = Resident::query()->where('village_id', $operator->scope_id)->where('life_status', 'ALIVE')->firstOrFail();
         $position = Position::query()->where('code', 'kaur_keuangan')->firstOrFail();
         $assignment = $this->createAssignment($operator, $resident, $position);
 
-        Livewire::test(VillageOfficials::class, ['mode' => 'organization'])->assertSee($resident->full_name);
+        Livewire::test(VillageOfficials::class, ['mode' => 'organization'])
+            ->assertSee(User::where('username', 'kepala_desa')->firstOrFail()->name)
+            ->assertDontSee($resident->full_name);
 
         Livewire::test(VillageOfficials::class, ['mode' => 'register'])
             ->call('openEdit', $assignment->uid)
@@ -129,7 +131,9 @@ class VillageOfficialsTest extends TestCase
             ->assertHasNoErrors()
             ->assertSee('Berakhir');
 
-        Livewire::test(VillageOfficials::class, ['mode' => 'organization'])->assertDontSee($resident->full_name);
+        Livewire::test(VillageOfficials::class, ['mode' => 'organization'])
+            ->assertSee(User::where('username', 'kepala_desa')->firstOrFail()->name)
+            ->assertDontSee($resident->full_name);
         Livewire::test(VillageOfficials::class, ['mode' => 'register'])->assertSee($resident->full_name);
     }
 
@@ -143,7 +147,7 @@ class VillageOfficialsTest extends TestCase
             ->assertSee('Struktur Organisasi')
             ->assertSee('Aparat Pemerintah Desa')
             ->call('showPage', 'administration_organization')
-            ->assertSee($assignment->official_name)
+            ->assertSee(User::where('username', 'kepala_desa')->firstOrFail()->name)
             ->call('showPage', 'administration_officials')
             ->assertSee('Cetak Buku');
 

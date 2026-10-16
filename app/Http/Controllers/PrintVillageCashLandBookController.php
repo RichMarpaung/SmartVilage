@@ -6,8 +6,8 @@ use App\Actions\RecordUserActivity;
 use App\Models\User;
 use App\Models\Village;
 use App\Models\VillageCashLand;
-use App\Models\VillageOfficialAssignment;
 use App\Support\AdministrationScope;
+use App\Support\VillageOfficerIdentity;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -30,9 +30,8 @@ class PrintVillageCashLandBookController extends Controller
                 $term = '%'.trim($search).'%';
                 $query->where(fn (Builder $nested) => $nested->where('document_number', 'like', $term)->orWhere('location_detail', 'like', $term)->orWhere('origin_detail', 'like', $term)->orWhere('mutation_notes', 'like', $term));
             })->orderBy('location_detail')->orderBy('id')->get();
-        $officials = VillageOfficialAssignment::query()->with('position')->where('village_id', $villageId)->where('status', 'ACTIVE')->get();
-        $head = $officials->first(fn ($item) => $item->position?->code === 'kepala_desa');
-        $secretary = $officials->first(fn ($item) => $item->position?->code === 'sekretaris_desa');
+        $head = VillageOfficerIdentity::forRole($villageId, 'kepala_desa');
+        $secretary = VillageOfficerIdentity::forRole($villageId, 'sekretaris_desa');
 
         $activity->handle($user, 'VILLAGE_CASH_LAND_BOOK_PRINTED', 'Buku Tanah Kas Desa dicetak.', null, null, ['village_id' => $villageId, 'search' => $filters['search'] ?? null, 'row_count' => $lands->count()], $villageId);
 

@@ -29,7 +29,7 @@ class PrintVillageAssetRegisterController extends Controller
         $villageId = $user->scope_type === 'village' ? (int) $user->scope_id : (int) ($filters['village_id'] ?? 0);
         abort_unless($villageId > 0 && $scope->allowsVillage($user, $villageId), 403);
         $village = Village::query()->with('district.regency.province')->findOrFail($villageId);
-        $assets = $scope->apply($user, VillageAsset::query(), 'village_assets.village_id')->with(['category', 'location', 'responsibleOfficial'])
+        $assets = $scope->apply($user, VillageAsset::query(), 'village_assets.village_id')->with(['category', 'location', 'responsibleOfficial', 'responsibleUser'])
             ->where('village_id', $villageId)
             ->when($filters['search'] ?? null, fn (Builder $q, string $term) => $q->where(fn (Builder $n) => $n->where('inventory_number', 'like', "%{$term}%")->orWhere('name', 'like', "%{$term}%")->orWhere('serial_number', 'like', "%{$term}%")))
             ->when($filters['category'] ?? null, fn (Builder $q, $value) => $q->where('asset_category_id', $value))

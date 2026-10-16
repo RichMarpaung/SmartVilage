@@ -9,7 +9,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 #[Fillable([
-    'uid', 'village_id', 'asset_category_id', 'asset_location_id', 'responsible_official_assignment_id',
+    'uid', 'village_id', 'asset_category_id', 'asset_location_id', 'responsible_official_assignment_id', 'responsible_user_id',
     'village_finance_transaction_id', 'inventory_number', 'name', 'brand', 'model', 'serial_number',
     'acquired_at', 'acquisition_source', 'acquisition_source_detail', 'acquisition_value', 'ownership_status', 'condition', 'status',
     'specification', 'notes', 'created_by', 'updated_by',
@@ -49,6 +49,11 @@ class VillageAsset extends Model
     public function responsibleOfficial(): BelongsTo
     {
         return $this->belongsTo(VillageOfficialAssignment::class, 'responsible_official_assignment_id');
+    }
+
+    public function responsibleUser(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'responsible_user_id');
     }
 
     public function financeTransaction(): BelongsTo
