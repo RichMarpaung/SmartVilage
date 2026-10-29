@@ -1,4 +1,9 @@
 import { expect, test, type Page } from '@playwright/test';
+import { mapTile } from './helpers/map-tiles';
+
+test.beforeEach(async ({ context }) => {
+    await context.route(/tile\.openstreetmap\.org/, route => route.fulfill({ contentType: 'image/png', body: mapTile }));
+});
 
 const accounts = [
     { username: 'super_admin' },
@@ -25,7 +30,7 @@ async function visibleMenuPages(page: Page): Promise<string[]> {
 }
 
 for (const account of accounts) {
-    test(`${account.username} can open every permitted application page`, async ({ page }) => {
+    test(`${account.username} can open every permitted application page`, async ({ page }, testInfo) => {
         const failures: string[] = [];
 
         page.on('pageerror', (error) => failures.push(`JavaScript: ${error.message}`));
@@ -41,6 +46,7 @@ for (const account of accounts) {
             .filter((pageKey) => !pageFilter || pageKey === pageFilter);
 
         expect(pages, 'Menu harus menyediakan setidaknya satu halaman untuk diuji.').not.toHaveLength(0);
+        await testInfo.attach('halaman-yang-diperiksa.json', { body: JSON.stringify(pages, null, 2), contentType: 'application/json' });
 
         for (const pageKey of pages) {
             await test.step(`open ${pageKey}`, async () => {
@@ -52,9 +58,12 @@ for (const account of accounts) {
                     }
                 });
 
-                await applicationPage.goto(`/dashboard?page=${pageKey}`, { waitUntil: 'domcontentloaded' });
+                const response = await applicationPage.goto(`/dashboard?page=${pageKey}`, { waitUntil: 'domcontentloaded' });
+                expect(response?.status(), `HTTP status for ${pageKey}`).toBe(200);
+                await expect(applicationPage).toHaveURL(/\/dashboard(?:\?|$)/);
                 await expect(applicationPage.locator('main')).toBeVisible();
                 await expect(applicationPage.locator('body')).not.toContainText('Server Error');
+                await expect(applicationPage.locator('main')).not.toContainText('@livewire(');
                 await expect(applicationPage.locator('body')).not.toContainText('Whoops, looks like something went wrong.');
                 await applicationPage.close();
             });

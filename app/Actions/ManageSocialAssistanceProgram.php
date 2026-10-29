@@ -53,7 +53,8 @@ class ManageSocialAssistanceProgram
             if ($record->exists && $record->applications()->exists()) {
                 foreach (['village_id', 'benefit_type', 'distribution_unit', 'required_special_category'] as $field) {
                     if ((string) $record->{$field} !== (string) ($data[$field] ?? '')) {
-                        throw ValidationException::withMessages(['form.'.$field => 'Field ini terkunci karena program sudah memiliki calon penerima.']);
+                        $label = __('validation.attributes.'.$field);
+                        throw ValidationException::withMessages(['form.'.$field => $label.' tidak dapat diubah karena program sudah memiliki calon penerima.']);
                     }
                 }
             }

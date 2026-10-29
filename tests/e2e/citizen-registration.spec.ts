@@ -1,7 +1,13 @@
 import { execFileSync } from 'node:child_process';
 import { expect, test } from '@playwright/test';
 
-test('warga mendaftar lewat foto KTP dan operator mengaktifkan akun', async ({ page, browser }) => {
+test('E2E registrasi: daftar lewat KTP → perbaikan foto → persetujuan operator → login warga', async ({ page, browser }) => {
+    const failures: string[] = [];
+    const watch = (target: typeof page) => {
+        target.on('pageerror', error => failures.push(error.message));
+        target.on('response', response => { if (response.status() >= 500) failures.push(`${response.status()} ${response.url()}`); });
+    };
+    watch(page);
     const nik = '7312020303900003';
     const familyCardNumber = '7312020303900000';
     const email = 'warga.playwright@example.test';
@@ -11,6 +17,7 @@ test('warga mendaftar lewat foto KTP dan operator mengaktifkan akun', async ({ p
         require 'vendor/autoload.php';
         $app = require 'bootstrap/app.php';
         $app->make(Illuminate\\Contracts\\Console\\Kernel::class)->bootstrap();
+        if (!$app->environment('testing') || Illuminate\\Support\\Facades\\DB::connection()->getDatabaseName() !== '/private/tmp/smart-village-e2e.sqlite') throw new RuntimeException('Isolated browser database required');
         $base = App\\Models\\Resident::where('nik', '7312020101900001')->firstOrFail();
         $resident = $base->replicate();
         $resident->uid = null;
@@ -76,6 +83,7 @@ test('warga mendaftar lewat foto KTP dan operator mengaktifkan akun', async ({ p
 
     const operatorContext = await browser.newContext();
     const operator = await operatorContext.newPage();
+    watch(operator);
     await operator.goto('/');
     await operator.locator('input[name="login"]').fill('operator_desa');
     await operator.locator('input[name="password"]').fill('password');
@@ -84,6 +92,19 @@ test('warga mendaftar lewat foto KTP dan operator mengaktifkan akun', async ({ p
     await operator.goto('/dashboard?page=citizen_registrations');
     const row = operator.getByRole('row').filter({ hasText: 'Warga Uji Playwright' });
     await expect(row).toBeVisible();
+    await row.getByRole('button', { name: 'Lihat detail' }).click();
+    await operator.locator('[wire\\:model="reviewNote"]').fill('Foto KTP perlu dikirim ulang untuk pemeriksaan.');
+    await operator.getByRole('dialog').getByRole('button', { name: 'Minta perbaikan', exact: true }).click();
+    await expect(row).toContainText('Perlu perbaikan');
+    await page.goto(trackingUrl);
+    await expect(page.locator('body')).toContainText('Foto KTP perlu dikirim ulang untuk pemeriksaan.');
+    const finishUpload = page.waitForResponse(response => /\/livewire[^/]*\/update/.test(response.url()) && (response.request().postData() ?? '').includes('_finishUpload'));
+    await page.locator('input[type="file"]').setInputFiles({ name: 'ktp-perbaikan.png', mimeType: 'image/png', buffer: Buffer.from(base64, 'base64') });
+    await finishUpload;
+    await page.getByRole('button', { name: 'Kirim perbaikan', exact: true }).click();
+    await expect(page.locator('body')).toContainText('Perbaikan sudah dikirim.');
+    await operator.reload();
+    await expect(row).toContainText('Terkirim');
     await row.getByRole('button', { name: 'Lihat detail' }).click();
     await operator.getByRole('dialog').getByRole('button', { name: 'Setujui' }).click();
     await expect(row).toContainText('Disetujui');
@@ -96,4 +117,5 @@ test('warga mendaftar lewat foto KTP dan operator mengaktifkan akun', async ({ p
     await page.locator('button[type="submit"]').click();
     await expect(page).toHaveURL(/\/dashboard/);
     await operatorContext.close();
+    expect(failures).toEqual([]);
 });

@@ -20,6 +20,15 @@
         ['population_births','Pengajuan Kelahiran','Periksa laporan kelahiran yang masuk.','spark','bg-amber-50 text-amber-600'],
         ['population_movements','Pindah Datang','Kelola perpindahan masuk dan keluar desa.','arrow-right','bg-violet-50 text-violet-600'],
     ]);
+    $quickActions = array_values(array_filter($quickActions, fn ($action) => in_array($action[0], $availablePages, true)));
+    if (empty($quickActions)) {
+        $quickActions = array_values(array_filter([
+            ['complaint_list','Pengaduan Warga','Tinjau pengaduan dalam cakupan wilayah Anda.','file','bg-emerald-50 text-emerald-600'],
+            ['administration_profile','Profil Desa','Lihat identitas dan informasi desa Anda.','building','bg-sky-50 text-sky-600'],
+            ['administration_regions','Wilayah Administrasi','Lihat dusun, RW, dan RT di desa Anda.','map','bg-violet-50 text-violet-600'],
+            ['administration_government','Pemerintah Desa','Lihat struktur dan aparat pemerintah desa.','users','bg-amber-50 text-amber-600'],
+        ], fn ($action) => in_array($action[0], $availablePages, true)));
+    }
 @endphp
 
 @if(!$village)
@@ -59,8 +68,19 @@
 
         @if($villageData['upcomingAgendas']->isNotEmpty() || $villageData['activeAnnouncements']->isNotEmpty())
             <section class="grid gap-5 lg:grid-cols-2">
-                <article class="rounded-[1.7rem] border border-white/80 bg-white/90 p-5 shadow-lg shadow-emerald-950/5"><div class="flex justify-between"><h3 class="text-lg font-bold text-stone-900">Agenda Terdekat</h3><button wire:click="showPage('administration_agendas')" class="text-xs font-bold text-emerald-700">Lihat semua</button></div><div class="mt-4 space-y-3">@forelse($villageData['upcomingAgendas'] as $agenda)<div class="rounded-2xl bg-emerald-50/60 p-3"><p class="text-[.68rem] font-bold uppercase text-emerald-700">{{ $agenda->typeLabel() }} · {{ $agenda->ownerLabel() }}</p><p class="mt-1 font-bold text-stone-800">{{ $agenda->title }}</p><p class="mt-1 text-xs text-stone-500">{{ $agenda->starts_at->translatedFormat('d M Y · H:i') }} · {{ $agenda->location ?: 'Lokasi menyusul' }}</p></div>@empty<p class="text-sm text-stone-400">Belum ada agenda mendatang.</p>@endforelse</div></article>
-                <article class="rounded-[1.7rem] border border-white/80 bg-white/90 p-5 shadow-lg shadow-emerald-950/5"><div class="flex justify-between"><h3 class="text-lg font-bold text-stone-900">Pengumuman Aktif</h3><button wire:click="showPage('administration_announcements')" class="text-xs font-bold text-emerald-700">Lihat semua</button></div><div class="mt-4 space-y-3">@forelse($villageData['activeAnnouncements'] as $announcement)<div class="rounded-2xl bg-sky-50/60 p-3"><p class="font-bold text-stone-800">{{ $announcement->title }}</p><p class="mt-1 line-clamp-2 text-xs text-stone-500">{{ $announcement->content }}</p></div>@empty<p class="text-sm text-stone-400">Belum ada pengumuman aktif.</p>@endforelse</div></article>
+                <article class="rounded-[1.7rem] border border-white/80 bg-white/90 p-5 shadow-lg shadow-emerald-950/5">
+                    <div class="flex justify-between"><h3 class="text-lg font-bold text-stone-900">Agenda Terdekat</h3>@if($canReadDashboardAgendas)<button type="button" wire:click="showUpcomingAgendas" class="text-xs font-bold text-emerald-700">Lihat semua</button>@endif</div>
+                    <div class="mt-4 space-y-3">
+                        @forelse($villageData['upcomingAgendas'] as $agenda)
+                            <div class="rounded-2xl bg-emerald-50/60 p-3">
+                                <p class="text-[.68rem] font-bold uppercase text-emerald-700">{{ $agenda->typeLabel() }} · {{ $agenda->ownerLabel() }}</p>
+                                @if($canReadDashboardAgendas)<button type="button" wire:click="showDashboardAgenda('{{ $agenda->uid }}')" class="mt-1 text-left font-bold text-stone-800 underline-offset-4 hover:underline">{{ $agenda->title }}</button>@else<p class="mt-1 font-bold text-stone-800">{{ $agenda->title }}</p>@endif
+                                <p class="mt-1 text-xs text-stone-500">{{ $agenda->starts_at->translatedFormat('d M Y · H:i') }} · {{ $agenda->location ?: 'Lokasi menyusul' }}</p>
+                            </div>
+                        @empty<p class="text-sm text-stone-400">Belum ada agenda mendatang.</p>@endforelse
+                    </div>
+                </article>
+                <article class="rounded-[1.7rem] border border-white/80 bg-white/90 p-5 shadow-lg shadow-emerald-950/5"><div class="flex justify-between"><h3 class="text-lg font-bold text-stone-900">Pengumuman Aktif</h3>@if(in_array('administration_announcements', $availablePages, true))<button wire:click="showPage('administration_announcements')" class="text-xs font-bold text-emerald-700">Lihat semua</button>@endif</div><div class="mt-4 space-y-3">@forelse($villageData['activeAnnouncements'] as $announcement)<div class="rounded-2xl bg-sky-50/60 p-3"><p class="font-bold text-stone-800">{{ $announcement->title }}</p><p class="mt-1 line-clamp-2 text-xs text-stone-500">{{ $announcement->content }}</p></div>@empty<p class="text-sm text-stone-400">Belum ada pengumuman aktif.</p>@endforelse</div></article>
             </section>
         @endif
 

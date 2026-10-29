@@ -431,7 +431,15 @@ class VillageFinance extends Component
 
     private function villageOptions(FinanceScope $scope): array
     {
-        return $scope->villages($this->user())->where(fn (Builder $q) => $q->where('name', 'like', '%'.$this->villageSearch.'%')->orWhere('code', 'like', '%'.$this->villageSearch.'%'))->limit(15)->get()->mapWithKeys(fn (Village $v) => [$v->id => $v->name.' · '.$v->code])->all();
+        $term = trim($this->villageSearch);
+        if (mb_strlen($term) < 2) {
+            return [];
+        }
+
+        return $scope->villages($this->user())
+            ->where(fn (Builder $q) => $q->where('name', 'like', '%'.$term.'%')->orWhere('code', 'like', '%'.$term.'%'))
+            ->orderBy('name')->limit(15)->get(['id', 'name', 'code'])
+            ->map(fn (Village $v) => ['value' => $v->id, 'label' => $v->name, 'description' => 'Kode wilayah '.$v->code])->all();
     }
 
     private function partyOptions(): array
@@ -440,9 +448,13 @@ class VillageFinance extends Component
             return [];
         }
 
+        if (mb_strlen(trim($this->partySearch)) < 2) {
+            return [];
+        }
+
         return ($this->transactionForm['party_type'] === 'RESIDENT'
-            ? Resident::query()->where('village_id', $this->villageId)->where('full_name', 'like', '%'.$this->partySearch.'%')->limit(15)->get()->mapWithKeys(fn (Resident $r) => [$r->id => $r->full_name.' · '.$r->nik])
-            : Institution::query()->where('is_active', true)->where('name', 'like', '%'.$this->partySearch.'%')->limit(15)->get()->mapWithKeys(fn (Institution $i) => [$i->id => $i->name]))->all();
+            ? Resident::query()->where('village_id', $this->villageId)->where('full_name', 'like', '%'.$this->partySearch.'%')->limit(15)->get()->map(fn (Resident $r) => ['value' => $r->id, 'label' => $r->full_name, 'description' => $r->nik])
+            : Institution::query()->where('is_active', true)->where('name', 'like', '%'.$this->partySearch.'%')->limit(15)->get()->map(fn (Institution $i) => ['value' => $i->id, 'label' => $i->name]))->all();
     }
 
     private function closePanels(): void

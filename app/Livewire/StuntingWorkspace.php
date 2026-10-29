@@ -264,6 +264,11 @@ class StuntingWorkspace extends Component
         $f = $this->form;
         $uid = null;
         if (in_array($this->formType, ['record', 'intervention', 'visit'], true)) {
+            $this->validate(['form.enrollment_id' => ['required', 'integer', 'min:1']], [
+                'form.enrollment_id.required' => 'Pilih sasaran terlebih dahulu.',
+                'form.enrollment_id.integer' => 'Pilih sasaran dari daftar yang tersedia.',
+                'form.enrollment_id.min' => 'Pilih sasaran dari daftar yang tersedia.',
+            ], ['form.enrollment_id' => 'Sasaran']);
             $e = app(StuntingScope::class)->apply($actor, StuntingEnrollment::query())->findOrFail($f['enrollment_id'] ?? 0);
             $uid = $e->uid;
         }

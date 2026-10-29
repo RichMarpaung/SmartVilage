@@ -291,7 +291,7 @@ class VillageAssets extends Component
             'form.condition' => ['required', Rule::in(array_keys(VillageAsset::CONDITIONS))],
             'form.status' => ['required', Rule::in(array_keys(VillageAsset::STATUSES))],
             'form.specification' => ['nullable', 'string', 'max:5000'], 'form.notes' => ['nullable', 'string', 'max:5000'],
-        ], ['form.*.required' => 'Kolom ini wajib diisi.', 'form.acquisition_value.min' => 'Nilai perolehan tidak boleh negatif.'])['form'];
+        ], ['form.*.required' => ':attribute wajib diisi.', 'form.acquisition_value.min' => 'Nilai perolehan tidak boleh negatif.'])['form'];
         foreach (['responsible_official_assignment_id', 'responsible_user_id', 'village_finance_transaction_id', 'brand', 'model', 'serial_number', 'acquisition_source_detail', 'specification', 'notes'] as $key) {
             $data[$key] = blank($data[$key] ?? null) ? null : $data[$key];
         }

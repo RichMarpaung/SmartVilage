@@ -1,6 +1,8 @@
 import { expect, test } from '@playwright/test';
+import { mapTile } from './helpers/map-tiles';
 
 test('peta pajak dan pemilih koordinat tetap sinkron setelah form dibuka ulang', async ({ page }) => {
+    await page.route(/tile\.openstreetmap\.org/, route => route.fulfill({ contentType: 'image/png', body: mapTile }));
     const errors: string[] = [];
     page.on('pageerror', error => errors.push(error.message));
     await page.goto('/');

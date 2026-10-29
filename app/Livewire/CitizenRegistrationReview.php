@@ -66,7 +66,12 @@ class CitizenRegistrationReview extends Component
     {
         $registration = $this->registration($this->selectedUid ?? '');
         app(ReviewCitizenRegistration::class)->handle($this->authorizeReviewer(), $registration, $decision, trim($this->reviewNote) ?: null);
-        $this->notice = 'Status pendaftaran berhasil diperbarui.';
+        $this->notice = match ($decision) {
+            'APPROVED' => 'Pendaftaran disetujui. Akun masyarakat sudah aktif dan dapat digunakan untuk masuk.',
+            'CORRECTION' => 'Permintaan perbaikan dikirim. Pendaftaran dapat diperiksa ulang setelah data diperbaiki.',
+            'REVIEWING' => 'Pendaftaran sedang diperiksa. Tinjau kembali foto KTP dan data penduduk sebelum menyetujui.',
+            'REJECTED' => 'Pendaftaran ditolak. Alasan penolakan dapat dilihat oleh pemohon.',
+        };
         $this->closeDetail();
     }
 

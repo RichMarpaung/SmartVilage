@@ -128,6 +128,8 @@ class BumdesWorkspace extends Component
         $this->formType = $type;
         $this->editingUid = null;
         $this->detailUid = null;
+        $this->residentSearch = '';
+        $this->institutionSearch = '';
         $this->form = match ($type) {
             'unit' => ['code' => '', 'name' => '', 'business_type' => 'PERDAGANGAN', 'manager_resident_id' => null, 'is_active' => true, 'notes' => ''],
             'party' => ['type' => 'CUSTOMER', 'reference_type' => 'MANUAL', 'reference_id' => null, 'name' => '', 'phone' => '', 'email' => '', 'address' => '', 'manual_reason' => '', 'is_active' => true],
@@ -190,6 +192,7 @@ class BumdesWorkspace extends Component
         $this->form['reference_type'] = 'RESIDENT';
         $this->form['reference_id'] = $resident->id;
         $this->form['name'] = $resident->full_name;
+        $this->residentSearch = $resident->full_name;
     }
 
     public function selectManager(int $id): void
@@ -205,6 +208,34 @@ class BumdesWorkspace extends Component
         $this->form['reference_type'] = 'INSTITUTION';
         $this->form['reference_id'] = $institution->id;
         $this->form['name'] = $institution->name;
+        $this->institutionSearch = $institution->name;
+    }
+
+    public function updatedFormReferenceType(): void
+    {
+        if ($this->formType !== 'party') {
+            return;
+        }
+        $this->form['reference_id'] = null;
+        $this->form['name'] = '';
+        $this->residentSearch = '';
+        $this->institutionSearch = '';
+    }
+
+    public function updatedResidentSearch(): void
+    {
+        if ($this->formType === 'party' && ($this->form['reference_type'] ?? '') === 'RESIDENT' && $this->residentSearch !== ($this->form['name'] ?? '')) {
+            $this->form['reference_id'] = null;
+            $this->form['name'] = '';
+        }
+    }
+
+    public function updatedInstitutionSearch(): void
+    {
+        if ($this->formType === 'party' && ($this->form['reference_type'] ?? '') === 'INSTITUTION' && $this->institutionSearch !== ($this->form['name'] ?? '')) {
+            $this->form['reference_id'] = null;
+            $this->form['name'] = '';
+        }
     }
 
     public function selectVillageAsset(int $id): void

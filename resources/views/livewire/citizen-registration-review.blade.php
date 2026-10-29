@@ -2,7 +2,7 @@
     @if ($notice)
         <p role="status" class="mb-4 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{{ $notice }}</p>
     @endif
-    <section class="overflow-hidden rounded-[1.7rem] border border-white/80 bg-white/90 shadow-lg shadow-emerald-950/5 backdrop-blur">
+    <section wire:poll.30s.visible class="overflow-hidden rounded-[1.7rem] border border-white/80 bg-white/90 shadow-lg shadow-emerald-950/5 backdrop-blur">
         <div class="p-5 sm:p-6">
             <h2 class="text-2xl font-bold tracking-tight text-stone-900">Registrasi Masyarakat</h2>
             <p class="mt-1 text-sm text-stone-500">Periksa foto KTP dan data penduduk sebelum mengaktifkan akun.</p>
@@ -61,6 +61,11 @@
                     <p><span class="block text-stone-500">NIK terbaca dari foto</span><span class="font-semibold">{{ $selected->ocr_nik ?: 'Tidak terbaca, periksa manual' }}</span></p>
                 </div>
                 <a href="{{ route('citizen-registration.ktp', $selected->uid) }}" target="_blank" rel="noopener noreferrer" class="inline-flex text-sm font-semibold text-emerald-700 underline">Buka foto KTP</a>
+                <p class="rounded-xl bg-emerald-50 p-3 text-emerald-900">Status pendaftaran akun: <strong>{{ ['PENDING' => 'Terkirim', 'REVIEWING' => 'Sedang diperiksa', 'CORRECTION' => 'Perlu perbaikan', 'APPROVED' => 'Disetujui', 'REJECTED' => 'Ditolak'][$selected->status] ?? $selected->status }}</strong>.</p>
+                @if ($selected->status === 'CORRECTION')
+                    <p class="text-stone-600">Persetujuan data penduduk tidak otomatis menyetujui akun. Jika perbaikan sudah selesai, klik Periksa ulang perbaikan, periksa foto KTP dan data penduduk, lalu setujui pendaftaran akun.</p>
+                    @error('decision')<p role="alert" class="text-rose-600">{{ $message }}</p>@enderror
+                @endif
                 @if ($selected->review_note)<p class="rounded-xl bg-stone-50 p-3 text-stone-600">Catatan sebelumnya: {{ $selected->review_note }}</p>@endif
                 @if (in_array($selected->status, ['PENDING', 'REVIEWING'], true))
                     <label class="block"><span class="mb-2 block font-semibold text-stone-700">Catatan untuk warga</span><x-textarea wire:model="reviewNote" rows="3" placeholder="Wajib jika meminta perbaikan atau menolak" />@error('reviewNote')<span role="alert" class="mt-2 block text-rose-600">{{ $message }}</span>@enderror</label>
@@ -73,6 +78,9 @@
                     <x-button variant="warning" size="sm" wire:click="decide('CORRECTION')">Minta perbaikan</x-button>
                     <x-button variant="danger" size="sm" wire:click="decide('REJECTED')">Tolak</x-button>
                     <x-button size="sm" wire:click="decide('APPROVED')">Setujui</x-button>
+                @elseif ($selected->status === 'CORRECTION')
+                    <x-button variant="secondary" wire:click="closeDetail">Tutup</x-button>
+                    <x-button wire:click="decide('REVIEWING')">Periksa ulang perbaikan</x-button>
                 @else
                     <x-button variant="secondary" wire:click="closeDetail">Tutup</x-button>
                 @endif

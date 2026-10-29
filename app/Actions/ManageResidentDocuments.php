@@ -9,6 +9,7 @@ use App\Models\ResidentDocument;
 use App\Models\ResidentDocumentVersion;
 use App\Models\User;
 use App\Support\PopulationScope;
+use App\Support\WorkflowStatus;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -69,7 +70,9 @@ class ManageResidentDocuments
         $updated = DB::transaction(function () use ($actor, $application, $toStatus, $notes, $externalReference): DocumentApplication {
             $locked = DocumentApplication::query()->lockForUpdate()->findOrFail($application->id);
             $fromStatus = $locked->status;
-            throw_unless(in_array($toStatus, self::TRANSITIONS[$fromStatus] ?? [], true), ValidationException::withMessages(['status' => "Transisi {$fromStatus} ke {$toStatus} tidak diperbolehkan."]));
+            $fromLabel = WorkflowStatus::resolve($fromStatus, 'document_application')['label'];
+            $toLabel = WorkflowStatus::resolve($toStatus, 'document_application')['label'];
+            throw_unless(in_array($toStatus, self::TRANSITIONS[$fromStatus] ?? [], true), ValidationException::withMessages(['status' => "Status pengajuan belum dapat diubah dari {$fromLabel} menjadi {$toLabel}. Ikuti urutan pemrosesan dokumen."]));
             if ($toStatus === 'DOCUMENTS_INCOMPLETE' && blank($notes)) {
                 throw ValidationException::withMessages(['notes' => 'Catatan kekurangan dokumen wajib diisi.']);
             }

@@ -576,4 +576,5 @@
             </div>
         </main>
     </div>
+    @include('livewire.partials.dashboard-agendas-modal')
 </div>

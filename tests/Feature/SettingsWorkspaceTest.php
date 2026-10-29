@@ -66,7 +66,7 @@ class SettingsWorkspaceTest extends TestCase
         $profile->set('form.website', 'alamat-tidak-valid')
             ->call('save')
             ->assertHasErrors(['form.website'])
-            ->assertSee('Website harus berupa URL yang valid.')
+            ->assertSee('Website harus berupa tautan yang valid (contoh: https://contoh.id).')
             ->assertSee('Periksa kembali data berikut:');
 
         $profile->set('form.website', 'https://desa.example.test')

@@ -99,6 +99,36 @@ class StuntingModuleTest extends TestCase
         return $action->transition($this->bidan, $r->uid, 'VALIDATE');
     }
 
+    public function test_dynamic_measurement_validation_uses_the_labels_from_the_form_catalog(): void
+    {
+        $enrollment = $this->target();
+
+        try {
+            app(RecordStuntingService::class)->handle($this->kader, $enrollment->uid, [
+                ...$this->input(), 'payload' => [],
+            ], (string) Str::uuid());
+            $this->fail('Empty measurements must be rejected.');
+        } catch (ValidationException $exception) {
+            $this->assertSame('Berat badan (kg) wajib diisi.', $exception->errors()['payload.weight_kg'][0]);
+            $this->assertSame('Panjang / tinggi badan (cm) wajib diisi.', $exception->errors()['payload.height_cm'][0]);
+            $this->assertSame('Metode pengukuran wajib diisi.', $exception->errors()['payload.method'][0]);
+        }
+    }
+
+    public function test_empty_service_intervention_and_visit_forms_require_a_target_before_lookup(): void
+    {
+        $this->actingAs($this->bidan);
+        session(['smart_village_role_code' => 'bidan']);
+
+        foreach (['records' => 'record', 'interventions' => 'intervention', 'visits' => 'visit'] as $section => $type) {
+            Livewire::test(StuntingWorkspace::class, ['section' => 'stunting_'.$section])
+                ->call('openForm', $type)
+                ->call('save')
+                ->assertHasErrors(['form.enrollment_id' => 'required'])
+                ->assertSee('Pilih sasaran terlebih dahulu.');
+        }
+    }
+
     public function test_who_official_examples_and_table_checksums(): void
     {
         foreach (file(resource_path('data/who-growth/SHA256SUMS'), FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) as $line) {

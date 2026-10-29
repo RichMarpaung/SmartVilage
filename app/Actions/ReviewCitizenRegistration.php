@@ -23,7 +23,8 @@ class ReviewCitizenRegistration
 
         return DB::transaction(function () use ($actor, $registration, $decision, $note): CitizenRegistration {
             $locked = CitizenRegistration::query()->lockForUpdate()->findOrFail($registration->id);
-            if (! in_array($locked->status, ['PENDING', 'REVIEWING'], true)) {
+            $reopeningCorrection = $locked->status === 'CORRECTION' && $decision === 'REVIEWING';
+            if (! $reopeningCorrection && ! in_array($locked->status, ['PENDING', 'REVIEWING'], true)) {
                 throw ValidationException::withMessages(['decision' => 'Pendaftaran ini sudah diputuskan.']);
             }
 
@@ -34,8 +35,8 @@ class ReviewCitizenRegistration
                 }
                 $role = Role::query()->where('code', 'masyarakat')->firstOrFail();
                 $user = User::query()->lockForUpdate()->findOrFail($locked->user_id);
-                if ($user->is_active || (int) $user->resident_id !== (int) $resident->id) {
-                    throw ValidationException::withMessages(['decision' => 'Status akun berubah. Periksa kembali.']);
+                if ((int) $user->resident_id !== (int) $resident->id) {
+                    throw ValidationException::withMessages(['decision' => 'Akun pendaftaran terhubung ke penduduk yang berbeda. Minta administrator memeriksa hubungan akun sebelum menyetujui.']);
                 }
                 $user->roles()->syncWithoutDetaching([$role->id]);
                 $user->update(['name' => $resident->full_name, 'is_active' => true]);

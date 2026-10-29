@@ -201,9 +201,9 @@ class VillageInventories extends Component
         }
 
         $payload = $this->validate($rules, [
-            'form.*.required' => 'Kolom ini wajib diisi.',
-            'form.*.integer' => 'Jumlah harus berupa angka bulat.',
-            'form.*.min' => 'Jumlah tidak boleh kurang dari nol.',
+            'form.*.required' => ':attribute wajib diisi.',
+            'form.*.integer' => ':attribute harus berupa angka bulat.',
+            'form.*.min' => ':attribute tidak boleh kurang dari nol.',
         ])['form'];
 
         $disposedTotal = collect(['disposed_damaged_qty', 'disposed_sold_qty', 'disposed_donated_qty'])

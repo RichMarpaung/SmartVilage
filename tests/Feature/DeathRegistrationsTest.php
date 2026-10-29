@@ -62,8 +62,8 @@ class DeathRegistrationsTest extends TestCase
                 'deathForm.death_place',
                 'deathForm.death_cause',
             ])
-            ->assertSee('Kolom penduduk wajib diisi.')
-            ->assertSee('Kolom tanggal meninggal wajib diisi.')
+            ->assertSee('penduduk wajib diisi.')
+            ->assertSee('tanggal meninggal wajib diisi.')
             ->assertDontSee('The penduduk field is required.');
     }
 

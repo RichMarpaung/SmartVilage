@@ -155,6 +155,26 @@ class SocialAssistanceMvpTest extends TestCase
         app(ManageSocialAssistanceProgram::class)->save($operator, $this->programPayload($outsideVillageId, null));
     }
 
+    public function test_locked_program_message_identifies_the_field_that_cannot_change(): void
+    {
+        $operator = $this->activate('operator_desa');
+        $payload = $this->programPayload($operator->scope_id, null);
+        $manager = app(ManageSocialAssistanceProgram::class);
+        $program = $manager->save($operator, $payload);
+        $card = FamilyCard::query()->where('village_id', $operator->scope_id)->where('status', 'ACTIVE')->firstOrFail();
+        app(ManageSocialAssistanceApplication::class)->saveDraft($operator, [
+            'social_assistance_program_id' => $program->id, 'family_card_id' => $card->id,
+            'recipient_type' => 'FAMILY', 'source' => 'VILLAGE_DATA', 'requested_value' => 600000,
+        ]);
+
+        try {
+            $manager->save($operator, [...$payload, 'benefit_type' => 'GOODS'], $program);
+            $this->fail('Benefit type must remain locked after applications exist.');
+        } catch (ValidationException $exception) {
+            $this->assertSame('Jenis Manfaat tidak dapat diubah karena program sudah memiliki calon penerima.', $exception->errors()['form.benefit_type'][0]);
+        }
+    }
+
     private function profile(FamilyCard $card, User $actor): FamilySocioeconomicProfile
     {
         return FamilySocioeconomicProfile::query()->create([

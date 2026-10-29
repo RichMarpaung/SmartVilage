@@ -76,6 +76,7 @@ class ComplaintWorkspace extends Component
             abort_unless($user->hasPermission('pengaduan.export'), 403);
         }
         $this->section = $section;
+        $this->notice = session()->pull('complaint_notice');
         if ($user->scope_type === 'village') {
             $this->villageId = (int) $user->scope_id;
         }
@@ -205,12 +206,22 @@ class ComplaintWorkspace extends Component
         }
         $this->formOpen = false;
         $this->success('Draf pengaduan berhasil disimpan.');
+        $this->leaveCreatePage();
     }
 
     public function submit(string $uid, ManageComplaint $action): void
     {
         $record = $action->submit($this->user(), $this->record($uid));
         $this->success($record->urgency === 'EMERGENCY' ? 'Pengaduan darurat berhasil diajukan dan langsung diteruskan ke seluruh penerima kategori.' : 'Pengaduan berhasil diajukan untuk verifikasi.');
+        $this->leaveCreatePage();
+    }
+
+    private function leaveCreatePage(): void
+    {
+        if ($this->user()->isCitizen() && $this->section === 'citizen_complaints_new') {
+            session()->flash('complaint_notice', $this->notice);
+            $this->redirectRoute('dashboard', ['page' => 'citizen_complaints_mine'], navigate: true);
+        }
     }
 
     public function showDetail(string $uid): void

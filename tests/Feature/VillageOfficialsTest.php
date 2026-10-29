@@ -149,7 +149,9 @@ class VillageOfficialsTest extends TestCase
             ->call('showPage', 'administration_organization')
             ->assertSee(User::where('username', 'kepala_desa')->firstOrFail()->name)
             ->call('showPage', 'administration_officials')
-            ->assertSee('Cetak Buku');
+            ->assertSee('Cetak Buku')
+            ->assertSee('Tambah Catatan SK')
+            ->assertDontSee("@livewire('village-officials'");
 
         $this->assertEqualsCanonicalizing([
             'administrasi_desa.view', 'aparatur_pemerintah_desa.view', 'aparatur_pemerintah_desa.manage',

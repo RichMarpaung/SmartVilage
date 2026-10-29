@@ -167,6 +167,21 @@ class SocialAssistanceWorkspace extends Component
         $this->form['special_population_record_id'] = '';
     }
 
+    public function updatedFamilySearch(): void
+    {
+        if (empty($this->form['family_card_id'])) {
+            return;
+        }
+        $card = FamilyCard::query()->where('village_id', $this->villageId)->with('head')->find($this->form['family_card_id']);
+        $label = $card ? $card->number.' · '.($card->head?->full_name ?? 'Tanpa kepala keluarga') : null;
+        if ($this->familySearch === $label) {
+            return;
+        }
+        foreach (['family_card_id', 'resident_id', 'family_socioeconomic_profile_id', 'special_population_record_id'] as $field) {
+            $this->form[$field] = '';
+        }
+    }
+
     public function save(ManageSocialAssistanceProgram $programAction, ManageSocialAssistanceApplication $applicationAction): void
     {
         if ($this->formType === 'program') {
@@ -258,12 +273,14 @@ class SocialAssistanceWorkspace extends Component
                 ->map(fn (FamilyCard $card) => ['value' => $card->id, 'label' => $card->number.' · '.($card->head?->full_name ?? 'Tanpa kepala keluarga'), 'meta' => $card->address]);
         }
         $cardId = (int) ($this->form['family_card_id'] ?? $detail?->family_card_id ?? 0);
+        $selectedCard = $cardId ? FamilyCard::query()->where('village_id', $this->villageId)->find($cardId) : null;
+        $cardId = $selectedCard?->id;
 
         return view('livewire.social-assistance-workspace', [
             'table' => $table, 'detail' => $detail, 'villageOptions' => $this->villageOptions($scope),
             'families' => $families, 'programs' => $this->villageId ? SocialAssistanceProgram::query()->where('village_id', $this->villageId)->orderByDesc('starts_at')->get() : collect(),
-            'members' => $cardId ? FamilyCard::find($cardId)?->members()->where('life_status', 'ALIVE')->where('verification_status', 'VERIFIED')->orderBy('full_name')->get() ?? collect() : collect(),
-            'profiles' => $cardId ? FamilySocioeconomicProfile::query()->where('family_card_id', $cardId)->latest('year')->get() : collect(),
+            'members' => $selectedCard ? $selectedCard->members()->where('life_status', 'ALIVE')->where('verification_status', 'VERIFIED')->orderBy('full_name')->get() : collect(),
+            'profiles' => $cardId ? FamilySocioeconomicProfile::query()->where('family_card_id', $cardId)->latest('assessed_at')->latest('version')->get() : collect(),
             'specialRecords' => $cardId ? SpecialPopulationRecord::query()->where('status', 'APPROVED')->where(fn (Builder $query) => $query->where('family_card_id', $cardId)->orWhereHas('resident', fn (Builder $resident) => $resident->where('family_card_id', $cardId)))->get() : collect(),
             'catalog' => SocialAssistanceCatalog::all(),
         ]);

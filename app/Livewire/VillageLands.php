@@ -427,7 +427,7 @@ class VillageLands extends Component
             'rightAllocations' => ['required', 'array', 'min:1'], 'rightAllocations.*.right_type' => ['required', Rule::in(array_keys(VillageLandParcel::RIGHT_TYPES)), 'distinct'], 'rightAllocations.*.area_sqm' => ['required', 'numeric', 'gt:0'],
             'useAllocations' => ['required', 'array', 'min:1'], 'useAllocations.*.use_type' => ['required', Rule::in(array_keys(VillageLandParcel::USE_TYPES)), 'distinct'], 'useAllocations.*.area_sqm' => ['required', 'numeric', 'gt:0'],
         ];
-        $validated = $this->validate($rules, ['*.required' => 'Kolom ini wajib diisi.', '*.distinct' => 'Jenis yang sama tidak boleh dipilih dua kali.']);
+        $validated = $this->validate($rules, ['*.required' => ':attribute wajib diisi.', '*.distinct' => 'Jenis yang sama tidak boleh dipilih dua kali.']);
         $total = (float) $validated['form']['total_area_sqm'];
         $errors = [];
         if (abs(collect($validated['rightAllocations'])->sum(fn ($row) => (float) $row['area_sqm']) - $total) > .009) {

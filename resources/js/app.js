@@ -3,6 +3,45 @@ import 'leaflet/dist/leaflet.css';
 import 'leaflet-draw';
 import 'leaflet-draw/dist/leaflet.draw.css';
 
+// Leaflet.draw 1.0.4 assigns an undeclared variable in its metric area formatter.
+// Keep metric tooltips working when the application bundle runs in strict mode.
+const originalReadableArea = L.GeometryUtil.readableArea;
+L.GeometryUtil.readableArea = (area, metric, precision = {}) => {
+    if (!metric) return originalReadableArea(area, metric, precision);
+    const units = typeof metric === 'string' ? [metric] : Array.isArray(metric) ? metric : ['ha', 'm'];
+    const unit = area >= 1_000_000 && units.includes('km') ? 'km' : area >= 10_000 && units.includes('ha') ? 'ha' : 'm';
+    const value = area / ({ km: 1_000_000, ha: 10_000, m: 1 }[unit]);
+    return `${new Intl.NumberFormat('id-ID', { minimumFractionDigits: precision[unit] ?? 2, maximumFractionDigits: precision[unit] ?? 2 }).format(value)} ${unit === 'ha' ? 'ha' : `${unit}²`}`;
+};
+
+Object.assign(L.drawLocal.draw.toolbar, {
+    actions: { title: 'Batalkan penggambaran', text: 'Batal' },
+    finish: { title: 'Selesaikan batas wilayah', text: 'Selesai' },
+    undo: { title: 'Hapus titik terakhir', text: 'Hapus titik terakhir' },
+});
+L.drawLocal.draw.toolbar.buttons.polygon = 'Gambar batas wilayah';
+L.drawLocal.draw.handlers.polygon.tooltip = {
+    start: 'Klik peta untuk mulai menggambar batas.',
+    cont: 'Klik untuk menambahkan titik batas.',
+    end: 'Klik titik pertama atau Selesai untuk menutup batas.',
+};
+L.drawLocal.draw.handlers.polyline.error = 'Garis batas tidak boleh saling bersilangan.';
+Object.assign(L.drawLocal.edit.toolbar, {
+    actions: {
+        save: { title: 'Terapkan perubahan gambar', text: 'Terapkan' },
+        cancel: { title: 'Batalkan perubahan gambar', text: 'Batal' },
+        clearAll: { title: 'Hapus semua batas pada gambar', text: 'Hapus semua' },
+    },
+    buttons: {
+        edit: 'Ubah titik batas', editDisabled: 'Belum ada batas untuk diubah',
+        remove: 'Hapus batas', removeDisabled: 'Belum ada batas untuk dihapus',
+    },
+});
+L.drawLocal.edit.handlers.edit.tooltip = {
+    text: 'Geser titik untuk mengubah batas.', subtext: 'Klik Terapkan, lalu Simpan Batas untuk menyimpan.',
+};
+L.drawLocal.edit.handlers.remove.tooltip.text = 'Klik batas yang ingin dihapus, lalu klik Terapkan.';
+
 const parseGeometry = (value) => {
     if (!value) return null;
 
@@ -14,12 +53,37 @@ const parseGeometry = (value) => {
 };
 
 const makeBaseMap = (element, options) => {
-    const map = L.map(element, { scrollWheelZoom: false });
+    const map = L.map(element, { scrollWheelZoom: false, zoomControl: false });
+    L.control.zoom({ zoomInTitle: 'Perbesar peta', zoomOutTitle: 'Perkecil peta' }).addTo(map);
     if (options.tileUrl) {
-        L.tileLayer(options.tileUrl, {
+        const tiles = L.tileLayer(options.tileUrl, {
             attribution: options.attribution || '',
             maxZoom: 19,
-        }).addTo(map);
+            // Send only the origin to external map providers, never private page URLs.
+            referrerPolicy: 'strict-origin-when-cross-origin',
+        });
+        const status = L.control({ position: 'bottomleft' });
+        status.onAdd = () => {
+            const panel = L.DomUtil.create('div', 'map-tile-status');
+            panel.hidden = true;
+            panel.setAttribute('role', 'status');
+            const message = document.createElement('p');
+            message.textContent = 'Peta dasar belum dapat dimuat. Periksa koneksi Anda atau coba lagi.';
+            const retry = document.createElement('button');
+            retry.type = 'button';
+            retry.textContent = 'Coba muat peta lagi';
+            retry.addEventListener('click', () => tiles.redraw());
+            panel.append(message, retry);
+            L.DomEvent.disableClickPropagation(panel);
+            L.DomEvent.disableScrollPropagation(panel);
+            return panel;
+        };
+        status.addTo(map);
+        let failed = false;
+        tiles.on('loading', () => { failed = false; });
+        tiles.on('tileerror', () => { failed = true; status.getContainer().hidden = false; });
+        tiles.on('load', () => { status.getContainer().hidden = !failed; });
+        tiles.addTo(map);
     }
     map.setView([options.defaultLatitude, options.defaultLongitude], options.defaultZoom);
 
@@ -45,7 +109,7 @@ document.addEventListener('alpine:init', () => {
                 this.map.addControl(new L.Control.Draw({
                     position: 'topright',
                     draw: {
-                        polygon: { allowIntersection: false, showArea: true },
+                        polygon: { allowIntersection: false, showArea: true, metric: true },
                         marker: false,
                         circle: false,
                         circlemarker: false,
@@ -108,7 +172,7 @@ document.addEventListener('alpine:init', () => {
             }
             setTimeout(() => this.map?.invalidateSize(), 100);
         },
-        destroy() { this.map?.remove(); },
+        destroy() { this.map?.stop(); this.map?.remove(); this.map = null; },
     }));
 
     Alpine.data('taxObjectMap', (options) => ({
@@ -149,6 +213,7 @@ document.addEventListener('alpine:init', () => {
         },
 
         async loadObjects() {
+            if (!this.map) return;
             this.request?.abort();
             const request = new AbortController();
             this.request = request;
@@ -179,9 +244,12 @@ document.addEventListener('alpine:init', () => {
         },
 
         destroy() {
+            this.map?.off('moveend');
             clearTimeout(this.timer);
             this.request?.abort();
+            this.map?.stop();
             this.map?.remove();
+            this.map = null;
         },
     }));
 
@@ -216,7 +284,10 @@ document.addEventListener('alpine:init', () => {
         },
 
         destroy() {
+            this.map?.stop();
             this.map?.remove();
+            this.map = null;
+            this.marker = null;
         },
 
         validCoordinate() {
@@ -232,7 +303,7 @@ document.addEventListener('alpine:init', () => {
         },
 
         updateMarker(shouldPan = true) {
-            if (this.syncing) return;
+            if (!this.map || this.syncing) return;
             if (!this.validCoordinate()) {
                 this.marker?.remove();
                 this.marker = null;
@@ -259,9 +330,9 @@ document.addEventListener('alpine:init', () => {
             }
 
             if (shouldPan) {
-                if (options.selectionZoom) this.map.setView(point, Math.max(this.map.getZoom(), options.selectionZoom));
-                else this.map.panTo(point);
-            } else this.map.setView(point, 16);
+                if (options.selectionZoom) this.map.setView(point, Math.max(this.map.getZoom(), options.selectionZoom), { animate: false });
+                else this.map.panTo(point, { animate: false });
+            } else this.map.setView(point, 16, { animate: false });
         },
 
         setCoordinate(latitude, longitude) {

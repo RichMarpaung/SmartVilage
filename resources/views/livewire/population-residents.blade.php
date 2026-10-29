@@ -51,19 +51,39 @@
             <x-filter.summary :total="$table['total']" :from="$table['from']" :to="$table['to']" />
         </x-filter.bar>
 
-        <x-filter.bar layout="population">
+        @if ($regionFilterControls)
+            <x-filter.bar>
+                <div class="grid w-full gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                    @foreach ($regionFilterControls as $level => $control)
+                        <div wire:key="population-region-filter-{{ $level }}">
+                            <x-searchable-select :label="'Filter '.$control['label']" :search-model="'regionSearch.'.$level"
+                                select-action="selectRegionFilter" :options="$control['options']" :search-value="$regionSearch[$level]"
+                                :selected-value="$regionFilters[$level] !== '' ? $level.':'.$regionFilters[$level] : null"
+                                :placeholder="'Cari '.$control['label'].'...'" empty-text="Wilayah tidak ditemukan dalam cakupan akun Anda." />
+                        </div>
+                    @endforeach
+                </div>
+                @if (array_filter($regionFilters) || array_filter($regionSearch))
+                    <x-button variant="ghost" size="sm" wire:click="resetRegionFilters">Reset filter wilayah</x-button>
+                @endif
+            </x-filter.bar>
+        @endif
+
+        <x-filter.bar layout="population" :class="!$showHamletFilter ? 'xl:!grid-cols-[minmax(16rem,1fr)_12rem_12rem]' : ''">
             <x-filter.search wire:model.live.debounce.300ms="search" placeholder="Cari nama, NIK, atau nomor KK..." label="Cari penduduk" loading-target="search" />
             <x-filter.select wire:model.live="genderFilter" label="Filter jenis kelamin">
                 <option value="">Semua gender</option>
                 <option value="MALE">Laki-laki</option>
                 <option value="FEMALE">Perempuan</option>
             </x-filter.select>
+            @if ($showHamletFilter)
             <x-filter.select wire:model.live="hamletFilter" label="Filter dusun">
                 <option value="">Semua dusun</option>
                 @foreach ($hamletOptions as $value => $label)
                     <option value="{{ $value }}">{{ $label }}</option>
                 @endforeach
             </x-filter.select>
+            @endif
             <x-filter.select wire:model.live="residentStatusFilter" label="Filter status penduduk">
                 <option value="">Semua status</option>
                 <option value="PERMANENT">Tetap</option>
@@ -71,7 +91,7 @@
             </x-filter.select>
         </x-filter.bar>
 
-        <div class="overflow-x-auto border-t border-stone-100 transition-opacity duration-200" wire:loading.class="pointer-events-none opacity-40" wire:target="search,mode,genderFilter,hamletFilter,residentStatusFilter,nextPage,previousPage">
+        <div class="overflow-x-auto border-t border-stone-100 transition-opacity duration-200" wire:loading.class="pointer-events-none opacity-40" wire:target="search,mode,genderFilter,hamletFilter,residentStatusFilter,regionSearch,selectRegionFilter,resetRegionFilters,nextPage,previousPage">
             <table class="min-w-full">
                 <thead>
                     <tr class="bg-stone-50/70 text-left">

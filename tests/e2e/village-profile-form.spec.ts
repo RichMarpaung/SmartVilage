@@ -24,7 +24,7 @@ test('form profil desa tetap muat di layar dan menampilkan validasi', async ({ p
         if (width === 390) {
             await dialog.locator('input[wire\\:model="form.website"]').fill('alamat-tidak-valid');
             await dialog.getByRole('button', { name: 'Simpan Profil' }).click();
-            await expect(dialog.getByRole('alert')).toContainText('Website harus berupa URL yang valid.');
+            await expect(dialog.getByRole('alert')).toContainText('Website harus berupa tautan yang valid (contoh: https://contoh.id).');
         }
         if (width === 1280) {
             await dialog.getByRole('button', { name: 'Simpan Profil' }).click();

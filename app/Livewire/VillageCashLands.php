@@ -222,8 +222,8 @@ class VillageCashLands extends Component
         }
         $payload = $this->validate($rules, [
             'form.document_number.unique' => 'Nomor dokumen tersebut sudah tercatat untuk jenis dokumen yang sama.',
-            'form.*.required' => 'Kolom ini wajib diisi.',
-            'form.*.numeric' => 'Luas harus berupa angka.',
+            'form.*.required' => ':attribute wajib diisi.',
+            'form.*.numeric' => ':attribute harus berupa angka.',
         ])['form'];
 
         $total = (float) $payload['area_sqm'];

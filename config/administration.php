@@ -10,7 +10,7 @@ return [
     ],
     'default_retention_years' => (int) env('ADMINISTRATION_RETENTION_YEARS', 5),
     'maps' => [
-        'tile_url' => env('MAP_TILE_URL', 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png'),
+        'tile_url' => env('MAP_TILE_URL', 'https://tile.openstreetmap.org/{z}/{x}/{y}.png'),
         'attribution' => env('MAP_ATTRIBUTION', '&copy; OpenStreetMap contributors'),
         'default_latitude' => (float) env('MAP_DEFAULT_LATITUDE', -2.5),
         'default_longitude' => (float) env('MAP_DEFAULT_LONGITUDE', 118),

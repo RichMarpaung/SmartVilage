@@ -40,6 +40,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\Url;
 use Livewire\Component;
 
@@ -69,6 +70,51 @@ class Dashboard extends Component
     public ?string $masterError = null;
 
     public int $flash = 0;
+
+    public bool $dashboardAgendasOpen = false;
+
+    #[Locked]
+    public ?string $dashboardAgendaUid = null;
+
+    public int $dashboardAgendaPage = 1;
+
+    public function showUpcomingAgendas(): void
+    {
+        $this->dashboardAgendaQuery();
+        $this->dashboardAgendaUid = null;
+        $this->dashboardAgendaPage = 1;
+        $this->dashboardAgendasOpen = true;
+    }
+
+    public function showDashboardAgenda(string $uid): void
+    {
+        $agenda = $this->dashboardAgendaQuery()->where('uid', $uid)->firstOrFail();
+        $this->dashboardAgendaUid = $agenda->uid;
+        $this->dashboardAgendasOpen = true;
+    }
+
+    public function closeDashboardAgendas(): void
+    {
+        $this->dashboardAgendasOpen = false;
+        $this->dashboardAgendaUid = null;
+    }
+
+    private function canReadDashboardAgendas(): bool
+    {
+        $user = $this->currentUser();
+
+        return $this->role === 'village' && $user?->is_active
+            && ($user->hasPermission('agenda_desa.view') || in_array($user->activeRoleCode(), ['ketua_rw', 'ketua_rt'], true))
+            && app(AgendaScope::class)->villageFor($user) !== null;
+    }
+
+    private function dashboardAgendaQuery(): Builder
+    {
+        abort_unless($this->canReadDashboardAgendas(), 403);
+
+        return app(AgendaScope::class)->visible($this->currentUser())
+            ->with(['responsibleUser', 'village', 'district', 'regency'])->where('status', '!=', 'DRAFT');
+    }
 
     public function mount(): void
     {
@@ -149,6 +195,7 @@ class Dashboard extends Component
         abort_unless(in_array($page, $this->allowedPages(), true), 404);
 
         $this->activePage = $page;
+        $this->closeDashboardAgendas();
         $this->resetMasterState();
     }
 
@@ -221,7 +268,10 @@ class Dashboard extends Component
 
         $editingRecord = $this->editingMasterRecord($definition);
         $this->authorizeMasterPermission($editingRecord ? 'master_data.update' : 'master_data.create');
-        $validated = $this->validate($this->rulesFor($key, $editingRecord?->getKey()))['masterForm'];
+        $attributes = collect($definition['fields'])
+            ->mapWithKeys(fn (array $field) => ['masterForm.'.$field['name'] => $field['label']])
+            ->all();
+        $validated = $this->validate($this->rulesFor($key, $editingRecord?->getKey()), [], $attributes)['masterForm'];
         $payload = $this->normalizePayload($definition, $validated);
 
         if ($editingRecord) {
@@ -273,6 +323,13 @@ class Dashboard extends Component
             'pageTitle' => $this->pageTitle(),
             'accountRoleLabel' => $this->accountRoleLabel(),
             'villageData' => $villageData,
+            'availablePages' => $this->allowedPages(),
+            'canReadDashboardAgendas' => $this->canReadDashboardAgendas(),
+            'dashboardAgendaDetail' => $this->dashboardAgendasOpen && $this->dashboardAgendaUid
+                ? $this->dashboardAgendaQuery()->where('uid', $this->dashboardAgendaUid)->firstOrFail() : null,
+            'dashboardAgendaList' => $this->dashboardAgendasOpen && ! $this->dashboardAgendaUid
+                ? $this->dashboardAgendaQuery()->where('status', 'SCHEDULED')->where('starts_at', '>=', now())
+                    ->orderBy('starts_at')->paginate(10, ['*'], 'dashboardAgendaPage', max(1, $this->dashboardAgendaPage)) : null,
             'masterData' => $isMasterPage ? $this->masterDataItems() : [],
             'activeMasterKey' => $activeMasterKey,
             'masterDefinition' => $isMasterPage ? $this->masterDefinitions()[$activeMasterKey] : [],
@@ -874,8 +931,8 @@ class Dashboard extends Component
                     ['label' => 'Status', 'value' => fn (SystemReference $record) => $record->is_active ? 'Aktif' : 'Nonaktif'],
                 ],
                 'fields' => [
-                    ['name' => 'key', 'label' => 'Key', 'type' => 'text', 'required' => true, 'unique' => ['system_references', 'key']],
-                    ['name' => 'value', 'label' => 'Value', 'type' => 'text', 'required' => true],
+                    ['name' => 'key', 'label' => 'Kode Referensi', 'type' => 'text', 'required' => true, 'unique' => ['system_references', 'key']],
+                    ['name' => 'value', 'label' => 'Nilai Referensi', 'type' => 'text', 'required' => true],
                     ['name' => 'description', 'label' => 'Deskripsi', 'type' => 'textarea', 'required' => false],
                     ['name' => 'is_active', 'label' => 'Aktif', 'type' => 'checkbox', 'required' => false],
                 ],

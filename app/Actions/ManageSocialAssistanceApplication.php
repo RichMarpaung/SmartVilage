@@ -21,6 +21,11 @@ class ManageSocialAssistanceApplication
     public function saveDraft(User $actor, array $payload, ?SocialAssistanceApplication $application = null): SocialAssistanceApplication
     {
         abort_unless($actor->hasPermission('bansos.manage'), 403);
+        foreach (['resident_id', 'family_socioeconomic_profile_id', 'special_population_record_id'] as $field) {
+            if (array_key_exists($field, $payload) && $payload[$field] === '') {
+                $payload[$field] = null;
+            }
+        }
         $data = validator($payload, [
             'social_assistance_program_id' => ['required', 'integer', 'exists:social_assistance_programs,id'],
             'family_card_id' => ['required', 'integer', 'exists:family_cards,id'],

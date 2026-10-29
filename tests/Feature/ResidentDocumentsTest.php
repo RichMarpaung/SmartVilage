@@ -48,6 +48,24 @@ class ResidentDocumentsTest extends TestCase
         $this->assertDatabaseHas('user_activity_logs', ['action' => 'DOCUMENT_APPLICATION_STATUS_CHANGED']);
     }
 
+    public function test_invalid_transition_shows_status_labels_instead_of_internal_codes(): void
+    {
+        $operator = $this->activate('operator_desa', 'operator_desa');
+        $resident = Resident::query()->where('village_id', $operator->scope_id)->firstOrFail();
+        $manager = app(ManageResidentDocuments::class);
+        $application = $manager->createApplication($operator, $resident, ['document_type' => 'KTP_EL']);
+
+        try {
+            $manager->transition($operator, $application, 'DOCUMENT_RECEIVED');
+            $this->fail('An invalid transition must be rejected.');
+        } catch (ValidationException $exception) {
+            $message = $exception->errors()['status'][0];
+            $this->assertStringContainsString('Ikuti urutan pemrosesan dokumen.', $message);
+            $this->assertStringNotContainsString('DRAFT', $message);
+            $this->assertStringNotContainsString('DOCUMENT_RECEIVED', $message);
+        }
+    }
+
     public function test_document_upload_is_private_checksummed_and_versioned(): void
     {
         $operator = $this->activate('operator_desa', 'operator_desa');

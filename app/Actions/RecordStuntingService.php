@@ -41,8 +41,10 @@ class RecordStuntingService
                 abort_unless(in_array($kind, ['RISK', 'VISIT', 'EVALUATION'], true), 403);
             }
             $rules = [];
+            $attributes = [];
             foreach (StuntingCatalog::fields($kind) as $key => $field) {
                 $rules['payload.'.$key] = $field[2];
+                $attributes['payload.'.$key] = $field[0];
             }
             if ($correctionUid) {
                 $rules['payload.correction_reason'] = 'required|string|max:1000';
@@ -53,7 +55,7 @@ class RecordStuntingService
                 'session_id' => 'nullable|integer', 'intervention_id' => 'nullable|integer', 'ddk_profile_id' => 'nullable|integer',
                 'education_material_id' => 'nullable|integer', 'finance_transaction_id' => 'nullable|integer', ...$rules,
                 'measurement_record_id' => 'nullable|integer|prohibited_unless:kind,RISK',
-            ])->validate();
+            ], [], $attributes)->validate();
             abort_if($e->ends_at && $d['recorded_at'] > $e->ends_at->toDateString(), 422);
             $previous = $correctionUid ? $e->records()->where('uid', $correctionUid)->where('kind', $kind)->lockForUpdate()->firstOrFail() : null;
             $existing = StuntingRecord::where('submission_token', $token)->first();

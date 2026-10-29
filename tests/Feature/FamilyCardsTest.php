@@ -349,6 +349,36 @@ class FamilyCardsTest extends TestCase
         $this->assertSame($oldHead->id, $sourceCard->fresh()->head_resident_id);
     }
 
+    public function test_new_member_validation_shows_readable_labels_and_clears_after_correction(): void
+    {
+        $operator = User::query()->where('username', 'operator_desa')->firstOrFail();
+        $card = FamilyCard::query()->where('number', '7312020101900000')->firstOrFail();
+        $this->actingAs($operator);
+
+        Livewire::test(FamilyCards::class)
+            ->call('openDetail', $card->uid)
+            ->call('openAddMember')
+            ->call('chooseMemberMode', 'new')
+            ->set('memberForm.nik', '7306010202950002')
+            ->set('memberForm.full_name', 'Anak Keluarga')
+            ->set('memberForm.gender', 'FEMALE')
+            ->set('memberForm.family_relationship', 'CHILD')
+            ->set('memberForm.birth_place', 'Gowa')
+            ->set('memberForm.religion', 'ISLAM')
+            ->set('memberForm.marital_status', 'SINGLE')
+            ->call('saveMember')
+            ->assertHasErrors(['memberForm.birth_date' => 'required', 'memberForm.education' => 'required', 'memberForm.occupation' => 'required'])
+            ->assertSee('Tanggal Lahir wajib diisi.')
+            ->assertSee('Pendidikan wajib diisi.')
+            ->assertSee('Pekerjaan wajib diisi.')
+            ->assertDontSee('Kolom member form')
+            ->set('memberForm.birth_date', '2015-02-02')
+            ->set('memberForm.education', 'ELEMENTARY')
+            ->set('memberForm.occupation', 'Pelajar')
+            ->call('saveMember')
+            ->assertHasNoErrors();
+    }
+
     public function test_operator_can_add_a_new_resident_from_family_card_detail(): void
     {
         $operator = User::query()->where('username', 'operator_desa')->firstOrFail();
