@@ -26,8 +26,13 @@ class SmartVillageAppTest extends TestCase
     {
         $this->get('/')
             ->assertOk()
-            ->assertSee('<title>Masuk - DesaHub</title>', false)
-            ->assertSee('Masuk ke DesaHub')
+            ->assertSee('<title>Masuk - Mata KUAAT</title>', false)
+            ->assertSee('>Masuk</h2>', false)
+            ->assertSee('MATA')
+            ->assertSee('Mamuju Tengah')
+            ->assertSee('olaboratif')
+            ->assertSee('logo_mateng.png')
+            ->assertSee('logo-2.jpeg')
             ->assertSee('Password')
             ->assertSee('Sekilas Desa')
             ->assertSee('Tersinkron')
@@ -66,7 +71,7 @@ class SmartVillageAppTest extends TestCase
         $this->actingAs($user)
             ->get('/')
             ->assertOk()
-            ->assertSee('Masuk ke DesaHub');
+            ->assertSee('>Masuk</h2>', false);
     }
 
     public function test_dashboard_header_shows_logged_in_region_scope(): void
@@ -361,7 +366,7 @@ class SmartVillageAppTest extends TestCase
             ->assertOk()
             ->assertSee('Data Kabupaten')
             ->assertDontSee('Tambah Data')
-            ->assertDontSee('Kelola seluruh konfigurasi DesaHub');
+            ->assertDontSee('Kelola seluruh konfigurasi Mata KUAAT');
     }
 
     public function test_district_dashboard_uses_current_scoped_data_instead_of_example_numbers(): void

@@ -214,6 +214,28 @@ class AgricultureMvpTest extends TestCase
         }
     }
 
+    public function test_agriculture_reports_export_pdf_and_csv_and_land_form_provides_map_picker(): void
+    {
+        $operator = $this->activate('operator_desa');
+
+        $component = Livewire::test(AgricultureWorkspace::class, ['section' => 'agriculture_lands'])
+            ->call('openCreate')
+            ->assertViewHas('mapPickerOptions', fn ($opts) => is_array($opts) && isset($opts['defaultLatitude'], $opts['defaultLongitude']));
+
+        $this->get(route('agriculture.report.download', ['village_id' => $operator->scope_id, 'year' => (int) now()->year]))
+            ->assertOk()
+            ->assertHeader('content-type', 'text/csv; charset=UTF-8');
+
+        $this->get(route('agriculture.report.print', ['village_id' => $operator->scope_id, 'year' => (int) now()->year]))
+            ->assertOk()
+            ->assertHeader('content-type', 'application/pdf');
+
+        $citizen = User::query()->where('username', 'masyarakat')->firstOrFail();
+        $this->actingAs($citizen);
+        session(['smart_village_role' => 'citizen', 'smart_village_role_code' => 'masyarakat', 'smart_village_user_id' => $citizen->id]);
+        $this->get(route('agriculture.report.download', ['village_id' => $operator->scope_id, 'year' => (int) now()->year]))->assertForbidden();
+    }
+
     private function farmer(User $operator): AgricultureFarmer
     {
         $resident = Resident::query()->where('village_id', $operator->scope_id)->where('life_status', 'ALIVE')->firstOrFail();

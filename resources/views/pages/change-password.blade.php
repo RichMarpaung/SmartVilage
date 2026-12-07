@@ -1,4 +1,4 @@
-<x-layouts.app title="Ganti Password - DesaHub">
+<x-layouts.app title="Ganti Password - Mata KUAAT">
     <main class="grid min-h-screen place-items-center px-4 py-10">
         <section class="w-full max-w-lg rounded-[2rem] border border-white/80 bg-white/95 p-6 shadow-xl shadow-emerald-950/10 sm:p-8">
             <span class="grid h-12 w-12 place-items-center rounded-2xl bg-emerald-50 text-emerald-700 ring-1 ring-emerald-100">

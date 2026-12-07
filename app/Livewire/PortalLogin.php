@@ -122,7 +122,7 @@ class PortalLogin extends Component
             'smart_village_role' => $portal,
             'smart_village_role_code' => $roleCode,
             'smart_village_user_id' => $user->id,
-            'smart_village_user_name' => $user->name,
+            'smart_village_user_name' => $user->displayName(),
             'smart_village_user_email' => $user->email,
         ]);
 

@@ -61,6 +61,11 @@ class ManageVillageFinanceTransaction
                 'manual_payee_reason' => $manualReason,
                 'description' => trim((string) $data['description']),
                 'notes' => $data['notes'] ?? null,
+                'tax_type' => ($data['tax_type'] ?? null) ?: null,
+                'tax_amount' => max(0, (float) ($data['tax_amount'] ?? 0)),
+                'tax_billing_code' => trim((string) ($data['tax_billing_code'] ?? '')) ?: null,
+                'tax_remitted_at' => ($data['tax_remitted_at'] ?? null) ?: null,
+                'spj_document_path' => $data['spj_document_path'] ?? null,
                 'created_by' => $actor->id,
             ]);
             $transaction->lines()->create(['village_budget_line_id' => $line->id, 'amount' => $amount, 'notes' => $data['line_notes'] ?? null]);
@@ -97,6 +102,11 @@ class ManageVillageFinanceTransaction
                 'payee_type' => $payee?->getMorphClass(), 'payee_id' => $payee?->getKey(),
                 'payee_name_snapshot' => $snapshot, 'manual_payee_reason' => $manualReason,
                 'description' => trim((string) $data['description']), 'notes' => $data['notes'] ?? null,
+                'tax_type' => ($data['tax_type'] ?? null) ?: null,
+                'tax_amount' => max(0, (float) ($data['tax_amount'] ?? 0)),
+                'tax_billing_code' => trim((string) ($data['tax_billing_code'] ?? '')) ?: null,
+                'tax_remitted_at' => ($data['tax_remitted_at'] ?? null) ?: null,
+                'spj_document_path' => $data['spj_document_path'] ?? $transaction->spj_document_path,
                 'review_notes' => null,
             ]);
             $transaction->lines()->delete();
@@ -117,6 +127,18 @@ class ManageVillageFinanceTransaction
             $transaction->update(['status' => 'SUBMITTED', 'submitted_by' => $actor->id, 'submitted_at' => now(), 'review_notes' => null]);
             $this->transition($actor, $transaction, 'SUBMITTED', $from, 'SUBMITTED', 'Pengeluaran diajukan kepada Kepala Desa.');
         });
+    }
+
+    public function verifySpj(User $actor, VillageFinanceTransaction $transaction): void
+    {
+        $this->authorize($actor, 'pengeluaran_keuangan.approve', (int) $transaction->village_id);
+        abort_unless($transaction->spj_document_path, 422, 'Bukti SPJ/kwitansi belum diunggah.');
+        $transaction->update([
+            'spj_verified_at' => now(),
+            'spj_verified_by' => $actor->id,
+        ]);
+        $this->transition($actor, $transaction, 'SPJ_VERIFIED', $transaction->status, $transaction->status, 'Bukti SPJ/kwitansi diverifikasi.');
+        $this->activity->handle($actor, 'FINANCE_SPJ_VERIFIED', "SPJ transaksi {$transaction->transaction_number} diverifikasi.", $transaction, null, null, (int) $transaction->village_id);
     }
 
     public function approveExpense(User $actor, VillageFinanceTransaction $transaction): void

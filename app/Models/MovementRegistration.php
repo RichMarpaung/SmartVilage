@@ -14,7 +14,7 @@ use Illuminate\Database\Eloquent\Relations\MorphOne;
     'origin_village_id', 'destination_village_id', 'local_hamlet_id', 'local_neighborhood_unit_id', 'origin_address',
     'destination_address', 'movement_date', 'movement_reason',
     'movement_classification', 'family_members_count', 'reporter_name',
-    'reporter_nik', 'reporter_relationship', 'status', 'submitted_by',
+    'reporter_nik', 'reporter_resident_id', 'reporter_source', 'reporter_manual_reason', 'reporter_relationship', 'status', 'submitted_by',
     'approval_required', 'approval_reason', 'verified_by', 'verified_at',
     'approved_by', 'approved_at', 'reviewed_by', 'review_note', 'reviewed_at',
 ])]
@@ -37,6 +37,11 @@ class MovementRegistration extends Model
     public function resident(): BelongsTo
     {
         return $this->belongsTo(Resident::class)->withTrashed();
+    }
+
+    public function reporterResident(): BelongsTo
+    {
+        return $this->belongsTo(Resident::class, 'reporter_resident_id')->withTrashed();
     }
 
     public function originVillage(): BelongsTo

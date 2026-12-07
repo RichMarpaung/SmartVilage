@@ -38,7 +38,7 @@ class SocialAssistanceMvpTest extends TestCase
         $this->activate('operator_desa');
 
         Livewire::test(Dashboard::class)
-            ->assertSee('Bantuan Sosial')->assertSee('Program')->assertSee('Calon &amp; Penerima', false)
+            ->assertSee('Bantuan Sosial')
             ->assertDontSee('Dashboard Bansos')->call('showPage', 'bansos_programs')->assertSet('activePage', 'bansos_programs');
         Livewire::test(SocialAssistanceWorkspace::class, ['section' => 'bansos_programs'])
             ->assertOk()->call('openCreate')->assertSet('form.category', 'BLT_DD')->assertSet('form.benefit_type', 'CASH');

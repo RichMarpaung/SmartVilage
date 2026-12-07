@@ -169,23 +169,38 @@ class ManageComplaint
             abort_unless(in_array($record->status, ['VERIFIED', 'ASSIGNED', 'IN_PROGRESS', 'REOPENED'], true), 409);
             $assignee = User::query()->where('is_active', true)->findOrFail($toUserId);
             abort_unless(app(ConfigureComplaintRouting::class)->eligible($assignee, (int) $record->village_id), 422);
+            if ($actor->hasActiveRole('operator_dinas')) {
+                abort_unless($actor->institution_id && (int) $assignee->institution_id === (int) $actor->institution_id, 403);
+            }
             if ($record->assignments()->whereIn('status', ['PENDING', 'READ', 'IN_PROGRESS'])->where('to_user_id', $assignee->id)
                 ->when($record->current_assignment_id, fn ($q) => $q->whereKeyNot($record->current_assignment_id))->exists()) {
                 throw ValidationException::withMessages(['toUserId' => 'Petugas ini sudah menjadi penerima aktif pengaduan.']);
             }
-            if ($record->currentAssignment) {
-                $record->currentAssignment->update(['status' => 'FORWARDED', 'completed_at' => now()]);
+            $previousAssignment = $actor->hasActiveRole('operator_dinas')
+                ? ($record->assignments()->whereIn('status', ['PENDING', 'READ', 'IN_PROGRESS'])
+                    ->where(fn ($q) => $q->where('to_user_id', $actor->id)->orWhere('institution_id', $actor->institution_id))
+                    ->orderByRaw('CASE WHEN to_user_id = ? THEN 0 ELSE 1 END', [$actor->id])
+                    ->first() ?: $record->currentAssignment)
+                : $record->currentAssignment;
+
+            if ($previousAssignment) {
+                $previousAssignment->update(['status' => 'FORWARDED', 'completed_at' => now()]);
             }
             $assignment = ComplaintAssignment::query()->create([
-                'complaint_id' => $record->id, 'parent_id' => $record->current_assignment_id,
-                'from_user_id' => $actor->id, 'to_user_id' => $assignee->id, 'institution_id' => $assignee->institution_id, 'instruction' => $instruction,
+                'complaint_id' => $record->id, 'parent_id' => $previousAssignment?->id,
+                'from_user_id' => $actor->id, 'to_user_id' => $assignee->id, 'institution_id' => $assignee->institution_id,
+                'institution_division_id' => $assignee->institution_division_id, 'instruction' => $instruction,
                 'response_due_at' => $record->response_due_at, 'priority' => $record->priority, 'due_at' => $dueAt ?: $record->resolution_due_at ?: now()->addDays(5), 'status' => 'PENDING',
             ]);
             $from = $record->status;
             $record->update(['status' => 'ASSIGNED', 'current_assignment_id' => $assignment->id, 'updated_by' => $actor->id]);
-            $this->event($record, $actor, $from, 'ASSIGNED', 'ASSIGNED', null, ['assignee_id' => $assignee->id]);
+            $this->event($record, $actor, $from, 'ASSIGNED', $actor->hasActiveRole('operator_dinas') ? 'DISPOSED_TO_DIVISION' : 'ASSIGNED', null, [
+                'assignee_id' => $assignee->id,
+                'institution_id' => $assignee->institution_id,
+                'institution_division_id' => $assignee->institution_division_id,
+            ]);
 
-            return $record->fresh(['currentAssignment.assignee']);
+            return $record->fresh(['currentAssignment.assignee', 'currentAssignment.division']);
         });
     }
 
@@ -295,6 +310,14 @@ class ManageComplaint
     private function actingAssignment(User $actor, Complaint $record, ?int $assignmentId = null): ?ComplaintAssignment
     {
         $query = $record->assignments()->whereIn('status', ['PENDING', 'READ', 'IN_PROGRESS']);
+        if ($actor->hasActiveRole('operator_dinas')) {
+            $query->where(function ($scoped) use ($actor): void {
+                $scoped->where('to_user_id', $actor->id);
+                if ($actor->institution_id) {
+                    $scoped->orWhere('institution_id', $actor->institution_id);
+                }
+            });
+        }
         if ($assignmentId !== null) {
             if (! $actor->hasPermission('pengaduan.assign')) {
                 $query->where('to_user_id', $actor->id);

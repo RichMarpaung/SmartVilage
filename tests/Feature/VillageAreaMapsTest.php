@@ -109,6 +109,8 @@ class VillageAreaMapsTest extends TestCase
 
         $permission = Permission::query()->where('code', 'gis_wilayah.view')->firstOrFail();
         $head->roles()->where('code', 'kepala_desa')->firstOrFail()->permissions()->detach($permission);
+        $head = User::query()->find($head->id);
+        auth()->setUser($head);
         Livewire::test(Dashboard::class)->assertDontSee('Wilayah & Peta Desa');
     }
 
@@ -124,6 +126,26 @@ class VillageAreaMapsTest extends TestCase
             'area_id' => $petugas->scope_id,
             'geojson' => $this->polygon(119.40, -5.20, 119.50, -5.10),
         ]);
+    }
+
+    public function test_editor_provides_parent_boundary_as_visual_guide_when_editing_hamlet(): void
+    {
+        $operator = $this->activate('operator_desa');
+        $hamlet = Hamlet::query()->where('village_id', $operator->scope_id)->firstOrFail();
+
+        $recorder = app(RecordAdministrativeAreaGeometry::class);
+        $recorder->handle($operator, [
+            'village_id' => $operator->scope_id,
+            'area_level' => 'VILLAGE',
+            'area_id' => $operator->scope_id,
+            'geojson' => $this->polygon(119.40, -5.20, 119.50, -5.10),
+        ]);
+
+        Livewire::test(VillageAreaMaps::class)
+            ->call('openEditor', 'HAMLET:'.$hamlet->id)
+            ->assertSet('editorOpen', true)
+            ->assertSee('Batas Induk')
+            ->assertSee('Panduan Batas');
     }
 
     private function polygon(float $west, float $south, float $east, float $north): array

@@ -16,21 +16,150 @@
             <p class="mt-1 text-sm text-stone-500">Data perikanan selalu dibatasi sesuai cakupan wilayah akun.</p>
         </section>
     @elseif($section === 'fishery_dashboard')
-        <section class="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
-            @foreach([
-                ['Nelayan aktif',$stats['fishers'],'users'],['Pembudidaya aktif',$stats['farmers'],'users'],['Kelompok',$stats['groups'],'building'],
-                ['Armada aktif',$stats['vessels'],'folder'],['Keramba aktif',$stats['cage'],'map'],
-                ['Produksi tangkap (kg)',number_format($stats['capture'],3,',','.'),'chart'],['Produksi budidaya (kg)',number_format($stats['culture'],3,',','.'),'chart'],
-                ['Luas tambak (m²)',number_format($stats['pond'],2,',','.'),'map'],['Luas kolam (m²)',number_format($stats['tank'],2,',','.'),'map'],['Bantuan',$stats['assistance'],'spark']
-            ] as [$label,$value,$icon])
-                <article class="rounded-[1.7rem] border border-white/80 bg-white/90 p-5 shadow-lg shadow-emerald-950/5"><x-icon :name="$icon" class="h-5 w-5 text-emerald-600" /><p class="mt-3 text-sm font-semibold text-stone-500">{{ $label }}</p><p class="mt-1 text-2xl font-bold tabular-nums text-stone-900">{{ $value }}</p></article>
-            @endforeach
+        {{-- Banner Sektor Kelautan & Perikanan Desa --}}
+        <section class="relative overflow-hidden rounded-[1.75rem] bg-gradient-to-r from-sky-950 via-teal-900 to-emerald-950 p-5 text-white shadow-lg shadow-sky-950/20 sm:p-6">
+            <div class="relative flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
+                <div>
+                    <span class="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-xs font-bold text-sky-100 backdrop-blur">
+                        <span class="h-2 w-2 rounded-full bg-sky-400 shadow-[0_0_8px_2px] shadow-sky-400/60"></span>
+                        Kemaritiman & Perikanan Desa
+                    </span>
+                    <h2 class="mt-2 text-2xl font-bold tracking-tight sm:text-3xl">Pusat Data Perikanan Tangkap & Budidaya</h2>
+                    <p class="mt-1 text-xs text-sky-100/80 sm:text-sm">Pantau armada kapal nelayan, fasilitas tambak/kolam budidaya, volume produksi tangkap, dan penyaluran bantuan sarana perikanan.</p>
+                </div>
+                <div class="flex flex-wrap items-center gap-2.5">
+                    <div class="rounded-2xl border border-white/15 bg-white/10 px-4 py-2.5 backdrop-blur">
+                        <p class="text-xs font-medium text-sky-200">Produksi Tangkap</p>
+                        <p class="text-xl font-bold">{{ number_format($stats['capture'], 3, ',', '.') }} Kg</p>
+                    </div>
+                    <div class="rounded-2xl border border-white/15 bg-white/10 px-4 py-2.5 backdrop-blur">
+                        <p class="text-xs font-medium text-emerald-200">Produksi Budidaya</p>
+                        <p class="text-xl font-bold">{{ number_format($stats['culture'], 3, ',', '.') }} Kg</p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        {{-- Dua Pilar: Perikanan Tangkap vs Perikanan Budidaya --}}
+        <div class="mt-6 grid gap-6 lg:grid-cols-2">
+            {{-- Pilar 1: Perikanan Tangkap --}}
+            <div class="rounded-[1.75rem] border border-white/80 bg-white/95 p-5 shadow-lg shadow-sky-950/5">
+                <div class="flex items-center justify-between border-b border-stone-100 pb-4">
+                    <div class="flex items-center gap-3">
+                        <span class="grid h-10 w-10 place-items-center rounded-2xl bg-sky-50 text-sky-600 ring-1 ring-sky-100"><x-icon name="folder" class="h-5 w-5" /></span>
+                        <div>
+                            <h3 class="font-bold text-stone-900">Perikanan Tangkap (Laut & Perairan)</h3>
+                            <p class="text-xs text-stone-500">Aktivitas penangkapan ikan dan armada nelayan</p>
+                        </div>
+                    </div>
+                    <span class="rounded-full bg-sky-50 px-3 py-1 text-xs font-bold text-sky-700 ring-1 ring-sky-100">Tangkap</span>
+                </div>
+                <div class="mt-4 grid gap-3 sm:grid-cols-3">
+                    <div class="rounded-2xl bg-stone-50/70 p-4">
+                        <p class="text-xs font-semibold uppercase text-stone-400">Nelayan Aktif</p>
+                        <p class="mt-1 text-2xl font-extrabold text-stone-900 tabular-nums">{{ number_format($stats['fishers'], 0, ',', '.') }}</p>
+                        <p class="mt-0.5 text-[0.65rem] text-stone-400">Jiwa terdata</p>
+                    </div>
+                    <div class="rounded-2xl bg-stone-50/70 p-4">
+                        <p class="text-xs font-semibold uppercase text-stone-400">Armada Kapal</p>
+                        <p class="mt-1 text-2xl font-extrabold text-stone-900 tabular-nums">{{ number_format($stats['vessels'], 0, ',', '.') }}</p>
+                        <p class="mt-0.5 text-[0.65rem] text-stone-400">Perahu & kapal aktif</p>
+                    </div>
+                    <div class="rounded-2xl bg-sky-50/60 p-4">
+                        <p class="text-xs font-semibold uppercase text-sky-700">Hasil Tangkap</p>
+                        <p class="mt-1 text-2xl font-extrabold text-sky-800 tabular-nums">{{ number_format($stats['capture'], 3, ',', '.') }}</p>
+                        <p class="mt-0.5 text-[0.65rem] text-sky-600">Kilogram terverifikasi</p>
+                    </div>
+                </div>
+            </div>
+
+            {{-- Pilar 2: Perikanan Budidaya --}}
+            <div class="rounded-[1.75rem] border border-white/80 bg-white/95 p-5 shadow-lg shadow-emerald-950/5">
+                <div class="flex items-center justify-between border-b border-stone-100 pb-4">
+                    <div class="flex items-center gap-3">
+                        <span class="grid h-10 w-10 place-items-center rounded-2xl bg-emerald-50 text-emerald-600 ring-1 ring-emerald-100"><x-icon name="map" class="h-5 w-5" /></span>
+                        <div>
+                            <h3 class="font-bold text-stone-900">Perikanan Budidaya (Akuakultur)</h3>
+                            <p class="text-xs text-stone-500">Fasilitas tambak, kolam terpal/tanah, dan KJA</p>
+                        </div>
+                    </div>
+                    <span class="rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-700 ring-1 ring-emerald-100">Budidaya</span>
+                </div>
+                <div class="mt-4 grid gap-3 sm:grid-cols-4">
+                    <div class="rounded-2xl bg-stone-50/70 p-3.5">
+                        <p class="text-xs font-semibold uppercase text-stone-400">Pembudidaya</p>
+                        <p class="mt-1 text-xl font-extrabold text-stone-900 tabular-nums">{{ number_format($stats['farmers'], 0, ',', '.') }}</p>
+                    </div>
+                    <div class="rounded-2xl bg-stone-50/70 p-3.5">
+                        <p class="text-xs font-semibold uppercase text-stone-400">Luas Tambak</p>
+                        <p class="mt-1 text-xl font-extrabold text-stone-900 tabular-nums">{{ number_format($stats['pond'], 2, ',', '.') }} <span class="text-xs font-normal text-stone-400">m²</span></p>
+                    </div>
+                    <div class="rounded-2xl bg-stone-50/70 p-3.5">
+                        <p class="text-xs font-semibold uppercase text-stone-400">Luas Kolam</p>
+                        <p class="mt-1 text-xl font-extrabold text-stone-900 tabular-nums">{{ number_format($stats['tank'], 2, ',', '.') }} <span class="text-xs font-normal text-stone-400">m²</span></p>
+                    </div>
+                    <div class="rounded-2xl bg-emerald-50/60 p-3.5">
+                        <p class="text-xs font-semibold uppercase text-emerald-700">Hasil Panen</p>
+                        <p class="mt-1 text-xl font-extrabold text-emerald-800 tabular-nums">{{ number_format($stats['culture'], 3, ',', '.') }} <span class="text-xs font-normal text-emerald-600">Kg</span></p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        {{-- Kelembagaan & Fasilitas Pendukung --}}
+        <section class="mt-6 grid gap-4 sm:grid-cols-3">
+            <article class="rounded-[1.7rem] border border-white/80 bg-white/95 p-5 shadow-lg shadow-emerald-950/5">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <p class="text-xs font-bold uppercase tracking-wider text-stone-400">Kelompok Nelayan (KUB)</p>
+                        <p class="mt-2 text-2xl font-extrabold text-stone-900 tabular-nums">{{ number_format($stats['groups'], 0, ',', '.') }}</p>
+                    </div>
+                    <span class="grid h-12 w-12 place-items-center rounded-2xl bg-teal-50 text-teal-600 ring-1 ring-teal-100"><x-icon name="building" class="h-6 w-6" /></span>
+                </div>
+                <p class="mt-2 text-xs text-stone-500">Kelompok Usaha Bersama terdaftar</p>
+            </article>
+
+            <article class="rounded-[1.7rem] border border-white/80 bg-white/95 p-5 shadow-lg shadow-emerald-950/5">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <p class="text-xs font-bold uppercase tracking-wider text-stone-400">Keramba Jaring Apung</p>
+                        <p class="mt-2 text-2xl font-extrabold text-stone-900 tabular-nums">{{ number_format($stats['cage'], 0, ',', '.') }} Unit</p>
+                    </div>
+                    <span class="grid h-12 w-12 place-items-center rounded-2xl bg-sky-50 text-sky-600 ring-1 ring-sky-100"><x-icon name="map" class="h-6 w-6" /></span>
+                </div>
+                <p class="mt-2 text-xs text-stone-500">Fasilitas budidaya air tawar/laut aktif</p>
+            </article>
+
+            <article class="rounded-[1.7rem] border border-white/80 bg-white/95 p-5 shadow-lg shadow-emerald-950/5">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <p class="text-xs font-bold uppercase tracking-wider text-stone-400">Penyaluran Bantuan</p>
+                        <p class="mt-2 text-2xl font-extrabold text-amber-600 tabular-nums">{{ number_format($stats['assistance'], 0, ',', '.') }}</p>
+                    </div>
+                    <span class="grid h-12 w-12 place-items-center rounded-2xl bg-amber-50 text-amber-600 ring-1 ring-amber-100"><x-icon name="spark" class="h-6 w-6" /></span>
+                </div>
+                <p class="mt-2 text-xs text-stone-500">Program sarana prasarana perikanan</p>
+            </article>
         </section>
     @elseif($section === 'fishery_reports')
         <section class="overflow-hidden rounded-[1.7rem] border border-white/80 bg-white/90 p-6 shadow-lg shadow-emerald-950/5">
             <h2 class="text-xl font-bold text-stone-900">Laporan Perikanan</h2><p class="mt-2 text-sm text-stone-500">Rekap resmi hanya memakai produksi yang telah diverifikasi.</p>
             <div class="mt-5 grid gap-3 sm:grid-cols-2"><div class="rounded-2xl bg-stone-50 p-4"><p class="text-sm font-bold">Produksi Tangkap</p><p class="mt-1 text-2xl font-bold text-emerald-700">{{ number_format($stats['capture'],3,',','.') }} kg</p></div><div class="rounded-2xl bg-stone-50 p-4"><p class="text-sm font-bold">Produksi Budidaya</p><p class="mt-1 text-2xl font-bold text-emerald-700">{{ number_format($stats['culture'],3,',','.') }} kg</p></div></div>
-            @if(auth()->user()?->hasPermission('perikanan.export'))<div class="mt-5 flex flex-wrap gap-2"><a href="{{ route('fishery.report.print',['village_id'=>$villageId,'year'=>now()->year]) }}" target="_blank"><x-button type="button">Cetak PDF {{ now()->year }}</x-button></a><a href="{{ route('fishery.report.download',['village_id'=>$villageId,'year'=>now()->year]) }}"><x-button type="button" variant="secondary">Unduh CSV</x-button></a></div>@endif
+            @if(auth()->user()?->hasPermission('perikanan.export'))
+                <form method="GET" action="{{ route('fishery.report.print') }}" target="_blank" class="mt-5 flex flex-wrap items-end gap-3">
+                    <input type="hidden" name="village_id" value="{{ $villageId }}">
+                    <label class="w-36">
+                        <span class="mb-1.5 block text-xs font-bold uppercase tracking-wider text-stone-500">Tahun Laporan</span>
+                        <x-select name="year" wire:model="reportYear">
+                            @foreach(range((int) now()->year, max(2023, (int) now()->year - 4)) as $yr)
+                                <option value="{{ $yr }}">{{ $yr }}</option>
+                            @endforeach
+                        </x-select>
+                    </label>
+                    <x-button type="submit">Cetak PDF</x-button>
+                    <x-button type="submit" variant="secondary" formaction="{{ route('fishery.report.download') }}">Unduh CSV</x-button>
+                </form>
+            @endif
         </section>
     @else
 @php
@@ -75,7 +204,22 @@
                     @include('livewire.partials.fishery-assignment-fields',['prefix'=>'form','allowAsset'=>true])
                     <fieldset class="sm:col-span-2"><legend class="mb-2 text-sm font-bold">Alat Tangkap</legend><div class="flex flex-wrap gap-3 rounded-2xl bg-stone-50 p-4">@foreach($gearTypes as $g)<label class="flex gap-2 text-sm"><input type="checkbox" value="{{ $g->id }}" wire:model="form.gear_ids">{{ $g->name }}</label>@endforeach</div></fieldset>
                 @elseif($formType==='facility')
-                    <label><span class="mb-2 block text-sm font-bold">Kode Unit</span><x-input wire:model="form.code" /></label><label><span class="mb-2 block text-sm font-bold">Nama Unit</span><x-input wire:model="form.name" /></label><label><span class="mb-2 block text-sm font-bold">Jenis</span><x-select wire:model="form.type"><option value="POND">Tambak</option><option value="TANK">Kolam</option><option value="CAGE">Keramba</option></x-select></label><label><span class="mb-2 block text-sm font-bold">Dusun</span><x-select wire:model="form.hamlet_id"><option value="">Pilih dusun</option>@foreach($hamlets as $h)<option value="{{ $h->id }}">{{ $h->name }}</option>@endforeach</x-select></label><label><span class="mb-2 block text-sm font-bold">Bidang Buku Tanah</span><x-select wire:model="form.village_land_parcel_id"><option value="">Tidak terhubung</option>@foreach($landParcels as $p)<option value="{{ $p->id }}">Bidang #{{ $p->id }} · {{ number_format($p->total_area_sqm,2,',','.') }} m²</option>@endforeach</x-select></label><label><span class="mb-2 block text-sm font-bold">Luas (m²)</span><x-input type="number" step="0.01" wire:model="form.area_sqm" /></label><label><span class="mb-2 block text-sm font-bold">Kapasitas</span><x-input type="number" step="0.001" wire:model="form.capacity" /></label><label><span class="mb-2 block text-sm font-bold">Latitude</span><x-input type="number" step="0.0000001" wire:model="form.latitude" /></label><label><span class="mb-2 block text-sm font-bold">Longitude</span><x-input type="number" step="0.0000001" wire:model="form.longitude" /></label>
+                    <label><span class="mb-2 block text-sm font-bold">Kode Unit</span><x-input wire:model="form.code" /></label><label><span class="mb-2 block text-sm font-bold">Nama Unit</span><x-input wire:model="form.name" /></label><label><span class="mb-2 block text-sm font-bold">Jenis</span><x-select wire:model="form.type"><option value="POND">Tambak</option><option value="TANK">Kolam</option><option value="CAGE">Keramba</option></x-select></label><label><span class="mb-2 block text-sm font-bold">Dusun</span><x-select wire:model="form.hamlet_id"><option value="">Pilih dusun</option>@foreach($hamlets as $h)<option value="{{ $h->id }}">{{ $h->name }}</option>@endforeach</x-select></label><label><span class="mb-2 block text-sm font-bold">Bidang Buku Tanah</span><x-select wire:model="form.village_land_parcel_id"><option value="">Tidak terhubung</option>@foreach($landParcels as $p)<option value="{{ $p->id }}">Bidang #{{ $p->id }} · {{ number_format($p->total_area_sqm,2,',','.') }} m²</option>@endforeach</x-select></label><label><span class="mb-2 block text-sm font-bold">Luas (m²)</span><x-input type="number" step="0.01" wire:model="form.area_sqm" /></label><label><span class="mb-2 block text-sm font-bold">Kapasitas</span><x-input type="number" step="0.001" wire:model="form.capacity" /></label>
+                    <div class="sm:col-span-2 space-y-3 rounded-2xl border border-cyan-100 bg-cyan-50/40 p-4">
+                        <div>
+                            <p class="text-xs font-bold uppercase tracking-wider text-cyan-900">Titik Koordinat Unit Budidaya (WebGIS Desa)</p>
+                            <p class="mt-0.5 text-xs text-stone-500">Klik peta untuk menentukan titik lokasi tambak/kolam/keramba agar tampil pada layer Perikanan di WebGIS Desa.</p>
+                        </div>
+                        @if($mapPickerOptions)
+                            <div wire:key="fishery-coord-picker-{{ $editingUid ?? 'new' }}" x-data="leafletCoordinatePicker({ ...{{ Illuminate\Support\Js::from($mapPickerOptions) }}, latitude: $wire.entangle('form.latitude'), longitude: $wire.entangle('form.longitude') })" class="overflow-hidden rounded-2xl border border-stone-200">
+                                <div x-ref="map" wire:ignore class="h-56 w-full bg-stone-100"></div>
+                            </div>
+                        @endif
+                        <div class="grid gap-3 sm:grid-cols-2">
+                            <label><span class="mb-1 block text-xs font-bold text-stone-700">Latitude</span><x-input type="number" step="0.0000001" wire:model="form.latitude" placeholder="-2.1476500" /></label>
+                            <label><span class="mb-1 block text-xs font-bold text-stone-700">Longitude</span><x-input type="number" step="0.0000001" wire:model="form.longitude" placeholder="119.3398500" /></label>
+                        </div>
+                    </div>
                     @include('livewire.partials.fishery-assignment-fields',['prefix'=>'form','allowAsset'=>true])
                 @elseif($formType==='trip')
                     @include('livewire.partials.fishery-recipient-fields')
@@ -100,6 +244,7 @@
     @if($detail)
         <x-modal max-width="max-w-3xl" class="overflow-hidden"><div class="flex items-start justify-between border-b p-5"><div><p class="text-xs font-bold uppercase tracking-wider text-emerald-700">Detail {{ $sectionTitle }}</p><h3 class="mt-1 text-xl font-bold">{{ $detail->name ?? $detail->resident?->full_name ?? $detail->program?->name ?? 'Data Perikanan' }}</h3></div><button wire:click="closeDetail" class="rounded-xl p-2 hover:bg-stone-100"><x-icon name="close" class="h-5 w-5" /></button></div><div class="max-h-[65vh] overflow-y-auto p-5">
             <dl class="grid gap-3 sm:grid-cols-2">@foreach(collect($detail->getAttributes())->except(['id','uid','village_id','created_by','submitted_by','verified_by','decided_by','recorded_by','created_at','updated_at']) as $key=>$value)<div class="rounded-2xl bg-stone-50 p-3"><dt class="text-xs font-bold uppercase tracking-wider text-stone-400">{{ str($key)->replace('_',' ')->headline() }}</dt><dd class="mt-1 break-words text-sm font-semibold text-stone-700">{{ is_bool($value)?($value?'Ya':'Tidak'):($value?:'—') }}</dd></div>@endforeach</dl>
+            @if(!empty($detail->latitude) && !empty($detail->longitude))<div class="mt-4"><a href="https://www.google.com/maps/search/?api=1&query={{ $detail->latitude }},{{ $detail->longitude }}" target="_blank" rel="noopener" class="inline-flex items-center gap-1.5 rounded-xl border border-cyan-200 bg-cyan-50 px-3.5 py-2 text-xs font-bold text-cyan-900 hover:bg-cyan-100"><x-icon name="map" class="h-4 w-4" /> Buka Lokasi di Google Maps</a></div>@endif
             @if($section==='fishery_capture')<div class="mt-5"><h4 class="font-bold">Hasil tangkapan</h4>@foreach($detail->records as $r)<div class="mt-2 flex justify-between rounded-2xl bg-stone-50 p-3 text-sm"><span>{{ $r->species->name }}</span><strong>{{ number_format($r->quantity_kg,3,',','.') }} kg</strong></div>@endforeach</div>@endif
             @if($section==='fishery_culture')<div class="mt-5"><h4 class="font-bold">Panen parsial</h4>@forelse($detail->harvests as $h)<div class="mt-2 flex items-center justify-between rounded-2xl bg-stone-50 p-3 text-sm"><span>{{ $h->harvested_at->format('d/m/Y') }} · {{ str($h->status)->headline() }}</span><strong>{{ number_format($h->quantity_kg,3,',','.') }} kg</strong></div>@empty<p class="mt-2 text-sm text-stone-500">Belum ada panen.</p>@endforelse</div>@endif
             @if(in_array($section,['fishery_capture','fishery_culture'],true))@php($production=$section==='fishery_capture'?$detail:$detail->harvests->last())@if($production)<div class="mt-5 border-t pt-5">@if(in_array($production->status,['DRAFT','REVISION_REQUIRED'])&&$canSubmit)<x-button wire:click="transitionProduction('{{ $production->uid }}','SUBMITTED')">Ajukan Verifikasi</x-button>@elseif($production->status==='SUBMITTED'&&$canVerify)<label><span class="mb-2 block text-sm font-bold">Catatan</span><x-textarea wire:model="decisionNotes" /></label><div class="mt-3 flex gap-2"><x-button wire:click="transitionProduction('{{ $production->uid }}','VERIFIED')">Verifikasi</x-button><x-button variant="warning" wire:click="transitionProduction('{{ $production->uid }}','REVISION_REQUIRED')">Minta Perbaikan</x-button></div>@endif</div>@endif @endif

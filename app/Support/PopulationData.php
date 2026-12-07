@@ -10,7 +10,7 @@ final class PopulationData
         'nik', 'family_card_number', 'family_card_id', 'full_name', 'nickname', 'photo_path', 'gender', 'blood_type',
         'birth_place', 'birth_date', 'religion', 'citizenship', 'marital_status',
         'marriage_registration_status',
-        'family_relationship', 'occupation', 'education', 'literacy_code',
+        'family_relationship', 'occupation', 'monthly_income', 'employment_status', 'education', 'literacy_code',
         'current_address', 'previous_address', 'village_id',
         'hamlet_id', 'neighborhood_unit_id', 'resident_status', 'stay_status', 'residing_since',
         'contact_phone', 'contact_email', 'father_name', 'father_nik',
@@ -19,6 +19,7 @@ final class PopulationData
         'has_divorce_certificate', 'divorce_certificate_number', 'divorce_date',
         'passport_number', 'passport_expiry_date', 'residence_permit_type',
         'residence_permit_number', 'residence_permit_expiry_date', 'life_status', 'notes',
+        'bpjs_number', 'bpjs_status', 'chronic_disease', 'healthcare_facility', 'npwp_number',
     ];
 
     public const BOOLEAN_FIELDS = [
@@ -38,6 +39,7 @@ final class PopulationData
         'citizenship' => 'Kewarganegaraan', 'marital_status' => 'Status Perkawinan',
         'marriage_registration_status' => 'Pencatatan Perkawinan',
         'family_relationship' => 'Hubungan dalam Keluarga', 'occupation' => 'Pekerjaan',
+        'monthly_income' => 'Pendapatan per Bulan', 'employment_status' => 'Status Bekerja',
         'education' => 'Pendidikan', 'literacy_code' => 'Kemampuan Membaca Huruf', 'current_address' => 'Alamat Sekarang',
         'previous_address' => 'Alamat Sebelumnya', 'village_id' => 'Desa', 'hamlet_id' => 'Dusun',
         'neighborhood_unit_id' => 'RT/RW', 'resident_status' => 'Status Penduduk',
@@ -52,6 +54,9 @@ final class PopulationData
         'passport_expiry_date' => 'Masa Berlaku Paspor', 'residence_permit_type' => 'Jenis Izin Tinggal',
         'residence_permit_number' => 'Nomor Izin Tinggal', 'residence_permit_expiry_date' => 'Masa Berlaku Izin Tinggal',
         'life_status' => 'Status Hidup', 'notes' => 'Catatan Administrasi',
+        'bpjs_number' => 'Nomor BPJS/JKN', 'bpjs_status' => 'Status Kepesertaan BPJS',
+        'chronic_disease' => 'Riwayat Penyakit Menahun/Kronis', 'healthcare_facility' => 'Faskes Tingkat 1',
+        'npwp_number' => 'NPWP Pribadi',
     ];
 
     public static function normalize(array $payload): array
@@ -68,7 +73,55 @@ final class PopulationData
             }
         }
 
+        if (isset($normalized['monthly_income']) && $normalized['monthly_income'] !== null) {
+            $normalized['monthly_income'] = (int) preg_replace('/[^0-9]/', '', (string) $normalized['monthly_income']);
+        }
+
         return $normalized;
+    }
+
+    /**
+     * Hitung kelengkapan data profil penduduk secara terstandar.
+     *
+     * @return array{0: int, 1: array<int, string>} [completion_percentage, missing_fields]
+     */
+    public static function profileCompleteness(?Resident $resident): array
+    {
+        if (! $resident) {
+            return [0, []];
+        }
+
+        $fields = [
+            'nik' => 'NIK',
+            'family_card_number' => 'Nomor KK',
+            'full_name' => 'Nama lengkap',
+            'gender' => 'Jenis kelamin',
+            'blood_type' => 'Golongan darah',
+            'birth_place' => 'Tempat lahir',
+            'birth_date' => 'Tanggal lahir',
+            'religion' => 'Agama/kepercayaan',
+            'citizenship' => 'Kewarganegaraan',
+            'marital_status' => 'Status perkawinan',
+            'family_relationship' => 'Hubungan keluarga',
+            'occupation' => 'Pekerjaan',
+            'education' => 'Pendidikan',
+            'monthly_income' => 'Pendapatan per bulan',
+            'current_address' => 'Alamat',
+            'village_id' => 'Desa/kelurahan',
+            'hamlet_id' => 'Dusun',
+            'neighborhood_unit_id' => 'RT/RW',
+            'father_name' => 'Nama ayah',
+            'mother_name' => 'Nama ibu',
+        ];
+
+        $missing = collect($fields)
+            ->filter(fn (string $label, string $field) => blank($resident->{$field}))
+            ->values()
+            ->all();
+
+        $completion = (int) round(((count($fields) - count($missing)) / count($fields)) * 100);
+
+        return [$completion, $missing];
     }
 
     public static function fromModel(Resident $resident): array

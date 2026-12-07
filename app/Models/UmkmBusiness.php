@@ -11,9 +11,10 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 #[Fillable([
     'uid', 'village_id', 'owner_resident_id', 'business_category_id', 'hamlet_id', 'neighborhood_unit_id',
-    'code', 'name', 'business_type', 'established_year', 'scale', 'address', 'operating_hours', 'phone', 'email',
-    'operational_status', 'verification_status', 'created_by', 'submitted_by', 'submitted_at', 'verified_by',
-    'verified_at', 'approved_by', 'approved_at', 'review_notes', 'notes',
+    'code', 'name', 'tagline', 'business_type', 'established_year', 'scale', 'address', 'latitude', 'longitude',
+    'operating_hours', 'phone', 'whatsapp_number', 'instagram_handle', 'marketplace_url', 'logo_path', 'email',
+    'operational_status', 'is_published_in_storefront', 'verification_status', 'created_by', 'submitted_by',
+    'submitted_at', 'verified_by', 'verified_at', 'approved_by', 'approved_at', 'review_notes', 'notes',
 ])]
 class UmkmBusiness extends Model
 {
@@ -23,7 +24,12 @@ class UmkmBusiness extends Model
     protected function casts(): array
     {
         return [
-            'established_year' => 'integer', 'submitted_at' => 'datetime', 'verified_at' => 'datetime',
+            'established_year' => 'integer',
+            'latitude' => 'decimal:7',
+            'longitude' => 'decimal:7',
+            'is_published_in_storefront' => 'boolean',
+            'submitted_at' => 'datetime',
+            'verified_at' => 'datetime',
             'approved_at' => 'datetime',
         ];
     }
@@ -96,5 +102,29 @@ class UmkmBusiness extends Model
     public function monthlyMetrics(): HasMany
     {
         return $this->hasMany(UmkmMonthlyMetric::class);
+    }
+
+    public function trainingParticipations(): HasMany
+    {
+        return $this->hasMany(UmkmTrainingParticipant::class);
+    }
+
+    public function whatsappUrl(?string $message = null): ?string
+    {
+        $raw = $this->whatsapp_number ?: $this->phone;
+        if (! $raw) {
+            return null;
+        }
+        $digits = preg_replace('/[^0-9]/', '', $raw);
+        if (! $digits) {
+            return null;
+        }
+        if (str_starts_with($digits, '0')) {
+            $digits = '62'.substr($digits, 1);
+        } elseif (! str_starts_with($digits, '62')) {
+            $digits = '62'.$digits;
+        }
+
+        return 'https://wa.me/'.$digits.($message ? '?text='.rawurlencode($message) : '');
     }
 }

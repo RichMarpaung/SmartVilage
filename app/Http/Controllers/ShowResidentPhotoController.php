@@ -41,8 +41,17 @@ class ShowResidentPhotoController extends Controller
         abort_unless($resident->photo_path && Storage::disk('local')->exists($resident->photo_path), 404);
         app(RecordUserActivity::class)->handle($user, 'RESIDENT_PHOTO_OPENED', 'Foto penduduk privat dibuka.', $resident, villageId: $resident->village_id);
 
+        $extension = strtolower(pathinfo($resident->photo_path, PATHINFO_EXTENSION));
+        $contentType = match ($extension) {
+            'webp' => 'image/webp',
+            'png' => 'image/png',
+            'avif' => 'image/avif',
+            default => 'image/jpeg',
+        };
+
         return Storage::disk('local')->response($resident->photo_path, basename($resident->photo_path), [
-            'Cache-Control' => 'private, no-store, max-age=0',
+            'Content-Type' => $contentType,
+            'Cache-Control' => 'private, max-age=86400, stale-while-revalidate=3600',
             'Content-Disposition' => 'inline',
             'X-Content-Type-Options' => 'nosniff',
         ]);

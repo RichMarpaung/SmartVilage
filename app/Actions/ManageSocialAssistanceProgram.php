@@ -34,6 +34,14 @@ class ManageSocialAssistanceProgram
             'eligibility_notes' => ['nullable', 'string', 'max:5000'],
             'requires_musdes' => ['required', 'boolean'],
             'required_special_category' => ['nullable', Rule::in(['POVERTY', 'DISABILITY', 'ELDERLY'])],
+            'target_recipient_type' => ['nullable', Rule::in(['FAMILY', 'INDIVIDUAL'])],
+            'criteria_family_head_only' => ['nullable', 'boolean'],
+            'criteria_min_age' => ['nullable', 'integer', 'min:0', 'max:150'],
+            'criteria_max_age' => ['nullable', 'integer', 'min:0', 'max:150'],
+            'criteria_max_income' => ['nullable', 'numeric', 'min:0'],
+            'criteria_max_decile' => ['nullable', 'integer', 'min:1', 'max:10'],
+            'criteria_gender' => ['nullable', Rule::in(['MALE', 'FEMALE'])],
+            'criteria_disability_only' => ['nullable', 'boolean'],
         ])->validate();
 
         abort_unless($this->scope->allowsVillage($actor, (int) $data['village_id']), 403);

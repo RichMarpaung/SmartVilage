@@ -105,6 +105,7 @@ class CitizenRegistrationTest extends TestCase
         $operator->update(['scope_id' => $resident->village_id + 999]);
         $this->actingAs($operator);
         $this->get(route('citizen-registration.ktp', $registration->uid))->assertForbidden();
+        $this->withoutExceptionHandling();
         $this->expectException(ModelNotFoundException::class);
         Livewire::test(CitizenRegistrationReview::class)->call('openDetail', $registration->uid);
     }

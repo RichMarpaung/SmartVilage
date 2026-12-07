@@ -2,6 +2,9 @@
 @import '@fontsource/plus-jakarta-sans/500.css';
 @import '@fontsource/plus-jakarta-sans/600.css';
 @import '@fontsource/plus-jakarta-sans/700.css';
+@import '@fontsource/plus-jakarta-sans/700-italic.css';
+@import '@fontsource/plus-jakarta-sans/800.css';
+@import '@fontsource/plus-jakarta-sans/800-italic.css';
 @import 'tailwindcss';
 
 @source '../views/**/*.blade.php';
@@ -21,7 +24,58 @@
 }
 .map-tile-status[hidden] { display: none; }
 .map-tile-status button { margin-top: .5rem; font-weight: 700; text-decoration: underline; cursor: pointer; }
+/* Kurung z-index internal Leaflet (400–1000) agar tidak pernah menimpa header sticky (z-30) maupun modal (z-50) */
+.leaflet-container {
+    isolation: isolate;
+    z-index: 0 !important;
+}
 .leaflet-draw-actions { max-width: calc(100vw - 7rem); white-space: normal; }
+.leaflet-draw-toolbar {
+    margin-top: 10px;
+    box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -2px rgba(0, 0, 0, 0.1);
+    border-radius: 8px;
+    overflow: hidden;
+    background-color: #ffffff;
+}
+.leaflet-draw-toolbar a {
+    background-color: #ffffff !important;
+    width: 34px !important;
+    height: 34px !important;
+    line-height: 34px !important;
+    transition: background-color 0.15s ease;
+    border-bottom: 1px solid #f1f5f9;
+}
+.leaflet-draw-toolbar a:hover {
+    background-color: #ecfdf5 !important;
+}
+.leaflet-draw-toolbar a.leaflet-draw-draw-polygon {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23059669' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolygon points='12 2 2 7 12 12 22 7 12 2'/%3E%3Cpolyline points='2 17 12 22 22 17'/%3E%3Cpolyline points='2 12 12 17 22 12'/%3E%3C/svg%3E") !important;
+    background-size: 19px 19px !important;
+    background-position: center !important;
+    background-repeat: no-repeat !important;
+}
+.leaflet-draw-toolbar a.leaflet-draw-edit-edit {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%232563eb' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7'/%3E%3Cpath d='M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z'/%3E%3C/svg%3E") !important;
+    background-size: 19px 19px !important;
+    background-position: center !important;
+    background-repeat: no-repeat !important;
+}
+.leaflet-draw-toolbar a.leaflet-draw-edit-remove {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23dc2626' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='3 6 5 6 21 6'/%3E%3Cpath d='M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2'/%3E%3Cline x1='10' y1='11' x2='10' y2='17'/%3E%3Cline x1='14' y1='11' x2='14' y2='17'/%3E%3C/svg%3E") !important;
+    background-size: 19px 19px !important;
+    background-position: center !important;
+    background-repeat: no-repeat !important;
+}
+.parent-boundary-tooltip {
+    background: rgba(30, 58, 138, 0.9) !important;
+    color: #ffffff !important;
+    font-size: 11px !important;
+    font-weight: 600 !important;
+    border: none !important;
+    border-radius: 6px !important;
+    padding: 3px 8px !important;
+    box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.15) !important;
+}
 
 @theme {
     --font-sans: 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
@@ -162,4 +216,27 @@
 
 @media (prefers-reduced-motion: reduce) {
     .complaint-ticker-track { animation: none; }
+}
+
+.leaflet-rt-tooltip {
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+}
+.leaflet-rt-tooltip::before {
+    display: none !important;
+}
+.leaflet-rt-badge {
+    background: rgba(255, 255, 255, 0.95);
+    border: 1px solid #94a3b8;
+    color: #0f172a;
+    font-weight: 800;
+    font-size: 0.65rem;
+    padding: 2px 7px;
+    border-radius: 9999px;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.15);
+    white-space: nowrap;
+    letter-spacing: 0.025em;
+    pointer-events: none;
 }

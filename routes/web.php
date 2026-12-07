@@ -5,13 +5,19 @@ use App\Actions\RevokeUserSessions;
 use App\Http\Controllers\AdministrationReportController;
 use App\Http\Controllers\CitizenLandParcelController;
 use App\Http\Controllers\ComplaintReportController;
+use App\Http\Controllers\DownloadFamilyImportTemplateController;
+use App\Http\Controllers\DownloadVillageImportTemplateController;
 use App\Http\Controllers\DownloadReportExportController;
+use App\Http\Controllers\AgricultureReportController;
 use App\Http\Controllers\FisheryReportController;
 use App\Http\Controllers\PopulationReportController;
+use App\Http\Controllers\PortalPageController;
 use App\Http\Controllers\PrintAdministrativeRegionsController;
 use App\Http\Controllers\PrintBirthLetterController;
 use App\Http\Controllers\PrintBumdesReportController;
 use App\Http\Controllers\PrintDeathLetterController;
+use App\Http\Controllers\PrintExecutiveSummaryController;
+use App\Http\Controllers\PrintFamilyProfileController;
 use App\Http\Controllers\PrintGeneralAdministrationBookController;
 use App\Http\Controllers\PrintMovementLetterController;
 use App\Http\Controllers\PrintOutgoingLetterController;
@@ -26,6 +32,7 @@ use App\Http\Controllers\PrintVillageOfficialBookController;
 use App\Http\Controllers\PrintVillageProfileController;
 use App\Http\Controllers\PrintVillageRegulationBookController;
 use App\Http\Controllers\ShowCitizenRegistrationKtpController;
+use App\Http\Controllers\ShowVillageFinanceSpjController;
 use App\Http\Controllers\ShowComplaintAttachmentController;
 use App\Http\Controllers\ShowDigitalArchiveVersionController;
 use App\Http\Controllers\ShowFamilyCardDocumentController;
@@ -52,6 +59,7 @@ use App\Http\Controllers\VillageLandReportController;
 use App\Http\Controllers\VillageTaxMapController;
 use App\Http\Controllers\VillageTaxReportController;
 use App\Http\Controllers\VoterDataReportController;
+use App\Support\PortalPages;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
@@ -71,7 +79,7 @@ Route::get('/', function (AuthenticatePortalUser $authenticate) {
             'smart_village_role' => $portal,
             'smart_village_role_code' => $roleCode,
             'smart_village_user_id' => $user->id,
-            'smart_village_user_name' => $user->name,
+            'smart_village_user_name' => $user->displayName(),
             'smart_village_user_email' => $user->email,
         ]);
 
@@ -93,13 +101,13 @@ Route::post('/login', function (Request $request, AuthenticatePortalUser $authen
     $request->session()->regenerate();
     $user->forceFill(['last_login_at' => now()])->save();
 
-    session([
-        'smart_village_role' => $portal,
-        'smart_village_role_code' => $roleCode,
-        'smart_village_user_id' => $user->id,
-        'smart_village_user_name' => $user->name,
-        'smart_village_user_email' => $user->email,
-    ]);
+        session([
+            'smart_village_role' => $portal,
+            'smart_village_role_code' => $roleCode,
+            'smart_village_user_id' => $user->id,
+            'smart_village_user_name' => $user->displayName(),
+            'smart_village_user_email' => $user->email,
+        ]);
 
     return redirect()->route('dashboard');
 })->name('login.submit');
@@ -108,6 +116,13 @@ Route::get('/pendaftaran-masyarakat/status/{token}', function (string $token) {
 
     return view('pages.citizen-registration-status', compact('token'));
 })->middleware('private-response')->name('citizen-registration.status');
+
+Route::get('/layanan/verifikasi/{uid}', \App\Http\Controllers\VerifyLetterController::class)->name('public-services.verify-letter');
+Route::get('/etalase-umkm', \App\Http\Controllers\UmkmStorefrontController::class)->name('umkm.storefront');
+Route::get('/etalase-bumdes', \App\Http\Controllers\BumdesShowcaseController::class)->name('bumdes.showcase');
+Route::get('/wisata-desa', \App\Http\Controllers\TourismShowcaseController::class)->name('tourism.showcase');
+Route::get('/wisata-desa/foto/{uid}', \App\Http\Controllers\PublicTourismMediumController::class)->name('tourism.public-media.show');
+Route::get('/umkm/media/{type}/{uid}', \App\Http\Controllers\ShowUmkmMediaController::class)->name('umkm.media.show');
 Route::middleware(['auth', 'active-user', 'private-response'])->group(function (): void {
     Route::get('/pendaftaran-masyarakat/ktp/{uid}', ShowCitizenRegistrationKtpController::class)->name('citizen-registration.ktp');
     Route::view('/password/change', 'pages.change-password')->name('password.change');
@@ -129,12 +144,27 @@ Route::middleware(['auth', 'active-user', 'private-response'])->group(function (
         return redirect()->route('dashboard')->with('status', 'Password berhasil diperbarui.');
     })->name('password.update');
 
-    Route::view('/dashboard', 'pages.dashboard')->name('dashboard');
+    Route::get('/dashboard', [PortalPageController::class, 'index'])->name('dashboard');
+
+    // Setiap halaman modul memiliki route sendiri (mis. /pengaduan/dashboard).
+    foreach (PortalPages::routes() as $portalPage => $portalPath) {
+        if ($portalPage === 'dashboard') {
+            continue;
+        }
+
+        Route::get('/'.$portalPath, [PortalPageController::class, 'show'])
+            ->defaults('portalPage', $portalPage)
+            ->name('portal.'.$portalPage);
+    }
+    Route::get('/warga/services', fn () => redirect()->to(PortalPages::url('citizen_services')));
+    Route::get('/warga/status-pengajuan', fn () => redirect()->to(PortalPages::url('citizen_services')));
     Route::get('/kependudukan/kelahiran/{uid}/surat', PrintBirthLetterController::class)->name('birth-registrations.print');
     Route::get('/kependudukan/kematian/{uid}/surat', PrintDeathLetterController::class)->name('death-registrations.print');
     Route::get('/kependudukan/pindah-datang/{uid}/surat', PrintMovementLetterController::class)->name('movement-registrations.print');
     Route::get('/kependudukan/data-pemilih/cetak', [VoterDataReportController::class, 'print'])->name('voter-data.print');
     Route::get('/kependudukan/data-pemilih/unduh', [VoterDataReportController::class, 'download'])->name('voter-data.download');
+    Route::get('/kependudukan/kartu-keluarga/unduh-template-impor', DownloadFamilyImportTemplateController::class)->name('family-cards.import-template');
+    Route::get('/kependudukan/kartu-keluarga/{uid}/cetak-profil', PrintFamilyProfileController::class)->name('family-cards.print-profile');
     Route::get('/kependudukan/kartu-keluarga/dokumen/{uid}', ShowFamilyCardDocumentController::class)->name('family-cards.documents.show');
     Route::get('/kependudukan/kartu-keluarga/desil/{uid}/bukti', ShowFamilyDecileEvidenceController::class)->name('family-deciles.evidence');
     Route::get('/kependudukan/penduduk/{uid}/foto', ShowResidentPhotoController::class)->name('residents.photo');
@@ -149,16 +179,24 @@ Route::middleware(['auth', 'active-user', 'private-response'])->group(function (
     Route::get('/administrasi-desa/peraturan/cetak', PrintVillageRegulationBookController::class)->name('village-regulations.print');
     Route::get('/administrasi-desa/buku-administrasi-umum/{book}/cetak', PrintGeneralAdministrationBookController::class)->name('general-administration-books.print');
     Route::get('/administrasi-desa/keputusan-kepala-desa/cetak', PrintVillageHeadDecisionBookController::class)->name('village-head-decisions.print');
+    Route::get('/administrasi-desa/aparat-pemerintah-desa/unduh-template-impor', [DownloadVillageImportTemplateController::class, 'officials'])->name('village-officials.import-template');
     Route::get('/administrasi-desa/aparat-pemerintah-desa/cetak', PrintVillageOfficialBookController::class)->name('village-officials.print');
+    Route::get('/administrasi-desa/profil/unduh-template-impor', [DownloadVillageImportTemplateController::class, 'profile'])->name('village-profile.import-template');
     Route::get('/administrasi-desa/profil/{village:uid}/cetak', PrintVillageProfileController::class)->name('village-profile.print');
+    Route::get('/administrasi-desa/wilayah/unduh-template-impor', [DownloadVillageImportTemplateController::class, 'regions'])->name('administrative-regions.import-template');
     Route::get('/administrasi-desa/wilayah/{village:uid}/cetak', PrintAdministrativeRegionsController::class)->name('administrative-regions.print');
     Route::get('/keuangan-desa/inventaris-kekayaan/cetak', PrintVillageInventoryBookController::class)->name('village-inventories.print');
     Route::get('/keuangan-desa/aset/cetak', PrintVillageAssetRegisterController::class)->name('village-assets.print');
     Route::get('/keuangan-desa/tanah-kas-desa/cetak', PrintVillageCashLandBookController::class)->name('village-cash-lands.print');
     Route::get('/keuangan-desa/laporan/{report}/cetak', PrintVillageFinanceReportController::class)->name('village-finance.print');
+    Route::get('/keuangan-desa/laporan/{report}/unduh', [PrintVillageFinanceReportController::class, 'download'])->name('village-finance.download');
+    Route::get('/keuangan-desa/transaksi/{uid}/spj', ShowVillageFinanceSpjController::class)->name('village-finance.spj');
     Route::get('/bumdes/laporan/cetak', PrintBumdesReportController::class)->name('bumdes.report.print');
+    Route::get('/bumdes/laporan/unduh', [PrintBumdesReportController::class, 'download'])->name('bumdes.report.download');
     Route::get('/umkm/laporan/cetak', [UmkmReportController::class, 'print'])->name('umkm.report.print');
     Route::get('/umkm/laporan/unduh', [UmkmReportController::class, 'download'])->name('umkm.report.download');
+    Route::get('/pertanian/laporan/cetak', [AgricultureReportController::class, 'print'])->name('agriculture.report.print');
+    Route::get('/pertanian/laporan/unduh', [AgricultureReportController::class, 'download'])->name('agriculture.report.download');
     Route::get('/perikanan/laporan/cetak', [FisheryReportController::class, 'print'])->name('fishery.report.print');
     Route::get('/perikanan/laporan/unduh', [FisheryReportController::class, 'download'])->name('fishery.report.download');
     Route::get('/pariwisata/foto/{uid}', ShowTourismMediumController::class)->name('tourism.media.show');
@@ -187,6 +225,7 @@ Route::middleware(['auth', 'active-user', 'private-response'])->group(function (
     Route::get('/pengaduan/lampiran/{uid}', ShowComplaintAttachmentController::class)->name('complaints.attachments.show');
     Route::get('/pengaduan/laporan/cetak', [ComplaintReportController::class, 'print'])->name('complaints.reports.print');
     Route::get('/pengaduan/laporan/unduh', [ComplaintReportController::class, 'csv'])->name('complaints.reports.csv');
+    Route::get('/eksekutif/laporan/cetak', PrintExecutiveSummaryController::class)->name('executive-summary.print');
 
     Route::post('/logout', function (Request $request) {
         Auth::logout();

@@ -35,7 +35,7 @@ class ComplaintManagementMvpTest extends TestCase
     {
         $this->activate('operator_desa');
         Livewire::test(Dashboard::class)
-            ->assertSee('Daftar Pengaduan')
+            ->assertSee('Pengaduan Masyarakat')
             ->assertDontSee('Referral Sektoral')
             ->assertDontSee('Tugas Saya');
 
@@ -107,11 +107,26 @@ class ComplaintManagementMvpTest extends TestCase
     {
         $this->activate('operator_desa');
         Livewire::test(Dashboard::class)->assertSee('Pengaduan Masyarakat')->call('showPage', 'complaint_list')->assertSet('activePage', 'complaint_list');
-        Livewire::test(ComplaintWorkspace::class, ['section' => 'complaint_list'])->assertOk()->call('openCreate')->assertSet('form.type', 'COMPLAINT');
+        Livewire::test(ComplaintWorkspace::class, ['section' => 'complaint_list'])
+            ->assertOk()
+            ->call('openCreate')
+            ->assertSet('formOpen', true)
+            ->assertSee('Formulir Pengaduan Masyarakat')
+            ->assertSee('Kembali ke Daftar Pengaduan')
+            ->call('closeForm')
+            ->assertSet('formOpen', false);
 
         $this->activate('masyarakat');
-        Livewire::test(Dashboard::class)->assertSee('Buat Pengaduan')->assertSee('Pengaduan Saya');
-        Livewire::test(ComplaintWorkspace::class, ['section' => 'citizen_complaints_mine'])->assertOk();
+        Livewire::test(Dashboard::class)->assertSee('Pengaduan Masyarakat');
+        Livewire::test(ComplaintWorkspace::class, ['section' => 'citizen_complaints_mine'])
+            ->assertOk()
+            ->assertSee('Buat Pengaduan')
+            ->call('openCreate')
+            ->assertSet('formOpen', true)
+            ->assertSee('Formulir Pengaduan Masyarakat')
+            ->assertSee('Kembali ke Daftar Pengaduan')
+            ->call('closeForm')
+            ->assertSet('formOpen', false);
     }
 
     public function test_dashboard_charts_count_submitted_complaints_within_village_scope(): void
@@ -335,6 +350,26 @@ class ComplaintManagementMvpTest extends TestCase
         $this->assertSame('CLEAR', $parcel->fresh()->issue_status);
         $this->assertSame($ownerBefore, $parcel->fresh()->owner_name);
         $this->assertDatabaseCount('village_land_disputes', 0);
+    }
+
+    public function test_confidentiality_switch_toggles_and_sla_durations_format_to_rounded_days(): void
+    {
+        $this->activate('masyarakat');
+        $test = Livewire::test(ComplaintWorkspace::class)->call('openCreate');
+
+        $this->assertSame('NORMAL', $test->get('form.confidentiality'));
+        $test->call('toggleConfidentiality');
+        $this->assertSame('CONFIDENTIAL', $test->get('form.confidentiality'));
+        $test->assertSee('Mode Rahasia');
+
+        $test->call('toggleConfidentiality');
+        $this->assertSame('NORMAL', $test->get('form.confidentiality'));
+
+        $component = $test->instance();
+        $this->assertSame('15 menit', $component->formatSlaDays(15));
+        $this->assertSame('1 hari', $component->formatSlaDays(720));
+        $this->assertSame('3 hari', $component->formatSlaDays(4320));
+        $this->assertSame('6 hari', $component->formatSlaDays(7320));
     }
 
     private function payload(int $villageId, string $title = 'Jalan lingkungan rusak berat'): array

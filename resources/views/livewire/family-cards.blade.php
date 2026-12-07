@@ -22,12 +22,15 @@
         <div class="flex flex-wrap items-start justify-between gap-4 p-5 sm:p-6">
             <div>
                 <span class="inline-flex rounded-full bg-emerald-50 px-3 py-1 text-[0.62rem] font-bold uppercase tracking-[0.14em] text-emerald-700 ring-1 ring-emerald-100">Kependudukan</span>
-                <h2 class="mt-2.5 text-2xl font-bold tracking-tight text-stone-900">Kartu Keluarga</h2>
-                <p class="mt-1.5 text-sm leading-6 text-stone-500">Kelola identitas keluarga, kepala keluarga, wilayah, dan anggota yang terhubung ke Data Penduduk.</p>
+                <h2 class="mt-2.5 text-2xl font-bold tracking-tight text-stone-900">Kartu Keluarga & Data Dasar Keluarga (DDK)</h2>
+                <p class="mt-1.5 text-sm leading-6 text-stone-500">Kelola identitas keluarga, kondisi fisik rumah tinggal, kesehatan, KB, ketahanan keluarga, dan anggota terhubung.</p>
             </div>
-            @if ($canCreate)
-                <x-button variant="primary" wire:click="openCreate"><x-icon name="file-plus" class="h-4 w-4" /> Tambah KK</x-button>
-            @endif
+            <div class="flex flex-wrap items-center gap-2">
+                @if ($canCreate)
+                    <x-button variant="secondary" wire:click="openImportModal"><x-icon name="download" class="h-4 w-4" /> Impor Massal DDK</x-button>
+                    <x-button variant="primary" wire:click="openCreate"><x-icon name="file-plus" class="h-4 w-4" /> Tambah KK</x-button>
+                @endif
+            </div>
         </div>
 
         <x-filter.bar>
@@ -73,6 +76,7 @@
                             <td class="px-5 py-4 text-center text-sm font-bold tabular-nums text-stone-700">{{ $card->members_count }}</td>
                             <td class="px-5 py-4"><x-workflow-status :status="$card->status" context="family_card_verification" :label="$card->status === 'ACTIVE' ? 'Aktif' : 'Tidak aktif'" /></td>
                             <td class="px-5 py-4"><div class="flex justify-end gap-2">
+                                <x-button variant="soft" size="sm" :href="route('family-cards.print-profile', $card->uid)" target="_blank" title="Cetak Profil Keluarga (PDF)"><x-icon name="file" class="h-3.5 w-3.5" /></x-button>
                                 <x-button variant="soft" size="sm" wire:click="openDetail('{{ $card->uid }}')">Detail</x-button>
                                 @if ($canUpdate)<x-button variant="soft" size="sm" wire:click="openEdit('{{ $card->uid }}')"><x-icon name="pencil" class="h-3.5 w-3.5" /> Edit</x-button>@endif
                                 @if ($canDelete)<x-confirm-dialog action="delete('{{ $card->uid }}')" title="Hapus Kartu Keluarga?" message="KK hanya dapat dihapus jika sudah tidak memiliki anggota." confirm-label="Ya, hapus" variant="danger"><x-slot:trigger><x-button variant="danger" size="sm"><x-icon name="trash" class="h-3.5 w-3.5" /></x-button></x-slot:trigger></x-confirm-dialog>@endif
@@ -115,6 +119,8 @@
         @php
             $verifiedDocument = $detailCard->documents->firstWhere('verification_status', 'VERIFIED');
             $latestProfile = $detailCard->socioeconomicProfiles->first();
+            $latestKb = $detailCard->planningRecords->first();
+            $latestResilience = $detailCard->resilienceRecords->first();
             $profileExpired = $latestProfile?->valid_until?->lt(today()) ?? false;
             $currentLocation = $detailCard->locations->firstWhere('is_current', true);
             $identifiersRevealed = $revealedIdentifierUid === $detailCard->uid;
@@ -122,8 +128,11 @@
                 'summary' => ['label' => 'Ringkasan', 'icon' => 'family'],
                 'identity' => ['label' => 'Identitas & Lokasi', 'icon' => 'map'],
                 'members' => ['label' => 'Anggota Keluarga', 'icon' => 'users'],
-                'socioeconomic' => ['label' => 'Data Dasar Keluarga', 'icon' => 'chart'],
-                'documents' => ['label' => 'Dokumen', 'icon' => 'folder'],
+                'housing' => ['label' => 'Rumah & Sanitasi', 'icon' => 'home'],
+                'kb' => ['label' => 'Keluarga Berencana', 'icon' => 'spark'],
+                'resilience' => ['label' => 'Ketahanan Keluarga', 'icon' => 'shield'],
+                'socioeconomic' => ['label' => 'Sosial Ekonomi & Desil', 'icon' => 'chart'],
+                'documents' => ['label' => 'Dokumen KK', 'icon' => 'folder'],
                 'history' => ['label' => 'Riwayat', 'icon' => 'clock'],
             ];
         @endphp
@@ -133,6 +142,7 @@
                     <button type="button" wire:click="closeDetail" class="inline-flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-bold text-stone-600 transition hover:bg-white hover:text-emerald-700 hover:shadow-sm"><x-icon name="arrow-left" class="h-4 w-4" /> Kembali ke Kartu Keluarga</button>
                     <div class="flex flex-wrap items-center gap-2">
                         <x-workflow-status :status="$detailCard->status" context="family_card_verification" :label="$detailCard->status === 'ACTIVE' ? 'Aktif' : 'Tidak aktif'" />
+                        <x-button variant="secondary" size="sm" :href="route('family-cards.print-profile', $detailCard->uid)" target="_blank"><x-icon name="file" class="h-4 w-4" /> Cetak Profil (PDF)</x-button>
                         @if($canUpdate)<x-button variant="secondary" size="sm" wire:click="openEdit('{{ $detailCard->uid }}')"><x-icon name="pencil" class="h-4 w-4" /> Edit KK</x-button>@endif
                         @if($canUpdate && $detailCard->members->count() > 1)<x-button variant="warning" size="sm" wire:click="openSplit"><x-icon name="family" class="h-4 w-4" /> Pecah KK</x-button>@endif
                         @if($canCreate || $canUpdate)<x-button variant="primary" size="sm" wire:click="openAddMember"><x-icon name="file-plus" class="h-4 w-4" /> Tambah Anggota</x-button>@endif
@@ -155,16 +165,224 @@
                     <div class="mt-6 flex items-center justify-between gap-3"><div><h3 class="font-bold text-stone-900">Anggota Keluarga</h3><p class="mt-1 text-sm text-stone-500">{{ $detailCard->members->count() }} orang terhubung dengan KK ini.</p></div><x-button variant="soft" size="sm" wire:click="selectDetailTab('members')">Lihat Semua</x-button></div>
                     <div class="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">@forelse($detailCard->members->take(6) as $member)<article class="rounded-2xl border border-stone-100 p-4"><p class="font-bold text-stone-800">{{ $member->full_name }}</p><p class="mt-1 text-xs tabular-nums text-stone-400">{{ $identifiersRevealed ? $member->nik : \App\Support\SensitiveData::maskIdentifier($member->nik) }}</p><p class="mt-2 text-sm text-stone-500">{{ $relationshipOptions[$member->family_relationship] ?? str($member->family_relationship)->headline() }}</p></article>@empty<div class="rounded-2xl border border-dashed border-stone-200 p-6 text-sm text-stone-400">Belum ada anggota.</div>@endforelse</div>
                     <div class="mt-6 flex flex-wrap items-center justify-between gap-3"><div><h3 class="font-bold text-stone-900">Data Dasar Keluarga</h3><p class="mt-1 text-sm text-stone-500">Profil sosial ekonomi hasil pendataan terbaru.</p></div>@if($canCreate || $canUpdate)<x-button variant="soft" size="sm" wire:click="openSocioeconomicProfile">{{ $latestProfile ? 'Perbarui Data Dasar' : 'Isi Data Dasar' }}</x-button>@endif</div>
-                    @if($latestProfile)<div class="mt-3 rounded-2xl border {{ $profileExpired ? 'border-amber-200 bg-amber-50/70' : 'border-emerald-100 bg-emerald-50/60' }} p-4"><p class="font-bold text-stone-800">Pendataan {{ $latestProfile->assessed_at->format('d/m/Y') }} · Versi {{ $latestProfile->version }}</p><div class="mt-4 grid gap-3 text-sm sm:grid-cols-3"><p><span class="block text-xs font-bold uppercase text-stone-400">Penghasilan/bulan</span>{{ $latestProfile->monthly_income !== null ? 'Rp '.number_format($latestProfile->monthly_income, 0, ',', '.') : '-' }}</p><p><span class="block text-xs font-bold uppercase text-stone-400">Pengeluaran/bulan</span>{{ $latestProfile->monthly_expense !== null ? 'Rp '.number_format($latestProfile->monthly_expense, 0, ',', '.') : '-' }}</p><p><span class="block text-xs font-bold uppercase text-stone-400">Berlaku sampai</span>{{ $latestProfile->valid_until?->format('d/m/Y') ?? 'Tidak dibatasi' }}</p></div></div>@else<div class="mt-3 rounded-2xl border border-dashed border-amber-200 bg-amber-50/60 p-4 text-sm text-amber-800"><p class="font-bold">Data dasar keluarga belum tersedia</p><p class="mt-1">Lengkapi kondisi sosial ekonomi sebagai bukti pendukung pendataan keluarga.</p></div>@endif
+                    @if($latestProfile)<div class="mt-3 rounded-2xl border {{ $profileExpired ? 'border-amber-200 bg-amber-50/70' : 'border-emerald-100 bg-emerald-50/60' }} p-4"><p class="font-bold text-stone-800">Pendataan {{ $latestProfile->assessed_at->format('d/m/Y') }} · Versi {{ $latestProfile->version }}</p><div class="mt-4 grid gap-3 text-sm sm:grid-cols-3">@php $aggregatedIncome = (int) $detailCard->members->sum('monthly_income'); $displayIncome = $latestProfile->monthly_income ?? ($aggregatedIncome > 0 ? $aggregatedIncome : null); @endphp<p><span class="block text-xs font-bold uppercase text-stone-400">Penghasilan/bulan (KK)</span>{{ $displayIncome !== null ? 'Rp '.number_format($displayIncome, 0, ',', '.') : '-' }}@if($aggregatedIncome > 0)<span class="block text-[0.65rem] text-emerald-700 font-medium">Akumulasi anggota: Rp {{ number_format($aggregatedIncome, 0, ',', '.') }}</span>@endif</p><p><span class="block text-xs font-bold uppercase text-stone-400">Pengeluaran/bulan</span>{{ $latestProfile->monthly_expense !== null ? 'Rp '.number_format($latestProfile->monthly_expense, 0, ',', '.') : '-' }}</p><p><span class="block text-xs font-bold uppercase text-stone-400">Berlaku sampai</span>{{ $latestProfile->valid_until?->format('d/m/Y') ?? 'Tidak dibatasi' }}</p></div></div>@else<div class="mt-3 rounded-2xl border border-dashed border-amber-200 bg-amber-50/60 p-4 text-sm text-amber-800"><p class="font-bold">Data dasar keluarga belum tersedia</p><p class="mt-1">Lengkapi kondisi sosial ekonomi sebagai bukti pendukung pendataan keluarga.</p></div>@endif
                     @if($detailCard->documents->isNotEmpty())<div class="mt-6 flex items-center justify-between gap-3"><div><h3 class="font-bold text-stone-900">Dokumen Resmi</h3><p class="mt-1 text-sm text-stone-500">Dokumen KK terbaru dari Dukcapil.</p></div><x-button variant="soft" size="sm" wire:click="selectDetailTab('documents')">Lihat Dokumen</x-button></div><div class="mt-3 space-y-2">@foreach($detailCard->documents->take(2) as $document)<article class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-stone-100 bg-stone-50/70 p-4"><div><p class="font-bold text-stone-800">{{ $document->reference_number ?: 'Dokumen KK Dukcapil' }}</p><p class="mt-1 text-xs text-stone-400">Terbit {{ $document->issued_date->format('d/m/Y') }} · {{ $document->issuer_name }}</p></div><div class="flex items-center gap-2"><x-workflow-status :status="$document->verification_status" context="family_card_verification" :label="$document->verification_status === 'VERIFIED' ? 'Terverifikasi' : 'Menunggu verifikasi'" />@if($document->verification_status === 'PENDING' && $canVerify)<x-button size="sm" wire:click="verifyDocument('{{ $document->uid }}')">Verifikasi</x-button>@endif</div></article>@endforeach</div>@endif
                 @elseif($detailTab === 'identity')
                     <div class="flex flex-wrap items-start justify-between gap-4"><div><h3 class="text-lg font-bold text-stone-900">Identitas & Lokasi Rumah</h3><p class="mt-1 text-sm text-stone-500">Alamat administratif dan titik koordinat privat keluarga.</p></div>@if($canManageLocation)<x-button wire:click="openLocationForm"><x-icon name="map" class="h-4 w-4" /> {{ $currentLocation ? 'Perbarui Titik' : 'Pilih Titik Rumah' }}</x-button>@endif</div>
                     <div class="mt-5 grid gap-4 lg:grid-cols-[1fr_1.4fr]"><article class="rounded-3xl border border-stone-100 p-5"><dl class="space-y-4 text-sm"><div><dt class="text-xs font-bold uppercase text-stone-400">Alamat</dt><dd class="mt-1 font-semibold leading-6 text-stone-800">{{ $detailCard->address }}</dd></div><div><dt class="text-xs font-bold uppercase text-stone-400">Dusun · RT/RW</dt><dd class="mt-1 font-semibold text-stone-800">{{ $detailCard->hamlet?->name ?? '-' }} · {{ $detailCard->neighborhoodUnit ? 'RT '.$detailCard->neighborhoodUnit->rt.' / RW '.$detailCard->neighborhoodUnit->rw : '-' }}</dd></div><div><dt class="text-xs font-bold uppercase text-stone-400">Desa · Kecamatan</dt><dd class="mt-1 font-semibold text-stone-800">{{ $detailCard->village?->name ?? '-' }} · {{ $detailCard->village?->district?->name ?? '-' }}</dd></div><div><dt class="text-xs font-bold uppercase text-stone-400">Kabupaten · Provinsi</dt><dd class="mt-1 font-semibold text-stone-800">{{ $detailCard->village?->district?->regency?->name ?? '-' }} · {{ $detailCard->village?->district?->regency?->province?->name ?? '-' }}</dd></div><div><dt class="text-xs font-bold uppercase text-stone-400">Kode Pos · Tanggal terbit</dt><dd class="mt-1 font-semibold text-stone-800">{{ $detailCard->postal_code ?: '-' }} · {{ $detailCard->issued_date?->format('d/m/Y') ?? '-' }}</dd></div></dl></article>
-                        <div>@if($currentLocation)<div wire:key="family-card-map-{{ $currentLocation->uid }}" x-data="leafletCoordinatePicker({ latitude: {{ Illuminate\Support\Js::from($currentLocation->latitude) }}, longitude: {{ Illuminate\Support\Js::from($currentLocation->longitude) }}, editable: false, tileUrl: {{ Illuminate\Support\Js::from(config('administration.maps.tile_url')) }}, attribution: {{ Illuminate\Support\Js::from(config('administration.maps.attribution')) }}, defaultLatitude: {{ config('administration.maps.default_latitude') }}, defaultLongitude: {{ config('administration.maps.default_longitude') }}, defaultZoom: {{ config('administration.maps.default_zoom') }} })" class="overflow-hidden rounded-3xl border border-stone-200"><div x-ref="map" wire:ignore class="h-[26rem] w-full bg-stone-100"></div></div><div class="mt-3 grid gap-3 sm:grid-cols-2"><div class="rounded-2xl bg-stone-50 p-3"><p class="text-xs text-stone-400">Latitude</p><p class="mt-1 font-mono text-sm font-bold">{{ $currentLocation->latitude }}</p></div><div class="rounded-2xl bg-stone-50 p-3"><p class="text-xs text-stone-400">Longitude</p><p class="mt-1 font-mono text-sm font-bold">{{ $currentLocation->longitude }}</p></div></div>@else<div class="grid h-[26rem] place-items-center rounded-3xl border border-dashed border-stone-200 bg-stone-50/60 p-8 text-center"><div><span class="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-emerald-50 text-emerald-600"><x-icon name="map" class="h-6 w-6" /></span><p class="mt-4 font-bold text-stone-800">Titik rumah belum tercatat</p><p class="mt-1 text-sm text-stone-500">Pilih titik rumah untuk mencatat koordinat privat keluarga.</p>@if($canManageLocation)<x-button wire:click="openLocationForm" class="mt-4">Pilih Titik Rumah</x-button>@endif</div></div>@endif</div></div>
+                        <div>@if($currentLocation)
+                            @php $cardMapOptions = \App\Support\MapConfiguration::options(auth()->user(), $detailCard->village, $detailCard->address); @endphp
+                            <div wire:key="family-card-map-{{ $currentLocation->uid }}" x-data="leafletCoordinatePicker({ latitude: {{ Illuminate\Support\Js::from($currentLocation->latitude) }}, longitude: {{ Illuminate\Support\Js::from($currentLocation->longitude) }}, editable: false, tileUrl: {{ Illuminate\Support\Js::from($cardMapOptions['tileUrl']) }}, attribution: {{ Illuminate\Support\Js::from($cardMapOptions['attribution']) }}, defaultLatitude: {{ $cardMapOptions['defaultLatitude'] }}, defaultLongitude: {{ $cardMapOptions['defaultLongitude'] }}, defaultZoom: {{ $cardMapOptions['defaultZoom'] }}, defaultAddress: {{ Illuminate\Support\Js::from($cardMapOptions['defaultAddress']) }} })" class="overflow-hidden rounded-3xl border border-stone-200"><div x-ref="map" wire:ignore class="h-[26rem] w-full bg-stone-100"></div></div><div class="mt-3 grid gap-3 sm:grid-cols-2"><div class="rounded-2xl bg-stone-50 p-3"><p class="text-xs text-stone-400">Latitude</p><p class="mt-1 font-mono text-sm font-bold">{{ $currentLocation->latitude }}</p></div><div class="rounded-2xl bg-stone-50 p-3"><p class="text-xs text-stone-400">Longitude</p><p class="mt-1 font-mono text-sm font-bold">{{ $currentLocation->longitude }}</p></div></div>@else<div class="grid h-[26rem] place-items-center rounded-3xl border border-dashed border-stone-200 bg-stone-50/60 p-8 text-center"><div><span class="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-emerald-50 text-emerald-600"><x-icon name="map" class="h-6 w-6" /></span><p class="mt-4 font-bold text-stone-800">Titik rumah belum tercatat</p><p class="mt-1 text-sm text-stone-500">Pilih titik rumah untuk mencatat koordinat privat keluarga.</p>@if($canManageLocation)<x-button wire:click="openLocationForm" class="mt-4">Pilih Titik Rumah</x-button>@endif</div></div>@endif</div></div>
                     <div class="mt-6"><h4 class="font-bold text-stone-900">Riwayat Koordinat</h4><div class="mt-3 space-y-2">@forelse($detailCard->locations as $location)<article class="rounded-2xl border border-stone-100 p-4 text-sm"><div class="flex flex-wrap justify-between gap-2"><span class="font-bold text-stone-800">{{ $location->is_current ? 'Titik aktif' : 'Versi sebelumnya' }} · {{ $location->latitude }}, {{ $location->longitude }}</span><span class="text-xs text-stone-400">{{ \App\Support\LocalTime::format($location->recorded_at, 'd M Y, H:i') }}</span></div><p class="mt-1 text-xs text-stone-500">Dicatat oleh {{ $location->recorder?->name ?? 'Sistem' }}</p></article>@empty<p class="rounded-2xl bg-stone-50 p-5 text-sm text-stone-400">Belum ada riwayat koordinat.</p>@endforelse</div></div>
                 @elseif($detailTab === 'members')
-                    <div class="flex flex-wrap items-start justify-between gap-4"><div><h3 class="text-lg font-bold text-stone-900">Anggota Keluarga ({{ $detailCard->members->count() }})</h3><p class="mt-1 text-sm text-stone-500">Penduduk yang terhubung dengan nomor KK ini.</p></div>@if($canCreate || $canUpdate)<x-button wire:click="openAddMember"><x-icon name="file-plus" class="h-4 w-4" /> Tambah Anggota</x-button>@endif</div>
-                    <div class="mt-5 overflow-x-auto rounded-2xl border border-stone-100"><table class="min-w-full text-sm"><thead><tr class="bg-stone-50 text-left text-xs font-bold uppercase tracking-wide text-stone-500"><th class="px-4 py-3">Nama</th><th class="px-4 py-3">NIK</th><th class="px-4 py-3">Hubungan</th><th class="px-4 py-3">Status</th><th class="px-4 py-3 text-right">Aksi</th></tr></thead><tbody>@forelse($detailCard->members as $member)<tr class="border-t border-stone-100 odd:bg-stone-50/30 hover:bg-emerald-50/40"><td class="px-4 py-3 font-semibold text-stone-800">{{ $member->full_name }}</td><td class="px-4 py-3 tabular-nums text-stone-600">{{ $identifiersRevealed ? $member->nik : \App\Support\SensitiveData::maskIdentifier($member->nik) }}</td><td class="px-4 py-3 text-stone-600">{{ $relationshipOptions[$member->family_relationship] ?? str($member->family_relationship)->headline() }}</td><td class="px-4 py-3"><x-workflow-status :status="$member->verification_status === 'VERIFIED' && $member->changeRequests->isEmpty() ? 'VERIFIED' : 'PENDING'" context="family_card_verification" :label="$member->verification_status === 'VERIFIED' && $member->changeRequests->isEmpty() ? 'Terverifikasi' : 'Menunggu verifikasi'" /></td><td class="px-4 py-3 text-right">@if($canUpdate && $member->verification_status === 'VERIFIED' && $member->changeRequests->isEmpty())<x-button variant="soft" size="sm" wire:click="openManageMember('{{ $member->uid }}')">Kelola</x-button>@else<span class="text-xs text-stone-300">—</span>@endif</td></tr>@empty<tr><td colspan="5" class="px-4 py-12 text-center text-stone-400">Belum ada anggota.</td></tr>@endforelse</tbody></table></div>
+                    <div class="flex flex-wrap items-start justify-between gap-4"><div><h3 class="text-lg font-bold text-stone-900">Anggota Keluarga ({{ $detailCard->members->count() }} orang)</h3><p class="mt-1 text-sm text-stone-500">Penduduk yang terhubung dengan nomor KK ini.</p></div>@if($canCreate || $canUpdate)<x-button wire:click="openAddMember"><x-icon name="file-plus" class="h-4 w-4" /> Tambah Anggota</x-button>@endif</div>
+                    <div class="mt-5 overflow-x-auto rounded-2xl border border-stone-100">
+                        <table class="min-w-full text-sm">
+                            <thead>
+                                <tr class="bg-stone-50 text-left text-xs font-bold uppercase tracking-wide text-stone-500">
+                                    <th class="px-4 py-3">Nama Lengkap & NIK</th>
+                                    <th class="px-4 py-3">Hubungan</th>
+                                    <th class="px-4 py-3">JK / Usia</th>
+                                    <th class="px-4 py-3">Pendidikan & Pekerjaan</th>
+                                    <th class="px-4 py-3">BPJS Kesehatan</th>
+                                    <th class="px-4 py-3">Status</th>
+                                    <th class="px-4 py-3 text-right">Aksi</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @forelse($detailCard->members as $member)
+                                    <tr class="border-t border-stone-100 odd:bg-stone-50/30 hover:bg-emerald-50/40">
+                                        <td class="px-4 py-3">
+                                            <a href="{{ \App\Support\PortalPages::url('population_residents', ['resident' => $member->uid]) }}" class="font-bold text-stone-800 transition hover:text-emerald-700 hover:underline">{{ $member->full_name }}</a>
+                                            <p class="mt-0.5 text-xs tabular-nums text-stone-500">{{ $identifiersRevealed ? $member->nik : \App\Support\SensitiveData::maskIdentifier($member->nik) }}</p>
+                                        </td>
+                                        <td class="px-4 py-3 font-medium text-stone-700">{{ $relationshipOptions[$member->family_relationship] ?? str($member->family_relationship)->headline() }}</td>
+                                        <td class="px-4 py-3 text-stone-600">{{ $member->gender === 'L' ? 'Laki-laki' : 'Perempuan' }} · {{ $member->birth_date ? $member->birth_date->age.' th' : '-' }}</td>
+                                        <td class="px-4 py-3 text-stone-600">
+                                            <p>{{ $member->education ?? '-' }}</p>
+                                            <p class="text-xs text-stone-400">{{ $member->occupation ?? '-' }}</p>
+                                        </td>
+                                        <td class="px-4 py-3">
+                                            @if($member->bpjs_number)
+                                                <span class="inline-flex rounded-lg bg-emerald-50 px-2 py-0.5 text-xs font-bold text-emerald-700">{{ $member->bpjs_status ?? 'ACTIVE' }}</span>
+                                                <p class="mt-0.5 text-xs tabular-nums text-stone-500">{{ $member->bpjs_number }}</p>
+                                            @else
+                                                <span class="text-xs text-stone-400">Tidak ada</span>
+                                            @endif
+                                        </td>
+                                        <td class="px-4 py-3"><x-workflow-status :status="$member->verification_status === 'VERIFIED' && $member->changeRequests->isEmpty() ? 'VERIFIED' : 'PENDING'" context="family_card_verification" :label="$member->verification_status === 'VERIFIED' && $member->changeRequests->isEmpty() ? 'Terverifikasi' : 'Menunggu verifikasi'" /></td>
+                                        <td class="px-4 py-3 text-right">
+                                            <div class="flex justify-end gap-1.5">
+                                                <x-button variant="soft" size="sm" :href="\App\Support\PortalPages::url('population_residents', ['resident' => $member->uid])">Detail</x-button>
+                                                @if($canUpdate && $member->verification_status === 'VERIFIED' && $member->changeRequests->isEmpty())
+                                                    <x-button variant="soft" size="sm" wire:click="openManageMember('{{ $member->uid }}')">Kelola</x-button>
+                                                @endif
+                                            </div>
+                                        </td>
+                                    </tr>
+                                @empty
+                                    <tr><td colspan="7" class="px-4 py-12 text-center text-stone-400">Belum ada anggota keluarga terdaftar.</td></tr>
+                                @endforelse
+                            </tbody>
+                        </table>
+                    </div>
+                @elseif($detailTab === 'housing')
+                    <div class="flex flex-wrap items-start justify-between gap-4">
+                        <div>
+                            <h3 class="text-lg font-bold text-stone-900">Kondisi Fisik Rumah Tinggal & Lingkungan Sanitasi</h3>
+                            <p class="mt-1 text-sm text-stone-500">Karakteristik fisik hunian, luas, fasilitas sanitasi, utilitas, dan kerentanan bencana.</p>
+                        </div>
+                        @if($canCreate || $canUpdate)
+                            <x-button wire:click="openSocioeconomicProfile"><x-icon name="pencil" class="h-4 w-4" /> Perbarui Kondisi Rumah</x-button>
+                        @endif
+                    </div>
+                    @if($latestProfile)
+                        <div class="mt-5 grid gap-4 lg:grid-cols-2">
+                            <article class="rounded-3xl border border-stone-100 bg-white p-5 shadow-sm">
+                                <h4 class="flex items-center gap-2 text-sm font-bold uppercase tracking-wider text-emerald-800"><x-icon name="home" class="h-4 w-4" /> Struktur Bangunan & Dimensi</h4>
+                                <dl class="mt-4 grid gap-3 text-sm sm:grid-cols-2">
+                                    <div><dt class="text-xs font-bold uppercase text-stone-400">Status Kepemilikan</dt><dd class="mt-1 font-semibold text-stone-800">{{ str($latestProfile->dwelling_status)->headline() }}</dd></div>
+                                    <div><dt class="text-xs font-bold uppercase text-stone-400">Jenis Fisik Bangunan</dt><dd class="mt-1 font-semibold text-stone-800">{{ $latestProfile->house_type ?? 'RUMAH_TAPAK' }}</dd></div>
+                                    <div><dt class="text-xs font-bold uppercase text-stone-400">Luas Bangunan</dt><dd class="mt-1 font-semibold text-stone-800">{{ $latestProfile->building_area_sqm ? $latestProfile->building_area_sqm.' m²' : '-' }}</dd></div>
+                                    <div><dt class="text-xs font-bold uppercase text-stone-400">Luas Tanah</dt><dd class="mt-1 font-semibold text-stone-800">{{ $latestProfile->land_area_sqm ? $latestProfile->land_area_sqm.' m²' : '-' }}</dd></div>
+                                    <div><dt class="text-xs font-bold uppercase text-stone-400">Jumlah Kamar</dt><dd class="mt-1 font-semibold text-stone-800">{{ $latestProfile->room_count ? $latestProfile->room_count.' Kamar' : '-' }}</dd></div>
+                                    <div><dt class="text-xs font-bold uppercase text-stone-400">Jumlah Penghuni</dt><dd class="mt-1 font-semibold text-stone-800">{{ $latestProfile->occupant_count ?? $detailCard->members->count() }} Orang</dd></div>
+                                    <div><dt class="text-xs font-bold uppercase text-stone-400">Bahan Lantai</dt><dd class="mt-1 font-semibold text-stone-800">{{ $latestProfile->floor_material ?: '-' }}</dd></div>
+                                    <div><dt class="text-xs font-bold uppercase text-stone-400">Bahan Dinding</dt><dd class="mt-1 font-semibold text-stone-800">{{ $latestProfile->wall_material ?: '-' }}</dd></div>
+                                    <div class="sm:col-span-2"><dt class="text-xs font-bold uppercase text-stone-400">Bahan Atap</dt><dd class="mt-1 font-semibold text-stone-800">{{ $latestProfile->roof_material ?: '-' }}</dd></div>
+                                </dl>
+                            </article>
+                            <article class="rounded-3xl border border-stone-100 bg-white p-5 shadow-sm">
+                                <h4 class="flex items-center gap-2 text-sm font-bold uppercase tracking-wider text-sky-800"><x-icon name="spark" class="h-4 w-4" /> Sanitasi & Utilitas Lingkungan</h4>
+                                <dl class="mt-4 grid gap-3 text-sm sm:grid-cols-2">
+                                    <div><dt class="text-xs font-bold uppercase text-stone-400">Sumber Air Bersih</dt><dd class="mt-1 font-semibold text-stone-800">{{ str($latestProfile->drinking_water_source)->headline() }}</dd></div>
+                                    <div><dt class="text-xs font-bold uppercase text-stone-400">Fasilitas Jamban</dt><dd class="mt-1 font-semibold text-stone-800">{{ $latestProfile->latrine_type ?? str($latestProfile->sanitation)->headline() }}</dd></div>
+                                    <div><dt class="text-xs font-bold uppercase text-stone-400">Sumber Listrik</dt><dd class="mt-1 font-semibold text-stone-800">{{ str($latestProfile->electricity_source)->headline() }} ({{ $latestProfile->electricity_power_va ?: '-' }})</dd></div>
+                                    <div><dt class="text-xs font-bold uppercase text-stone-400">Akses Internet</dt><dd class="mt-1 font-semibold text-stone-800">{{ $latestProfile->has_internet ? 'Tersedia' : 'Tidak Ada' }}</dd></div>
+                                    <div><dt class="text-xs font-bold uppercase text-stone-400">Pengelolaan Sampah</dt><dd class="mt-1 font-semibold text-stone-800">{{ $latestProfile->waste_disposal_type ?: '-' }}</dd></div>
+                                    <div><dt class="text-xs font-bold uppercase text-stone-400">Kondisi Drainase</dt><dd class="mt-1 font-semibold text-stone-800">{{ $latestProfile->drainage_condition ?: '-' }}</dd></div>
+                                    <div><dt class="text-xs font-bold uppercase text-stone-400">Risiko Banjir</dt><dd class="mt-1 font-semibold text-stone-800">{{ $latestProfile->flood_risk ?: 'TIDAK_RAWAN' }}</dd></div>
+                                    <div><dt class="text-xs font-bold uppercase text-stone-400">Risiko Longsor</dt><dd class="mt-1 font-semibold text-stone-800">{{ $latestProfile->landslide_risk ?: 'TIDAK_RAWAN' }}</dd></div>
+                                </dl>
+                            </article>
+                        </div>
+                    @else
+                        <div class="mt-6 rounded-3xl border border-dashed border-amber-200 bg-amber-50/60 p-10 text-center text-amber-800">
+                            <p class="font-bold">Data kondisi rumah belum tersedia</p>
+                            <p class="mt-1 text-sm">Lengkapi data hunian dan sanitasi keluarga untuk melengkapi instrumen DDK.</p>
+                            @if($canCreate || $canUpdate)
+                                <x-button wire:click="openSocioeconomicProfile" class="mt-4">Isi Data Rumah</x-button>
+                            @endif
+                        </div>
+                    @endif
+                @elseif($detailTab === 'kb')
+                    <div class="flex flex-wrap items-start justify-between gap-4">
+                        <div>
+                            <h3 class="text-lg font-bold text-stone-900">Program Keluarga Berencana (KB)</h3>
+                            <p class="mt-1 text-sm text-stone-500">Status Pasangan Usia Subur (PUS), kepesertaan kontrasepsi, dan indikator BKKBN.</p>
+                        </div>
+                        @if($canCreate || $canUpdate)
+                            <x-button wire:click="openKbModal"><x-icon name="spark" class="h-4 w-4" /> {{ $latestKb ? 'Perbarui Data KB' : 'Catat Data KB' }}</x-button>
+                        @endif
+                    </div>
+                    @if($latestKb)
+                        <article class="mt-5 rounded-3xl border border-emerald-100 bg-emerald-50/40 p-5">
+                            <div class="flex flex-wrap justify-between gap-3">
+                                <div>
+                                    <p class="text-base font-bold text-stone-900">Pendataan KB · {{ $latestKb->assessed_at?->format('d/m/Y') }}</p>
+                                    <p class="mt-0.5 text-xs text-stone-500">Dicatat oleh {{ $latestKb->creator?->name ?? 'Petugas KB' }}</p>
+                                </div>
+                                <span class="rounded-full bg-emerald-100 px-3 py-1 text-xs font-bold text-emerald-800">{{ $latestKb->is_acceptor ? 'Akseptor KB Aktif' : 'Bukan Peserta KB' }}</span>
+                            </div>
+                            <dl class="mt-5 grid gap-4 text-sm sm:grid-cols-2 lg:grid-cols-4">
+                                <div class="rounded-2xl bg-white p-3.5"><dt class="text-xs font-bold uppercase text-stone-400">Status Pasangan Usia Subur (PUS)</dt><dd class="mt-1 text-base font-bold text-stone-800">{{ $latestKb->is_pus ? 'Ya (PUS)' : 'Bukan PUS' }}</dd></div>
+                                <div class="rounded-2xl bg-white p-3.5"><dt class="text-xs font-bold uppercase text-stone-400">Metode Kontrasepsi</dt><dd class="mt-1 text-base font-bold text-stone-800">{{ $latestKb->contraceptive_type ?: 'Tidak Menggunakan' }}</dd></div>
+                                <div class="rounded-2xl bg-white p-3.5"><dt class="text-xs font-bold uppercase text-stone-400">Tempat Pelayanan</dt><dd class="mt-1 text-base font-bold text-stone-800">{{ $latestKb->service_place ?: '-' }}</dd></div>
+                                <div class="rounded-2xl bg-white p-3.5"><dt class="text-xs font-bold uppercase text-stone-400">Tanggal Pelayanan Terakhir</dt><dd class="mt-1 text-base font-bold text-stone-800">{{ $latestKb->service_date ? $latestKb->service_date->format('d/m/Y') : '-' }}</dd></div>
+                                <div class="rounded-2xl bg-white p-3.5"><dt class="text-xs font-bold uppercase text-stone-400">Jumlah Anak Hidup</dt><dd class="mt-1 text-base font-bold text-stone-800">{{ $latestKb->living_children_count }} Anak</dd></div>
+                                <div class="rounded-2xl bg-white p-3.5"><dt class="text-xs font-bold uppercase text-stone-400">Jumlah Anak Meninggal</dt><dd class="mt-1 text-base font-bold text-stone-800">{{ $latestKb->deceased_children_count }} Anak</dd></div>
+                                <div class="rounded-2xl bg-white p-3.5"><dt class="text-xs font-bold uppercase text-stone-400">Usia Kawin Pertama</dt><dd class="mt-1 text-base font-bold text-stone-800">{{ $latestKb->first_marriage_age ? $latestKb->first_marriage_age.' Tahun' : '-' }}</dd></div>
+                                <div class="rounded-2xl bg-white p-3.5"><dt class="text-xs font-bold uppercase text-stone-400">Catatan KB</dt><dd class="mt-1 text-sm text-stone-700">{{ $latestKb->notes ?: '-' }}</dd></div>
+                            </dl>
+                        </article>
+                    @else
+                        <div class="mt-6 rounded-3xl border border-dashed border-emerald-200 bg-emerald-50/40 p-10 text-center text-emerald-900">
+                            <p class="font-bold">Data Keluarga Berencana belum dicatat</p>
+                            <p class="mt-1 text-sm">Tambahkan data PUS, akseptor KB, dan jumlah anak untuk melengkapi instrumen kependudukan.</p>
+                            @if($canCreate || $canUpdate)
+                                <x-button wire:click="openKbModal" class="mt-4">Catat Data KB</x-button>
+                            @endif
+                        </div>
+                    @endif
+                @elseif($detailTab === 'resilience')
+                    <div class="flex flex-wrap items-start justify-between gap-4">
+                        <div>
+                            <h3 class="text-lg font-bold text-stone-900">Ketahanan Keluarga & Kelompok Kegiatan (Poktan)</h3>
+                            <p class="mt-1 text-sm text-stone-500">Klasifikasi keluarga sejahtera BKKBN, partisipasi BKB/BKR/BKL/UPPKA, dan dimensi ketahanan.</p>
+                        </div>
+                        @if($canCreate || $canUpdate)
+                            <x-button wire:click="openResilienceModal"><x-icon name="shield" class="h-4 w-4" /> {{ $latestResilience ? 'Perbarui Ketahanan' : 'Catat Ketahanan' }}</x-button>
+                        @endif
+                    </div>
+                    @if($latestResilience)
+                        <article class="mt-5 rounded-3xl border border-sky-100 bg-sky-50/40 p-5">
+                            <div class="flex flex-wrap justify-between gap-3">
+                                <div>
+                                    <p class="text-base font-bold text-stone-900">Kategori BKKBN: {{ str($latestResilience->welfare_category)->replace('_', ' ')->headline() }}</p>
+                                    <p class="mt-0.5 text-xs text-stone-500">Evaluasi {{ $latestResilience->assessed_at?->format('d/m/Y') }} oleh {{ $latestResilience->creator?->name ?? 'Petugas desa' }}</p>
+                                </div>
+                                <span class="rounded-full bg-sky-100 px-3 py-1 text-xs font-bold text-sky-800">{{ $latestResilience->welfare_category }}</span>
+                            </div>
+                            <div class="mt-5">
+                                <h4 class="text-xs font-bold uppercase tracking-wider text-stone-400">Keikutsertaan Kelompok Kegiatan (Poktan) Desa</h4>
+                                <div class="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+                                    <div class="rounded-2xl border {{ $latestResilience->joins_bkb ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-stone-100 bg-white text-stone-400' }} p-3.5 text-center">
+                                        <p class="text-xs font-bold">BKB (Balita)</p>
+                                        <p class="mt-1 text-sm font-extrabold">{{ $latestResilience->joins_bkb ? 'IKUT' : 'TIDAK' }}</p>
+                                    </div>
+                                    <div class="rounded-2xl border {{ $latestResilience->joins_bkr ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-stone-100 bg-white text-stone-400' }} p-3.5 text-center">
+                                        <p class="text-xs font-bold">BKR (Remaja)</p>
+                                        <p class="mt-1 text-sm font-extrabold">{{ $latestResilience->joins_bkr ? 'IKUT' : 'TIDAK' }}</p>
+                                    </div>
+                                    <div class="rounded-2xl border {{ $latestResilience->joins_bkl ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-stone-100 bg-white text-stone-400' }} p-3.5 text-center">
+                                        <p class="text-xs font-bold">BKL (Lansia)</p>
+                                        <p class="mt-1 text-sm font-extrabold">{{ $latestResilience->joins_bkl ? 'IKUT' : 'TIDAK' }}</p>
+                                    </div>
+                                    <div class="rounded-2xl border {{ $latestResilience->joins_uppka ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-stone-100 bg-white text-stone-400' }} p-3.5 text-center">
+                                        <p class="text-xs font-bold">UPPKA (Ekonomi)</p>
+                                        <p class="mt-1 text-sm font-extrabold">{{ $latestResilience->joins_uppka ? 'IKUT' : 'TIDAK' }}</p>
+                                    </div>
+                                    <div class="rounded-2xl border {{ $latestResilience->joins_pik_r ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-stone-100 bg-white text-stone-400' }} p-3.5 text-center">
+                                        <p class="text-xs font-bold">PIK Remaja</p>
+                                        <p class="mt-1 text-sm font-extrabold">{{ $latestResilience->joins_pik_r ? 'IKUT' : 'TIDAK' }}</p>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="mt-5">
+                                <h4 class="text-xs font-bold uppercase tracking-wider text-stone-400">Dimensi Ketahanan Terpadu</h4>
+                                <div class="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                                    <div class="rounded-2xl bg-white p-3.5"><dt class="text-xs text-stone-400">Ketahanan Ekonomi</dt><dd class="mt-1 font-bold text-stone-800">{{ $latestResilience->economic_resilience_status ?: '-' }}</dd></div>
+                                    <div class="rounded-2xl bg-white p-3.5"><dt class="text-xs text-stone-400">Ketahanan Sosial</dt><dd class="mt-1 font-bold text-stone-800">{{ $latestResilience->social_resilience_status ?: '-' }}</dd></div>
+                                    <div class="rounded-2xl bg-white p-3.5"><dt class="text-xs text-stone-400">Ketahanan Psikologi</dt><dd class="mt-1 font-bold text-stone-800">{{ $latestResilience->psychological_resilience_status ?: '-' }}</dd></div>
+                                    <div class="rounded-2xl bg-white p-3.5"><dt class="text-xs text-stone-400">Ketahanan Lingkungan</dt><dd class="mt-1 font-bold text-stone-800">{{ $latestResilience->environmental_resilience_status ?: '-' }}</dd></div>
+                                </div>
+                            </div>
+                            @if($latestResilience->resilience_notes)
+                                <div class="mt-4 rounded-2xl bg-white p-4">
+                                    <p class="text-xs font-bold uppercase text-stone-400">Catatan Pendamping / Penyuluh</p>
+                                    <p class="mt-1 text-sm text-stone-700">{{ $latestResilience->resilience_notes }}</p>
+                                </div>
+                            @endif
+                        </article>
+                    @else
+                        <div class="mt-6 rounded-3xl border border-dashed border-sky-200 bg-sky-50/40 p-10 text-center text-sky-900">
+                            <p class="font-bold">Data Ketahanan Keluarga belum dicatat</p>
+                            <p class="mt-1 text-sm">Catat klasifikasi kesejahteraan BKKBN dan keterlibatan keluarga dalam kelompok kegiatan desa.</p>
+                            @if($canCreate || $canUpdate)
+                                <x-button wire:click="openResilienceModal" class="mt-4">Catat Ketahanan Keluarga</x-button>
+                            @endif
+                        </div>
+                    @endif
                 @elseif($detailTab === 'socioeconomic')
                     <div class="flex flex-wrap items-start justify-between gap-4"><div><h3 class="text-lg font-bold text-stone-900">Data Dasar Keluarga</h3><p class="mt-1 text-sm text-stone-500">Kondisi sosial ekonomi sebagai bukti pendukung, bukan penetapan status kemiskinan.</p></div>@if($canCreate || $canUpdate)<x-button wire:click="openSocioeconomicProfile"><x-icon name="pencil" class="h-4 w-4" /> {{ $latestProfile ? 'Perbarui Data Dasar' : 'Isi Data Dasar' }}</x-button>@endif</div>
                     @if($latestProfile)<article class="mt-5 rounded-3xl border {{ $profileExpired ? 'border-amber-200 bg-amber-50/60' : 'border-emerald-100 bg-emerald-50/50' }} p-5"><div class="flex flex-wrap justify-between gap-3"><div><p class="font-bold text-stone-900">Pendataan {{ $latestProfile->assessed_at->format('d/m/Y') }} · Versi {{ $latestProfile->version }}</p><p class="mt-1 text-sm text-stone-500">{{ $latestProfile->source }} · {{ $latestProfile->creator?->name ?? $latestProfile->enumerator_name ?? 'Petugas desa' }}</p></div><span class="h-fit rounded-full px-3 py-1 text-xs font-bold {{ $profileExpired ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800' }}">{{ $profileExpired ? 'Perlu diperbarui' : 'Data terbaru' }}</span></div><dl class="mt-5 grid gap-4 text-sm sm:grid-cols-2 lg:grid-cols-4">@foreach([['Anggota',$latestProfile->family_size.' orang'],['Penghasilan/bulan',$latestProfile->monthly_income !== null ? 'Rp '.number_format($latestProfile->monthly_income,0,',','.') : '-'],['Pengeluaran/bulan',$latestProfile->monthly_expense !== null ? 'Rp '.number_format($latestProfile->monthly_expense,0,',','.') : '-'],['Status hunian',str($latestProfile->dwelling_status)->headline()],['Sumber air',str($latestProfile->drinking_water_source)->headline()],['Sanitasi',str($latestProfile->sanitation)->headline()],['Listrik',str($latestProfile->electricity_source)->headline()],['Bahan bakar',$latestProfile->cooking_fuel ?: '-']] as [$label,$value])<div><dt class="text-xs font-bold uppercase text-stone-400">{{ $label }}</dt><dd class="mt-1 font-semibold text-stone-800">{{ $value }}</dd></div>@endforeach</dl>@if($latestProfile->asset_notes || $latestProfile->social_assistance_notes || $latestProfile->health_notes)<div class="mt-5 grid gap-3 lg:grid-cols-3">@foreach([['Aset',$latestProfile->asset_notes],['Bantuan Sosial',$latestProfile->social_assistance_notes],['Kesehatan',$latestProfile->health_notes]] as [$label,$value])<div class="rounded-2xl bg-white/70 p-4"><p class="text-xs font-bold uppercase text-stone-400">{{ $label }}</p><p class="mt-2 text-sm leading-6 text-stone-700">{{ $value ?: '-' }}</p></div>@endforeach</div>@endif</article>@if($detailCard->socioeconomicProfiles->count() > 1)<div class="mt-5"><h4 class="font-bold text-stone-900">Riwayat pendataan ({{ $detailCard->socioeconomicProfiles->count() }})</h4><div class="mt-3 space-y-2">@foreach($detailCard->socioeconomicProfiles as $profile)<div class="flex flex-wrap justify-between gap-2 rounded-2xl border border-stone-100 p-4 text-sm"><span class="font-bold text-stone-700">Versi {{ $profile->version }} · {{ $profile->assessed_at->format('d/m/Y') }}</span><span class="text-stone-500">{{ $profile->source }} · {{ $profile->creator?->name ?? 'Petugas desa' }}</span></div>@endforeach</div></div>@endif @else<div class="mt-6 rounded-3xl border border-dashed border-amber-200 bg-amber-50/60 p-10 text-center text-amber-800"><p class="font-bold">Data dasar keluarga belum tersedia</p><p class="mt-1 text-sm">Isi profil sosial ekonomi untuk melengkapi pendataan keluarga.</p></div>@endif
@@ -266,8 +484,52 @@
                 <div class="max-h-[68vh] space-y-5 overflow-y-auto p-5 sm:p-6">
                     @if($errors->any())<div class="rounded-2xl border border-rose-100 bg-rose-50 p-4 text-sm text-rose-700"><p class="font-bold">Data dasar belum dapat disimpan</p><ul class="mt-2 list-disc space-y-1 pl-5">@foreach($errors->all() as $message)<li>{{ $message }}</li>@endforeach</ul></div>@endif
                     <section class="rounded-3xl border border-stone-100 p-4 sm:p-5"><h4 class="mb-4 font-bold text-stone-800">Informasi Pendataan</h4><div class="grid gap-4 sm:grid-cols-2"><label><span class="mb-2 block text-sm font-bold text-stone-700">Tanggal Pendataan</span><x-input type="date" wire:model="socioeconomicForm.assessed_at" /></label><label><span class="mb-2 block text-sm font-bold text-stone-700">Berlaku Sampai</span><x-input type="date" wire:model="socioeconomicForm.valid_until" /></label><label><span class="mb-2 block text-sm font-bold text-stone-700">Sumber Data</span><x-input wire:model="socioeconomicForm.source" placeholder="Pendataan Desa" /></label><label><span class="mb-2 block text-sm font-bold text-stone-700">Nama Petugas Lapangan</span><x-input wire:model="socioeconomicForm.enumerator_name" /></label></div></section>
-                    <section class="rounded-3xl border border-stone-100 p-4 sm:p-5"><h4 class="mb-4 font-bold text-stone-800">Ekonomi Keluarga</h4><div class="grid gap-4 sm:grid-cols-2"><label><span class="mb-2 block text-sm font-bold text-stone-700">Penghasilan per Bulan</span><x-input type="number" min="0" wire:model="socioeconomicForm.monthly_income" placeholder="Rupiah" /></label><label><span class="mb-2 block text-sm font-bold text-stone-700">Pengeluaran per Bulan</span><x-input type="number" min="0" wire:model="socioeconomicForm.monthly_expense" placeholder="Rupiah" /></label><label class="sm:col-span-2"><span class="mb-2 block text-sm font-bold text-stone-700">Aset Produktif/Kendaraan</span><x-textarea rows="2" wire:model="socioeconomicForm.asset_notes" placeholder="Tanah, ternak, kendaraan, alat usaha, atau tidak ada" /></label><label class="sm:col-span-2"><span class="mb-2 block text-sm font-bold text-stone-700">Bantuan Sosial yang Diterima</span><x-textarea rows="2" wire:model="socioeconomicForm.social_assistance_notes" placeholder="PKH, BPNT, BLT, atau tidak ada" /></label></div></section>
-                    <section class="rounded-3xl border border-stone-100 p-4 sm:p-5"><h4 class="mb-4 font-bold text-stone-800">Kondisi Hunian dan Utilitas</h4><div class="grid gap-4 sm:grid-cols-2"><label><span class="mb-2 block text-sm font-bold text-stone-700">Status Hunian</span><x-select wire:model="socioeconomicForm.dwelling_status">@foreach($socioeconomicOptions['dwelling'] as $value=>$label)<option value="{{ $value }}">{{ $label }}</option>@endforeach</x-select></label><label><span class="mb-2 block text-sm font-bold text-stone-700">Sumber Air Minum</span><x-select wire:model="socioeconomicForm.drinking_water_source">@foreach($socioeconomicOptions['water'] as $value=>$label)<option value="{{ $value }}">{{ $label }}</option>@endforeach</x-select></label><label><span class="mb-2 block text-sm font-bold text-stone-700">Sanitasi</span><x-select wire:model="socioeconomicForm.sanitation">@foreach($socioeconomicOptions['sanitation'] as $value=>$label)<option value="{{ $value }}">{{ $label }}</option>@endforeach</x-select></label><label><span class="mb-2 block text-sm font-bold text-stone-700">Sumber Listrik</span><x-select wire:model="socioeconomicForm.electricity_source">@foreach($socioeconomicOptions['electricity'] as $value=>$label)<option value="{{ $value }}">{{ $label }}</option>@endforeach</x-select></label><label><span class="mb-2 block text-sm font-bold text-stone-700">Material Lantai</span><x-input wire:model="socioeconomicForm.floor_material" placeholder="Tanah, semen, keramik..." /></label><label><span class="mb-2 block text-sm font-bold text-stone-700">Material Dinding</span><x-input wire:model="socioeconomicForm.wall_material" placeholder="Bambu, kayu, tembok..." /></label><label><span class="mb-2 block text-sm font-bold text-stone-700">Material Atap</span><x-input wire:model="socioeconomicForm.roof_material" placeholder="Rumbia, seng, genteng..." /></label><label><span class="mb-2 block text-sm font-bold text-stone-700">Bahan Bakar Memasak</span><x-input wire:model="socioeconomicForm.cooking_fuel" placeholder="Kayu bakar, LPG, listrik..." /></label></div></section>
+                    <section class="rounded-3xl border border-stone-100 p-4 sm:p-5"><h4 class="mb-4 font-bold text-stone-800">Ekonomi Keluarga</h4><div class="grid gap-4 sm:grid-cols-2"><label><span class="mb-2 block text-sm font-bold text-stone-700">Penghasilan per Bulan (Total KK)</span><x-input type="number" min="0" wire:model="socioeconomicForm.monthly_income" placeholder="Rupiah" /><span class="mt-1 block text-xs text-stone-500">Pendapatan utama dicatat pada data penduduk individu (bukan di KK). Nilai ini dihitung otomatis dari akumulasi penghasilan anggota.</span></label><label><span class="mb-2 block text-sm font-bold text-stone-700">Pengeluaran per Bulan</span><x-input type="number" min="0" wire:model="socioeconomicForm.monthly_expense" placeholder="Rupiah" /></label><label class="sm:col-span-2"><span class="mb-2 block text-sm font-bold text-stone-700">Aset Produktif/Kendaraan</span><x-textarea rows="2" wire:model="socioeconomicForm.asset_notes" placeholder="Tanah, ternak, kendaraan, alat usaha, atau tidak ada" /></label><label class="sm:col-span-2"><span class="mb-2 block text-sm font-bold text-stone-700">Bantuan Sosial yang Diterima</span><x-textarea rows="2" wire:model="socioeconomicForm.social_assistance_notes" placeholder="PKH, BPNT, BLT, atau tidak ada" /></label></div></section>
+                    <section class="rounded-3xl border border-stone-100 p-4 sm:p-5">
+                        <h4 class="mb-4 font-bold text-stone-800">Kondisi Fisik Bangunan & Dimensi</h4>
+                        <div class="grid gap-4 sm:grid-cols-2">
+                            <label><span class="mb-2 block text-sm font-bold text-stone-700">Status Kepemilikan Rumah</span><x-select wire:model="socioeconomicForm.dwelling_status">@foreach($socioeconomicOptions['dwelling'] as $value=>$label)<option value="{{ $value }}">{{ $label }}</option>@endforeach</x-select></label>
+                            <label><span class="mb-2 block text-sm font-bold text-stone-700">Jenis Fisik Bangunan</span><x-select wire:model="socioeconomicForm.house_type">@foreach($socioeconomicOptions['house_type'] as $value=>$label)<option value="{{ $value }}">{{ $label }}</option>@endforeach</x-select></label>
+                            <label><span class="mb-2 block text-sm font-bold text-stone-700">Luas Bangunan (m²)</span><x-input type="number" step="0.01" min="0" wire:model="socioeconomicForm.building_area_sqm" placeholder="Contoh: 72" /></label>
+                            <label><span class="mb-2 block text-sm font-bold text-stone-700">Luas Tanah (m²)</span><x-input type="number" step="0.01" min="0" wire:model="socioeconomicForm.land_area_sqm" placeholder="Contoh: 120" /></label>
+                            <label><span class="mb-2 block text-sm font-bold text-stone-700">Jumlah Kamar Tidur</span><x-input type="number" min="0" wire:model="socioeconomicForm.room_count" placeholder="Jumlah kamar" /></label>
+                            <label><span class="mb-2 block text-sm font-bold text-stone-700">Jumlah Penghuni Rumah</span><x-input type="number" min="0" wire:model="socioeconomicForm.occupant_count" placeholder="Jumlah penghuni" /></label>
+                            <label><span class="mb-2 block text-sm font-bold text-stone-700">Material Lantai</span><x-input wire:model="socioeconomicForm.floor_material" placeholder="Tanah, semen, keramik..." /></label>
+                            <label><span class="mb-2 block text-sm font-bold text-stone-700">Material Dinding</span><x-input wire:model="socioeconomicForm.wall_material" placeholder="Bambu, kayu, tembok..." /></label>
+                            <label class="sm:col-span-2"><span class="mb-2 block text-sm font-bold text-stone-700">Material Atap</span><x-input wire:model="socioeconomicForm.roof_material" placeholder="Rumbia, seng, genteng..." /></label>
+                        </div>
+                    </section>
+                    <section class="rounded-3xl border border-stone-100 p-4 sm:p-5">
+                        <h4 class="mb-4 font-bold text-stone-800">Sanitasi, Utilitas & Risiko Lingkungan</h4>
+                        <div class="grid gap-4 sm:grid-cols-2">
+                            <label><span class="mb-2 block text-sm font-bold text-stone-700">Sumber Air Bersih</span><x-select wire:model="socioeconomicForm.drinking_water_source">@foreach($socioeconomicOptions['water'] as $value=>$label)<option value="{{ $value }}">{{ $label }}</option>@endforeach</x-select></label>
+                            <label><span class="mb-2 block text-sm font-bold text-stone-700">Fasilitas Jamban</span><x-select wire:model="socioeconomicForm.latrine_type">@foreach($socioeconomicOptions['latrine'] as $value=>$label)<option value="{{ $value }}">{{ $label }}</option>@endforeach</x-select></label>
+                            <label><span class="mb-2 block text-sm font-bold text-stone-700">Sanitasi Septic Tank</span><x-select wire:model="socioeconomicForm.sanitation">@foreach($socioeconomicOptions['sanitation'] as $value=>$label)<option value="{{ $value }}">{{ $label }}</option>@endforeach</x-select></label>
+                            <label><span class="mb-2 block text-sm font-bold text-stone-700">Sumber Listrik</span><x-select wire:model="socioeconomicForm.electricity_source">@foreach($socioeconomicOptions['electricity'] as $value=>$label)<option value="{{ $value }}">{{ $label }}</option>@endforeach</x-select></label>
+                            <label><span class="mb-2 block text-sm font-bold text-stone-700">Daya Listrik Terpasang</span><x-select wire:model="socioeconomicForm.electricity_power_va">@foreach($socioeconomicOptions['power'] as $value=>$label)<option value="{{ $value }}">{{ $label }}</option>@endforeach</x-select></label>
+                            <label><span class="mb-2 block text-sm font-bold text-stone-700">Pengelolaan Sampah</span><x-select wire:model="socioeconomicForm.waste_disposal_type">@foreach($socioeconomicOptions['waste'] as $value=>$label)<option value="{{ $value }}">{{ $label }}</option>@endforeach</x-select></label>
+                            <label><span class="mb-2 block text-sm font-bold text-stone-700">Kondisi Drainase Lingkungan</span><x-select wire:model="socioeconomicForm.drainage_condition">@foreach($socioeconomicOptions['drainage'] as $value=>$label)<option value="{{ $value }}">{{ $label }}</option>@endforeach</x-select></label>
+                            <label><span class="mb-2 block text-sm font-bold text-stone-700">Bahan Bakar Memasak</span><x-input wire:model="socioeconomicForm.cooking_fuel" placeholder="Gas LPG, kayu bakar, listrik..." /></label>
+                            <label><span class="mb-2 block text-sm font-bold text-stone-700">Potensi Kerawanan Banjir</span><x-select wire:model="socioeconomicForm.flood_risk">@foreach($socioeconomicOptions['risk'] as $value=>$label)<option value="{{ $value }}">{{ $label }}</option>@endforeach</x-select></label>
+                            <label><span class="mb-2 block text-sm font-bold text-stone-700">Potensi Kerawanan Longsor</span><x-select wire:model="socioeconomicForm.landslide_risk">@foreach($socioeconomicOptions['risk'] as $value=>$label)<option value="{{ $value }}">{{ $label }}</option>@endforeach</x-select></label>
+                            <label class="sm:col-span-2 flex items-center gap-3 rounded-2xl border border-stone-200 p-3 hover:bg-stone-50"><input type="checkbox" wire:model="socioeconomicForm.has_internet" class="rounded border-stone-300 text-emerald-600"><span class="text-sm font-semibold text-stone-800">Rumah Memiliki Akses Internet (Wifi / Seluler Mandiri)</span></label>
+                        </div>
+                    </section>
+                    <section class="rounded-3xl border border-stone-100 p-4 sm:p-5">
+                        <h4 class="mb-4 font-bold text-stone-800">Kepemilikan Aset & Kesejahteraan BKKBN</h4>
+                        <div class="grid gap-4 sm:grid-cols-2">
+                            <label class="sm:col-span-2"><span class="mb-2 block text-sm font-bold text-stone-700">Kategori Kesejahteraan Keluarga</span><x-select wire:model="socioeconomicForm.welfare_category">@foreach($socioeconomicOptions['welfare'] as $val => $lbl)<option value="{{ $val }}">{{ $lbl }}</option>@endforeach</x-select></label>
+                            <label class="flex items-center gap-3 rounded-2xl border border-stone-200 p-3 hover:bg-stone-50"><input type="checkbox" wire:model="socioeconomicForm.has_house_asset" class="rounded border-stone-300 text-emerald-600"><span class="text-sm font-semibold text-stone-800">Memiliki Aset Rumah</span></label>
+                            <label class="flex items-center gap-3 rounded-2xl border border-stone-200 p-3 hover:bg-stone-50"><input type="checkbox" wire:model="socioeconomicForm.has_land_asset" class="rounded border-stone-300 text-emerald-600"><span class="text-sm font-semibold text-stone-800">Memiliki Aset Tanah/Kebun</span></label>
+                            <label class="flex items-center gap-3 rounded-2xl border border-stone-200 p-3 hover:bg-stone-50"><input type="checkbox" wire:model="socioeconomicForm.has_vehicle_asset" class="rounded border-stone-300 text-emerald-600"><span class="text-sm font-semibold text-stone-800">Memiliki Kendaraan Bermotor</span></label>
+                            <label class="flex items-center gap-3 rounded-2xl border border-stone-200 p-3 hover:bg-stone-50"><input type="checkbox" wire:model="socioeconomicForm.has_business_asset" class="rounded border-stone-300 text-emerald-600"><span class="text-sm font-semibold text-stone-800">Memiliki Usaha / UMKM</span></label>
+                            <label><span class="mb-2 block text-sm font-bold text-stone-700">Jumlah Tempat Usaha</span><x-input type="number" min="0" wire:model="socioeconomicForm.business_count" placeholder="0" /></label>
+                            <div class="flex flex-col gap-2">
+                                <label class="flex items-center gap-3 rounded-2xl border border-stone-200 p-3 hover:bg-stone-50"><input type="checkbox" wire:model="socioeconomicForm.has_bank_account" class="rounded border-stone-300 text-emerald-600"><span class="text-sm font-semibold text-stone-800">Memiliki Rekening Bank</span></label>
+                                <label class="flex items-center gap-3 rounded-2xl border border-stone-200 p-3 hover:bg-stone-50"><input type="checkbox" wire:model="socioeconomicForm.has_npwp" class="rounded border-stone-300 text-emerald-600"><span class="text-sm font-semibold text-stone-800">Memiliki NPWP Pribadi/Keluarga</span></label>
+                            </div>
+                        </div>
+                    </section>
                     <section class="rounded-3xl border border-stone-100 p-4 sm:p-5"><h4 class="mb-4 font-bold text-stone-800">Kesehatan dan Catatan</h4><div class="grid gap-4"><label><span class="mb-2 block text-sm font-bold text-stone-700">Kondisi/Kebutuhan Kesehatan Keluarga</span><x-textarea rows="2" wire:model="socioeconomicForm.health_notes" /></label><label><span class="mb-2 block text-sm font-bold text-stone-700">Catatan Tambahan</span><x-textarea rows="2" wire:model="socioeconomicForm.notes" /></label></div></section>
                 </div>
                 <div class="flex flex-wrap items-center justify-between gap-3 border-t border-stone-100 p-5"><p class="text-xs text-stone-400">Data ini menjadi bukti pendukung. Status kemiskinan tetap ditetapkan melalui Data Khusus.</p><div class="flex gap-3"><x-button variant="secondary" wire:click="closeSocioeconomicProfile">Batal</x-button><x-button type="submit" variant="primary" wire:loading.attr="disabled" wire:target="saveSocioeconomicProfile">Simpan Data Dasar</x-button></div></div>
@@ -449,11 +711,319 @@
             <form wire:submit="saveLocation">
                 <header class="flex items-start justify-between gap-4 border-b border-stone-100 p-5 sm:p-6"><div><p class="text-xs font-bold uppercase tracking-[0.15em] text-emerald-700">GIS Keluarga</p><h3 class="mt-1 text-xl font-bold text-stone-900">Catat Koordinat Rumah</h3><p class="mt-1 text-sm text-stone-500">Klik lokasi pada peta atau geser penanda. Data lokasi disimpan privat.</p></div><button type="button" wire:click="closeLocationForm" class="grid h-9 w-9 place-items-center rounded-xl text-stone-400 hover:bg-stone-100"><x-icon name="close" /></button></header>
                 <div class="max-h-[72vh] space-y-5 overflow-y-auto p-5 sm:p-6">
-                    <div wire:key="family-card-map-editor-{{ $detailCard->uid }}" x-data="leafletCoordinatePicker({ latitude: $wire.entangle('locationForm.latitude').live, longitude: $wire.entangle('locationForm.longitude').live, editable: true, useBrowserLocation: true, tileUrl: {{ Illuminate\Support\Js::from(config('administration.maps.tile_url')) }}, attribution: {{ Illuminate\Support\Js::from(config('administration.maps.attribution')) }}, defaultLatitude: {{ config('administration.maps.default_latitude') }}, defaultLongitude: {{ config('administration.maps.default_longitude') }}, defaultZoom: {{ config('administration.maps.default_zoom') }} })" class="overflow-hidden rounded-3xl border border-stone-200"><div x-ref="map" wire:ignore class="h-[27rem] w-full bg-stone-100"></div></div>
+                    @php $cardEditorMapOptions = \App\Support\MapConfiguration::options(auth()->user(), $detailCard->village, $detailCard->address, ['editable' => true, 'selectionZoom' => 16]); @endphp
+                    <div wire:key="family-card-map-editor-{{ $detailCard->uid }}" x-data="leafletCoordinatePicker({ ...{{ Illuminate\Support\Js::from($cardEditorMapOptions) }}, latitude: $wire.entangle('locationForm.latitude').live, longitude: $wire.entangle('locationForm.longitude').live, editable: true })" class="space-y-3">
+                        <div class="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-stone-200 bg-stone-50/80 p-3">
+                            <div class="flex flex-wrap items-center gap-1.5 text-xs">
+                                <span class="text-[11px] font-bold text-stone-500 uppercase tracking-wider mr-1">Fokus Cepat:</span>
+                                <button type="button" @click="flyTo(-2.0558, 119.2941, 15)" class="rounded-lg border border-stone-200 bg-white px-2.5 py-1 text-xs font-semibold text-stone-700 hover:bg-emerald-50 hover:text-emerald-700 hover:border-emerald-300 transition shadow-sm">📍 Topoyo</button>
+                                <button type="button" @click="flyTo(-2.0864, 119.3400, 15)" class="rounded-lg border border-stone-200 bg-white px-2.5 py-1 text-xs font-semibold text-stone-700 hover:bg-emerald-50 hover:text-emerald-700 hover:border-emerald-300 transition shadow-sm">📍 Tobadak</button>
+                                <button type="button" @click="flyTo(-2.1481, 119.2312, 14)" class="rounded-lg border border-stone-200 bg-white px-2.5 py-1 text-xs font-semibold text-stone-700 hover:bg-emerald-50 hover:text-emerald-700 hover:border-emerald-300 transition shadow-sm">📍 Budong-Budong</button>
+                                <button type="button" @click="flyTo(-2.2743, 119.2891, 14)" class="rounded-lg border border-stone-200 bg-white px-2.5 py-1 text-xs font-semibold text-stone-700 hover:bg-emerald-50 hover:text-emerald-700 hover:border-emerald-300 transition shadow-sm">📍 Pangale</button>
+                                <button type="button" @click="flyTo(-1.8392, 119.4674, 14)" class="rounded-lg border border-stone-200 bg-white px-2.5 py-1 text-xs font-semibold text-stone-700 hover:bg-emerald-50 hover:text-emerald-700 hover:border-emerald-300 transition shadow-sm">📍 Karossa</button>
+                                <button type="button" @click="useCurrentLocation()" class="rounded-lg border border-stone-200 bg-white px-2.5 py-1 text-xs font-semibold text-stone-700 hover:bg-emerald-50 hover:text-emerald-700 hover:border-emerald-300 transition shadow-sm" title="Gunakan GPS perangkat">🧭 GPS Saya</button>
+                            </div>
+                            <span class="text-xs text-stone-500 font-medium">Gunakan kotak cari di sudut peta untuk mencari jalan spesifik.</span>
+                        </div>
+                        <div class="overflow-hidden rounded-3xl border border-stone-200">
+                            <div x-ref="map" wire:ignore class="h-[27rem] w-full bg-stone-100"></div>
+                        </div>
+                    </div>
                     <p class="text-xs text-stone-500">Peta dasar berasal dari OpenStreetMap dan membutuhkan internet. Koordinat lama tetap tersimpan dalam riwayat.</p>
                     <div class="grid gap-4 sm:grid-cols-2"><label><span class="mb-1 block text-sm font-bold text-stone-700">Latitude</span><x-input wire:model.live.debounce.400ms="locationForm.latitude" inputmode="decimal" />@error('locationForm.latitude')<span class="mt-1 block text-xs font-semibold text-rose-600">{{ $message }}</span>@enderror</label><label><span class="mb-1 block text-sm font-bold text-stone-700">Longitude</span><x-input wire:model.live.debounce.400ms="locationForm.longitude" inputmode="decimal" />@error('locationForm.longitude')<span class="mt-1 block text-xs font-semibold text-rose-600">{{ $message }}</span>@enderror</label><label class="sm:col-span-2"><span class="mb-1 block text-sm font-bold text-stone-700">Catatan</span><x-textarea wire:model="locationForm.notes" rows="2" />@error('locationForm.notes')<span class="mt-1 block text-xs font-semibold text-rose-600">{{ $message }}</span>@enderror</label></div>
                 </div>
                 <footer class="flex flex-col gap-3 border-t border-stone-100 p-5 sm:flex-row sm:items-center"><p class="flex-1 text-xs text-stone-400">Koordinat sebelumnya tetap tersimpan dalam riwayat.</p><div class="flex justify-end gap-2"><x-button type="button" variant="secondary" wire:click="closeLocationForm">Batal</x-button><x-button type="submit" wire:loading.attr="disabled" wire:target="saveLocation">Simpan Koordinat</x-button></div></footer>
+            </form>
+        </x-modal>
+    @endif
+
+    @if ($importModalOpen)
+        <x-modal maxWidth="max-w-2xl">
+            <form wire:submit="executeImport">
+                <div class="flex items-start justify-between border-b border-stone-100 p-5 sm:p-6">
+                    <div>
+                        <p class="text-xs font-bold uppercase tracking-[0.15em] text-emerald-700">Impor Massal DDK</p>
+                        <h3 class="mt-1 text-xl font-bold text-stone-900">Impor Data Dasar Keluarga (Excel)</h3>
+                        <p class="mt-1 text-sm text-stone-500">Unggah berkas spreadsheet untuk memperbarui data KK, anggota keluarga, sanitasi, profil ekonomi, KB, dan ketahanan.</p>
+                    </div>
+                    <button type="button" wire:click="closeImportModal" class="grid h-9 w-9 place-items-center rounded-xl text-stone-400 hover:bg-stone-100">
+                        <x-icon name="close" />
+                    </button>
+                </div>
+                <div class="max-h-[68vh] space-y-5 overflow-y-auto p-5 sm:p-6">
+                    <div class="rounded-2xl border border-emerald-100 bg-emerald-50/60 p-4 text-sm leading-6 text-emerald-900">
+                        <div class="flex items-start gap-3">
+                            <x-icon name="download" class="mt-0.5 h-5 w-5 flex-shrink-0 text-emerald-700" />
+                            <div>
+                                <p class="font-bold">Gunakan Format Template Resmi DDK</p>
+                                <p class="mt-0.5 text-xs text-emerald-800">
+                                    Pastikan susunan kolom sesuai dengan template Excel yang disediakan agar seluruh indikator DDK (209 field) tervalidasi dengan benar.
+                                </p>
+                                <div class="mt-3">
+                                    <x-button variant="soft" size="sm" :href="route('family-cards.import-template')">
+                                        <x-icon name="download" class="h-4 w-4" /> Unduh Template Excel DDK (.xlsx)
+                                    </x-button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="space-y-2">
+                        <label class="block text-sm font-bold text-stone-700">Pilih Berkas Excel (.xlsx / .xls)</label>
+                        <input type="file" wire:model="importFile" accept=".xlsx,.xls" class="block w-full cursor-pointer rounded-2xl border border-stone-200 bg-white p-3 text-sm font-medium text-stone-600 file:mr-4 file:cursor-pointer file:rounded-xl file:border-0 file:bg-emerald-50 file:px-4 file:py-2 file:font-bold file:text-emerald-700">
+                        <div wire:loading wire:target="importFile" class="text-xs font-semibold text-emerald-700">
+                            Mengunggah berkas... mohon tunggu.
+                        </div>
+                        @error('importFile')
+                            <span class="mt-1 block text-sm font-semibold text-rose-600">{{ $message }}</span>
+                        @enderror
+                    </div>
+
+                    <div class="rounded-2xl border border-stone-100 bg-stone-50 p-4 text-xs text-stone-500">
+                        <p class="font-bold text-stone-700">Ketentuan Impor Mandiri (Standalone):</p>
+                        <ul class="mt-1 list-inside list-disc space-y-1">
+                            <li>Nomor KK dan NIK harus berupa 16 digit angka valid.</li>
+                            <li>Data baris dengan No. KK yang sama akan digabungkan dalam 1 Kartu Keluarga.</li>
+                            <li>Baris dengan hubungan "KEPALA KELUARGA" akan ditetapkan sebagai kepala keluarga.</li>
+                            <li>Data profil ekonomi, rumah/sanitasi, KB, dan ketahanan keluarga otomatis dibuat/diperbarui.</li>
+                            <li>Maksimal ukuran berkas: 10 MB.</li>
+                        </ul>
+                    </div>
+                </div>
+                <div class="flex justify-end gap-3 border-t border-stone-100 p-5">
+                    <x-button variant="secondary" wire:click="closeImportModal">Batal</x-button>
+                    <x-button type="submit" variant="primary" wire:loading.attr="disabled" wire:target="executeImport,importFile">
+                        <x-icon name="file" class="h-4 w-4" /> Mulai Proses Impor
+                    </x-button>
+                </div>
+            </form>
+        </x-modal>
+    @endif
+
+    @if ($kbModalOpen && $detailCard)
+        <x-modal maxWidth="max-w-2xl">
+            <form wire:submit="saveKb">
+                <div class="flex items-start justify-between border-b border-stone-100 p-5 sm:p-6">
+                    <div>
+                        <p class="text-xs font-bold uppercase tracking-[0.15em] text-emerald-700">Keluarga Berencana (KB)</p>
+                        <h3 class="mt-1 text-xl font-bold text-stone-900">Catat Data KB & PUS</h3>
+                        <p class="mt-1 text-sm text-stone-500">KK {{ $detailCard->number }} — {{ $detailCard->headResident?->name ?? 'Tanpa Kepala KK' }}</p>
+                    </div>
+                    <button type="button" wire:click="closeKbModal" class="grid h-9 w-9 place-items-center rounded-xl text-stone-400 hover:bg-stone-100">
+                        <x-icon name="close" />
+                    </button>
+                </div>
+                <div class="max-h-[68vh] space-y-5 overflow-y-auto p-5 sm:p-6">
+                    <div class="grid gap-4 sm:grid-cols-2">
+                        <label>
+                            <span class="mb-2 block text-sm font-bold text-stone-700">Pasangan Usia Subur (PUS)?</span>
+                            <x-select wire:model.live="kbForm.is_pus">
+                                <option value="1">Ya (PUS)</option>
+                                <option value="0">Bukan PUS</option>
+                            </x-select>
+                            @error('kbForm.is_pus')<span class="mt-1 block text-sm font-semibold text-rose-600">{{ $message }}</span>@enderror
+                        </label>
+                        <label>
+                            <span class="mb-2 block text-sm font-bold text-stone-700">Peserta KB Aktif?</span>
+                            <x-select wire:model.live="kbForm.is_acceptor">
+                                <option value="1">Ya (Akseptor Aktif)</option>
+                                <option value="0">Bukan Akseptor</option>
+                            </x-select>
+                            @error('kbForm.is_acceptor')<span class="mt-1 block text-sm font-semibold text-rose-600">{{ $message }}</span>@enderror
+                        </label>
+
+                        @if(!empty($kbForm['is_acceptor']))
+                            <label>
+                                <span class="mb-2 block text-sm font-bold text-stone-700">Jenis Kontrasepsi</span>
+                                <x-select wire:model="kbForm.contraceptive_type">
+                                    <option value="SUNTIK">Suntik</option>
+                                    <option value="PIL">Pil</option>
+                                    <option value="IUD">IUD / Spiral</option>
+                                    <option value="IMPLANT">Implan / Susuk</option>
+                                    <option value="MOW">MOW (Steril Wanita)</option>
+                                    <option value="MOP">MOP (Steril Pria)</option>
+                                    <option value="KONDOM">Kondom</option>
+                                    <option value="TRADISIONAL">Tradisional</option>
+                                    <option value="LAINNYA">Lainnya</option>
+                                </x-select>
+                                @error('kbForm.contraceptive_type')<span class="mt-1 block text-sm font-semibold text-rose-600">{{ $message }}</span>@enderror
+                            </label>
+                            <label>
+                                <span class="mb-2 block text-sm font-bold text-stone-700">Tanggal Pelayanan Terakhir</span>
+                                <x-input type="date" wire:model="kbForm.service_date" />
+                                @error('kbForm.service_date')<span class="mt-1 block text-sm font-semibold text-rose-600">{{ $message }}</span>@enderror
+                            </label>
+                            <label class="sm:col-span-2">
+                                <span class="mb-2 block text-sm font-bold text-stone-700">Tempat Pelayanan KB</span>
+                                <x-input wire:model="kbForm.service_place" placeholder="Contoh: Puskesmas, Praktik Bidan, Poskesdes" />
+                                @error('kbForm.service_place')<span class="mt-1 block text-sm font-semibold text-rose-600">{{ $message }}</span>@enderror
+                            </label>
+                        @endif
+
+                        <label>
+                            <span class="mb-2 block text-sm font-bold text-stone-700">Jumlah Anak Hidup</span>
+                            <x-input type="number" min="0" max="30" wire:model="kbForm.living_children_count" />
+                            @error('kbForm.living_children_count')<span class="mt-1 block text-sm font-semibold text-rose-600">{{ $message }}</span>@enderror
+                        </label>
+                        <label>
+                            <span class="mb-2 block text-sm font-bold text-stone-700">Jumlah Anak Meninggal</span>
+                            <x-input type="number" min="0" max="30" wire:model="kbForm.deceased_children_count" />
+                            @error('kbForm.deceased_children_count')<span class="mt-1 block text-sm font-semibold text-rose-600">{{ $message }}</span>@enderror
+                        </label>
+                        <label>
+                            <span class="mb-2 block text-sm font-bold text-stone-700">Usia Perkawinan Pertama (Tahun)</span>
+                            <x-input type="number" min="10" max="70" wire:model="kbForm.first_marriage_age" placeholder="Opsional (misal: 21)" />
+                            @error('kbForm.first_marriage_age')<span class="mt-1 block text-sm font-semibold text-rose-600">{{ $message }}</span>@enderror
+                        </label>
+                        <label>
+                            <span class="mb-2 block text-sm font-bold text-stone-700">Tanggal Pendataan</span>
+                            <x-input type="date" wire:model="kbForm.assessed_at" />
+                            @error('kbForm.assessed_at')<span class="mt-1 block text-sm font-semibold text-rose-600">{{ $message }}</span>@enderror
+                        </label>
+                        <label class="sm:col-span-2">
+                            <span class="mb-2 block text-sm font-bold text-stone-700">Catatan KB</span>
+                            <x-textarea rows="2" wire:model="kbForm.notes" placeholder="Catatan khusus kondisi KB atau alasan tidak ber-KB" />
+                            @error('kbForm.notes')<span class="mt-1 block text-sm font-semibold text-rose-600">{{ $message }}</span>@enderror
+                        </label>
+                    </div>
+                </div>
+                <div class="flex justify-end gap-3 border-t border-stone-100 p-5">
+                    <x-button variant="secondary" wire:click="closeKbModal">Batal</x-button>
+                    <x-button type="submit" variant="primary" wire:loading.attr="disabled" wire:target="saveKb">Simpan Data KB</x-button>
+                </div>
+            </form>
+        </x-modal>
+    @endif
+
+    @if ($resilienceModalOpen && $detailCard)
+        <x-modal maxWidth="max-w-2xl">
+            <form wire:submit="saveResilience">
+                <div class="flex items-start justify-between border-b border-stone-100 p-5 sm:p-6">
+                    <div>
+                        <p class="text-xs font-bold uppercase tracking-[0.15em] text-emerald-700">Ketahanan & Kesejahteraan</p>
+                        <h3 class="mt-1 text-xl font-bold text-stone-900">Catat Ketahanan Keluarga</h3>
+                        <p class="mt-1 text-sm text-stone-500">KK {{ $detailCard->number }} — {{ $detailCard->headResident?->name ?? 'Tanpa Kepala KK' }}</p>
+                    </div>
+                    <button type="button" wire:click="closeResilienceModal" class="grid h-9 w-9 place-items-center rounded-xl text-stone-400 hover:bg-stone-100">
+                        <x-icon name="close" />
+                    </button>
+                </div>
+                <div class="max-h-[68vh] space-y-5 overflow-y-auto p-5 sm:p-6">
+                    <div class="grid gap-4 sm:grid-cols-2">
+                        <label class="sm:col-span-2">
+                            <span class="mb-2 block text-sm font-bold text-stone-700">Tahapan Kesejahteraan Keluarga (BKKBN)</span>
+                            <x-select wire:model="resilienceForm.welfare_category">
+                                <option value="PRA_SEJAHTERA">Pra Sejahtera</option>
+                                <option value="SEJAHTERA_I">Keluarga Sejahtera I</option>
+                                <option value="SEJAHTERA_II">Keluarga Sejahtera II</option>
+                                <option value="SEJAHTERA_III">Keluarga Sejahtera III</option>
+                                <option value="SEJAHTERA_III_PLUS">Keluarga Sejahtera III Plus</option>
+                            </x-select>
+                            @error('resilienceForm.welfare_category')<span class="mt-1 block text-sm font-semibold text-rose-600">{{ $message }}</span>@enderror
+                        </label>
+                    </div>
+
+                    <div>
+                        <p class="text-sm font-bold text-stone-700">Partisipasi Program Poktan (BKKBN)</p>
+                        <p class="text-xs text-stone-500">Centang program pembinaan ketahanan yang aktif diikuti oleh anggota keluarga ini:</p>
+                        <div class="mt-3 grid gap-2 sm:grid-cols-2">
+                            <label class="flex items-center gap-3 rounded-2xl border border-stone-200 p-3 hover:bg-stone-50">
+                                <input type="checkbox" wire:model="resilienceForm.joins_bkb" class="rounded border-stone-300 text-emerald-600">
+                                <div>
+                                    <span class="block text-sm font-bold text-stone-800">BKB</span>
+                                    <span class="text-xs text-stone-500">Bina Keluarga Balita</span>
+                                </div>
+                            </label>
+                            <label class="flex items-center gap-3 rounded-2xl border border-stone-200 p-3 hover:bg-stone-50">
+                                <input type="checkbox" wire:model="resilienceForm.joins_bkr" class="rounded border-stone-300 text-emerald-600">
+                                <div>
+                                    <span class="block text-sm font-bold text-stone-800">BKR</span>
+                                    <span class="text-xs text-stone-500">Bina Keluarga Remaja</span>
+                                </div>
+                            </label>
+                            <label class="flex items-center gap-3 rounded-2xl border border-stone-200 p-3 hover:bg-stone-50">
+                                <input type="checkbox" wire:model="resilienceForm.joins_bkl" class="rounded border-stone-300 text-emerald-600">
+                                <div>
+                                    <span class="block text-sm font-bold text-stone-800">BKL</span>
+                                    <span class="text-xs text-stone-500">Bina Keluarga Lansia</span>
+                                </div>
+                            </label>
+                            <label class="flex items-center gap-3 rounded-2xl border border-stone-200 p-3 hover:bg-stone-50">
+                                <input type="checkbox" wire:model="resilienceForm.joins_uppka" class="rounded border-stone-300 text-emerald-600">
+                                <div>
+                                    <span class="block text-sm font-bold text-stone-800">UPPKA</span>
+                                    <span class="text-xs text-stone-500">Peningkatan Pendapatan Akseptor</span>
+                                </div>
+                            </label>
+                            <label class="flex items-center gap-3 rounded-2xl border border-stone-200 p-3 hover:bg-stone-50 sm:col-span-2">
+                                <input type="checkbox" wire:model="resilienceForm.joins_pik_r" class="rounded border-stone-300 text-emerald-600">
+                                <div>
+                                    <span class="block text-sm font-bold text-stone-800">PIK-R</span>
+                                    <span class="text-xs text-stone-500">Pusat Informasi & Konseling Remaja</span>
+                                </div>
+                            </label>
+                        </div>
+                    </div>
+
+                    <div class="border-t border-stone-100 pt-4">
+                        <p class="text-sm font-bold text-stone-700">Dimensi Ketahanan Keluarga</p>
+                        <div class="mt-3 grid gap-4 sm:grid-cols-2">
+                            <label>
+                                <span class="mb-2 block text-xs font-bold text-stone-600">Ketahanan Ekonomi</span>
+                                <x-select wire:model="resilienceForm.economic_resilience_status">
+                                    <option value="BAIK">Baik / Mandiri</option>
+                                    <option value="CUKUP">Cukup / Rentan Ringan</option>
+                                    <option value="KURANG">Kurang / Rentan Berat</option>
+                                </x-select>
+                                @error('resilienceForm.economic_resilience_status')<span class="mt-1 block text-sm font-semibold text-rose-600">{{ $message }}</span>@enderror
+                            </label>
+                            <label>
+                                <span class="mb-2 block text-xs font-bold text-stone-600">Ketahanan Sosial</span>
+                                <x-select wire:model="resilienceForm.social_resilience_status">
+                                    <option value="BAIK">Baik / Harmonis</option>
+                                    <option value="CUKUP">Cukup</option>
+                                    <option value="KURANG">Kurang / Terisolir</option>
+                                </x-select>
+                                @error('resilienceForm.social_resilience_status')<span class="mt-1 block text-sm font-semibold text-rose-600">{{ $message }}</span>@enderror
+                            </label>
+                            <label>
+                                <span class="mb-2 block text-xs font-bold text-stone-600">Ketahanan Psikologis</span>
+                                <x-select wire:model="resilienceForm.psychological_resilience_status">
+                                    <option value="BAIK">Baik / Stabil</option>
+                                    <option value="CUKUP">Cukup</option>
+                                    <option value="KURANG">Kurang / Konflik</option>
+                                </x-select>
+                                @error('resilienceForm.psychological_resilience_status')<span class="mt-1 block text-sm font-semibold text-rose-600">{{ $message }}</span>@enderror
+                            </label>
+                            <label>
+                                <span class="mb-2 block text-xs font-bold text-stone-600">Ketahanan Lingkungan</span>
+                                <x-select wire:model="resilienceForm.environmental_resilience_status">
+                                    <option value="BAIK">Baik / Sehat & Bersih</option>
+                                    <option value="CUKUP">Cukup</option>
+                                    <option value="KURANG">Kurang / Kumuh & Rawan</option>
+                                </x-select>
+                                @error('resilienceForm.environmental_resilience_status')<span class="mt-1 block text-sm font-semibold text-rose-600">{{ $message }}</span>@enderror
+                            </label>
+                        </div>
+                    </div>
+
+                    <div class="grid gap-4 sm:grid-cols-2">
+                        <label>
+                            <span class="mb-2 block text-sm font-bold text-stone-700">Tanggal Penilaian</span>
+                            <x-input type="date" wire:model="resilienceForm.assessed_at" />
+                            @error('resilienceForm.assessed_at')<span class="mt-1 block text-sm font-semibold text-rose-600">{{ $message }}</span>@enderror
+                        </label>
+                        <label class="sm:col-span-2">
+                            <span class="mb-2 block text-sm font-bold text-stone-700">Catatan Ketahanan</span>
+                            <x-textarea rows="2" wire:model="resilienceForm.resilience_notes" placeholder="Catatan tambahan kondisi ketahanan atau intervensi yang dibutuhkan" />
+                            @error('resilienceForm.resilience_notes')<span class="mt-1 block text-sm font-semibold text-rose-600">{{ $message }}</span>@enderror
+                        </label>
+                    </div>
+                </div>
+                <div class="flex justify-end gap-3 border-t border-stone-100 p-5">
+                    <x-button variant="secondary" wire:click="closeResilienceModal">Batal</x-button>
+                    <x-button type="submit" variant="primary" wire:loading.attr="disabled" wire:target="saveResilience">Simpan Data Ketahanan</x-button>
+                </div>
             </form>
         </x-modal>
     @endif

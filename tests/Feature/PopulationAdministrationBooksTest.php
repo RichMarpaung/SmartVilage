@@ -37,6 +37,8 @@ class PopulationAdministrationBooksTest extends TestCase
         $operator = $this->activate('operator_desa');
 
         Livewire::test(Dashboard::class)
+            ->assertSee('Buku Desa')
+            ->call('showPage', 'village_books')
             ->assertSee('Buku Administrasi Penduduk')
             ->call('showPage', 'population_administration_books')
             ->assertSet('activePage', 'population_administration_books')

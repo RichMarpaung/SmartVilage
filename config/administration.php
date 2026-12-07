@@ -12,8 +12,8 @@ return [
     'maps' => [
         'tile_url' => env('MAP_TILE_URL', 'https://tile.openstreetmap.org/{z}/{x}/{y}.png'),
         'attribution' => env('MAP_ATTRIBUTION', '&copy; OpenStreetMap contributors'),
-        'default_latitude' => (float) env('MAP_DEFAULT_LATITUDE', -2.5),
-        'default_longitude' => (float) env('MAP_DEFAULT_LONGITUDE', 118),
-        'default_zoom' => (int) env('MAP_DEFAULT_ZOOM', 5),
+        'default_latitude' => (float) env('MAP_DEFAULT_LATITUDE', -2.0864),
+        'default_longitude' => (float) env('MAP_DEFAULT_LONGITUDE', 119.3175),
+        'default_zoom' => (int) env('MAP_DEFAULT_ZOOM', 13),
     ],
 ];

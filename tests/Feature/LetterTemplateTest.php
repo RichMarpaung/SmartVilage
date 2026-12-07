@@ -67,7 +67,7 @@ class LetterTemplateTest extends TestCase
                 ->set('contentForm.closing', 'Diterbitkan di {desa} pada {tanggal}.')->call('saveContentTemplate')->assertHasNoErrors();
         }
         $setting = VillageLetterSetting::where('village_id', $operator->scope_id)->firstOrFail();
-        $this->assertCount(4, $setting->letter_templates);
+        $this->assertCount(count(LetterTemplate::TYPES), $setting->letter_templates);
         $presentation = app(VillageLetterPresentation::class)->for($this->birth($operator));
         $this->assertSame('SURAT BIRTH', $presentation['content_template']['title']);
         $this->assertStringContainsString($presentation['village'], $presentation['content_template']['opening']);

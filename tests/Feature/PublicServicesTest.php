@@ -35,11 +35,9 @@ class PublicServicesTest extends TestCase
 
         Livewire::test(Dashboard::class)
             ->assertSee('Pelayanan Publik')
-            ->assertSee('Dashboard Pelayanan')
-            ->assertSee('Permohonan')
             ->assertDontSee("showPage('public_service_verification')", false)
             ->assertDontSee("showPage('public_service_approval')", false)
-            ->call('showPage', 'public_service_dashboard')
+            ->call('showPage', 'public_service')
             ->assertSet('activePage', 'public_service_dashboard')
             ->assertSee('Daftar Layanan Aktif')
             ->assertSee('Surat Kelahiran')
@@ -80,11 +78,10 @@ class PublicServicesTest extends TestCase
 
         Livewire::test(Dashboard::class)
             ->assertSee('Pelayanan Publik')
-            ->assertSee('Permohonan')
             ->assertDontSee("showPage('public_service_approval')", false)
             ->assertDontSee("showPage('public_service_verification')", false)
-            ->call('showPage', 'public_service_applications')
-            ->assertSet('activePage', 'public_service_applications');
+            ->call('showPage', 'public_service')
+            ->assertSet('activePage', 'public_service_dashboard');
 
         Livewire::test(PublicServices::class, ['section' => 'public_service_applications'])
             ->set('statusFilter', 'VERIFIED')

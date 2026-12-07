@@ -142,6 +142,97 @@ class ExecutiveSummaryTest extends TestCase
             ->call('selectVillage', Village::firstOrFail()->id)->assertForbidden();
     }
 
+    public function test_demographics_breakdown_charts_include_age_education_income_and_social_data(): void
+    {
+        $user = $this->activate('operator_desa', 'village');
+        $outside = Village::where('id', '!=', $user->scope_id)->firstOrFail();
+
+        Resident::create([
+            'nik' => '7601010101180091',
+            'family_card_number' => '7601010101000091',
+            'full_name' => 'Pelajar Uji',
+            'gender' => 'FEMALE',
+            'birth_place' => 'Topoyo',
+            'birth_date' => '2012-05-10',
+            'current_address' => 'Jl. Poros Topoyo',
+            'education' => 'JUNIOR_HIGH',
+            'employment_status' => 'STUDENT',
+            'monthly_income' => 0,
+            'marital_status' => 'SINGLE',
+            'religion' => 'ISLAM',
+            'bpjs_status' => 'PBI',
+            'has_scholarship' => true,
+            'has_disability' => false,
+            'village_id' => $user->scope_id,
+            'verification_status' => 'VERIFIED',
+            'life_status' => 'ALIVE',
+        ]);
+
+        Resident::create([
+            'nik' => '7601010101900092',
+            'family_card_number' => '7601010101000092',
+            'full_name' => 'Pekerja Uji',
+            'gender' => 'MALE',
+            'birth_place' => 'Topoyo',
+            'birth_date' => '1990-02-15',
+            'current_address' => 'Jl. Poros Topoyo',
+            'education' => 'BACHELOR',
+            'employment_status' => 'EMPLOYED',
+            'monthly_income' => 3500000,
+            'marital_status' => 'MARRIED',
+            'religion' => 'PROTESTANT',
+            'bpjs_status' => 'NON_PBI',
+            'has_scholarship' => false,
+            'has_disability' => true,
+            'village_id' => $user->scope_id,
+            'verification_status' => 'VERIFIED',
+            'life_status' => 'ALIVE',
+        ]);
+
+        // Outside village and pending residents must not leak into the village operator's breakdown
+        Resident::create([
+            'nik' => '7601010101850093',
+            'family_card_number' => '7601010101000093',
+            'full_name' => 'Luar Desa Uji',
+            'gender' => 'MALE',
+            'birth_place' => 'Topoyo',
+            'birth_date' => '1985-01-01',
+            'current_address' => 'Jl. Poros Luar Desa',
+            'education' => 'POSTGRADUATE',
+            'employment_status' => 'EMPLOYED',
+            'monthly_income' => 9000000,
+            'marital_status' => 'MARRIED',
+            'religion' => 'ISLAM',
+            'village_id' => $outside->id,
+            'verification_status' => 'VERIFIED',
+            'life_status' => 'ALIVE',
+        ]);
+
+        $component = Livewire::test(ExecutiveSummary::class)
+            ->assertSee('Grafik & Sebaran Kependudukan', escape: false)
+            ->assertSee('Sebaran Kelompok Umur')
+            ->assertSee('Pendidikan & Sekolah', escape: false)
+            ->assertSee('Sebaran Pendapatan Bulanan')
+            ->assertSee('Pekerjaan, Perkawinan & Sosial', escape: false);
+
+        $demo = $component->viewData('overview')['demographics'];
+
+        $this->assertNotEmpty($demo['ageGroups']);
+        $this->assertGreaterThanOrEqual(1, $demo['ageSummary']['schoolAgeCount']);
+        $this->assertGreaterThanOrEqual(1, $demo['educationSummary']['studentCount']);
+        $this->assertGreaterThanOrEqual(1, $demo['educationSummary']['scholarshipCount']);
+        $this->assertGreaterThanOrEqual(1, $demo['incomeSummary']['earnerCount']);
+        $this->assertGreaterThanOrEqual(1, $demo['disabilityCount']);
+
+        $bachelor = collect($demo['education'])->firstWhere('key', 'BACHELOR');
+        $this->assertNotNull($bachelor);
+        $this->assertGreaterThanOrEqual(1, $bachelor['count']);
+
+        $midHighIncome = collect($demo['income'])->firstWhere('key', '2_5m_to_5m');
+        $this->assertNotNull($midHighIncome);
+        $this->assertGreaterThanOrEqual(1, $midHighIncome['count']);
+    }
+
     private function activate(string $username, string $portal): User
     {
         $user = User::where('username', $username)->firstOrFail();

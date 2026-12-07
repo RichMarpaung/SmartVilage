@@ -47,7 +47,7 @@
         </div>
 
         <x-filter.bar>
-            <x-filter.tabs :options="['active' => 'Data Aktif', 'pending' => 'Menunggu', 'archived' => 'Arsip']" :value="$mode" property="mode" label="Status data penduduk" />
+            <x-filter.tabs :options="['active' => 'Data Aktif', 'pending' => 'Menunggu', 'deceased' => 'Meninggal', 'archived' => 'Arsip']" :value="$mode" property="mode" label="Status data penduduk" />
             <x-filter.summary :total="$table['total']" :from="$table['from']" :to="$table['to']" />
         </x-filter.bar>
 
@@ -70,7 +70,7 @@
         @endif
 
         <x-filter.bar layout="population" :class="!$showHamletFilter ? 'xl:!grid-cols-[minmax(16rem,1fr)_12rem_12rem]' : ''">
-            <x-filter.search wire:model.live.debounce.300ms="search" placeholder="Cari nama, NIK, atau nomor KK..." label="Cari penduduk" loading-target="search" />
+            <x-filter.search wire:model.live.debounce.500ms="search" placeholder="Cari nama, NIK, atau nomor KK..." label="Cari penduduk" loading-target="search" />
             <x-filter.select wire:model.live="genderFilter" label="Filter jenis kelamin">
                 <option value="">Semua gender</option>
                 <option value="MALE">Laki-laki</option>
@@ -89,9 +89,21 @@
                 <option value="PERMANENT">Tetap</option>
                 <option value="TEMPORARY">Sementara</option>
             </x-filter.select>
+            <x-filter.select wire:model.live="bpjsFilter" label="Filter BPJS">
+                <option value="">Semua BPJS</option>
+                <option value="has_bpjs">Punya BPJS</option>
+                <option value="PBI">BPJS PBI</option>
+                <option value="NON_PBI">BPJS Non-PBI</option>
+                <option value="no_bpjs">Tanpa BPJS</option>
+            </x-filter.select>
+            <x-filter.select wire:model.live="diseaseFilter" label="Filter riwayat penyakit">
+                <option value="">Semua kondisi</option>
+                <option value="has_disease">Ada Riwayat Penyakit</option>
+                <option value="healthy">Tanpa Riwayat Penyakit</option>
+            </x-filter.select>
         </x-filter.bar>
 
-        <div class="overflow-x-auto border-t border-stone-100 transition-opacity duration-200" wire:loading.class="pointer-events-none opacity-40" wire:target="search,mode,genderFilter,hamletFilter,residentStatusFilter,regionSearch,selectRegionFilter,resetRegionFilters,nextPage,previousPage">
+        <div class="overflow-x-auto border-t border-stone-100 transition-opacity duration-200" wire:loading.class="pointer-events-none opacity-40" wire:target="search,mode,genderFilter,hamletFilter,residentStatusFilter,bpjsFilter,diseaseFilter,regionSearch,selectRegionFilter,resetRegionFilters,nextPage,previousPage">
             <table class="min-w-full">
                 <thead>
                     <tr class="bg-stone-50/70 text-left">
@@ -99,6 +111,7 @@
                         <th class="px-5 py-3 text-xs font-bold uppercase tracking-[0.12em] text-stone-500">Penduduk</th>
                         <th class="px-5 py-3 text-xs font-bold uppercase tracking-[0.12em] text-stone-500">NIK / Nomor KK</th>
                         <th class="px-5 py-3 text-xs font-bold uppercase tracking-[0.12em] text-stone-500">Wilayah</th>
+                        <th class="px-5 py-3 text-xs font-bold uppercase tracking-[0.12em] text-stone-500">Kesehatan & BPJS</th>
                         <th class="px-5 py-3 text-xs font-bold uppercase tracking-[0.12em] text-stone-500">Status</th>
                         <th class="px-5 py-3 text-right text-xs font-bold uppercase tracking-[0.12em] text-stone-500">Aksi</th>
                     </tr>
@@ -107,15 +120,19 @@
                     @forelse ($table['rows'] as $resident)
                         @php
                             $pendingRequest = $resident->changeRequests->first();
-                            $statusLabel = $resident->trashed() ? 'Diarsipkan' : match ($resident->verification_status) {
-                                'PENDING' => 'Data Baru',
-                                'REJECTED' => 'Perlu Perbaikan',
-                                default => $pendingRequest ? match ($pendingRequest->type) {
-                                    'UPDATE' => 'Perubahan',
-                                    'ARCHIVE' => 'Pengarsipan',
-                                    default => 'Menunggu',
-                                } : 'Terverifikasi Desa',
-                            };
+                            $statusLabel = $resident->trashed()
+                                ? 'Diarsipkan'
+                                : ($resident->life_status === 'DECEASED'
+                                    ? 'Meninggal'
+                                    : match ($resident->verification_status) {
+                                        'PENDING' => 'Data Baru',
+                                        'REJECTED' => 'Perlu Perbaikan',
+                                        default => $pendingRequest ? match ($pendingRequest->type) {
+                                            'UPDATE' => 'Perubahan',
+                                            'ARCHIVE' => 'Pengarsipan',
+                                            default => 'Menunggu',
+                                        } : 'Terverifikasi Desa',
+                                    });
                             $statusClasses = $resident->trashed() || $resident->verification_status === 'REJECTED'
                                 ? 'bg-rose-50 text-rose-700 ring-rose-100'
                                 : ($pendingRequest || $resident->verification_status === 'PENDING'
@@ -127,7 +144,7 @@
                             <td class="px-5 py-3.5">
                                 <div class="flex items-center gap-3">
                                     @if ($resident->photo_path)
-                                        <img src="{{ route('residents.photo', $resident->uid) }}" alt="Foto {{ $resident->full_name }}" class="h-10 w-10 rounded-xl object-cover ring-1 ring-stone-200">
+                                        <img src="{{ route('residents.photo', $resident->uid) }}" alt="Foto {{ $resident->full_name }}" loading="lazy" class="h-10 w-10 rounded-xl object-cover ring-1 ring-stone-200">
                                     @else
                                         <span class="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-emerald-50 font-bold text-emerald-700 ring-1 ring-emerald-100">{{ strtoupper(substr($resident->full_name, 0, 1)) }}</span>
                                     @endif
@@ -146,8 +163,40 @@
                                 <p class="mt-0.5 text-xs text-stone-400">{{ $resident->village?->district?->name ?? 'Kecamatan belum diisi' }} · {{ $resident->village?->district?->regency?->name ?? 'Kabupaten belum diisi' }}</p>
                                 <p class="mt-0.5 text-xs text-stone-400">{{ $resident->neighborhoodUnit ? 'RT '.$resident->neighborhoodUnit->rt.' / RW '.$resident->neighborhoodUnit->rw : 'RT/RW belum diisi' }}</p>
                             </td>
+                            <td class="px-5 py-3.5 text-sm font-medium text-stone-700">
+                                <div class="flex flex-wrap items-center gap-1.5">
+                                    @if ($resident->bpjs_number || ($resident->bpjs_status && $resident->bpjs_status !== 'TIDAK_ADA'))
+                                        <span class="inline-flex items-center rounded-lg {{ $resident->bpjs_status === 'PBI' ? 'bg-amber-50 text-amber-700 ring-amber-100' : 'bg-emerald-50 text-emerald-700 ring-emerald-100' }} px-2 py-0.5 text-xs font-bold ring-1">
+                                            BPJS {{ $resident->bpjs_status ?? 'AKTIF' }}
+                                        </span>
+                                        @if ($resident->bpjs_number)
+                                            <span class="font-mono text-xs tabular-nums text-stone-600">{{ $resident->bpjs_number }}</span>
+                                        @endif
+                                    @else
+                                        <span class="inline-flex items-center rounded-lg bg-stone-100 px-2 py-0.5 text-xs font-medium text-stone-400">Tanpa BPJS</span>
+                                    @endif
+                                </div>
+                                @if ($resident->chronic_disease)
+                                    <p class="mt-1 flex items-center gap-1 text-xs font-semibold text-rose-700">
+                                        <x-icon name="heart" class="h-3.5 w-3.5 shrink-0 text-rose-500" />
+                                        <span class="truncate max-w-[13rem]" title="{{ $resident->chronic_disease }}">{{ $resident->chronic_disease }}</span>
+                                    </p>
+                                @else
+                                    <p class="mt-0.5 text-xs text-stone-400">Tidak ada riwayat penyakit</p>
+                                @endif
+                                @if ($resident->healthcare_facility)
+                                    <p class="mt-0.5 text-[0.7rem] text-stone-400 truncate max-w-[13rem]" title="{{ $resident->healthcare_facility }}">{{ $resident->healthcare_facility }}</p>
+                                @endif
+                            </td>
                             <td class="px-5 py-3.5">
-                                <x-workflow-status :status="$pendingRequest ? $pendingRequest->status : $resident->verification_status" :context="$pendingRequest ? 'population_change' : 'resident_verification'" :label="$statusLabel" />
+                                @if ($resident->life_status === 'DECEASED' && ! $resident->trashed())
+                                    <span class="inline-flex items-center gap-1.5 rounded-full bg-stone-200 px-3 py-1 text-xs font-bold text-stone-700 ring-1 ring-stone-300">
+                                        <span class="h-1.5 w-1.5 rounded-full bg-stone-500"></span>
+                                        Meninggal
+                                    </span>
+                                @else
+                                    <x-workflow-status :status="$pendingRequest ? $pendingRequest->status : $resident->verification_status" :context="$pendingRequest ? 'population_change' : 'resident_verification'" :label="$statusLabel" />
+                                @endif
                             </td>
                             <td class="px-5 py-3.5">
                                 <div class="flex justify-end gap-2">
@@ -164,7 +213,7 @@
                                             <x-icon name="pencil" class="h-3.5 w-3.5" /> Edit
                                         </x-button>
                                     @endif
-                                    @if ($canDelete && ! $resident->trashed() && $resident->verification_status === 'VERIFIED' && ! $pendingRequest)
+                                    @if ($canDelete && ! $resident->trashed() && $resident->life_status === 'ALIVE' && $resident->verification_status === 'VERIFIED' && ! $pendingRequest)
                                         <x-confirm-dialog action="requestArchive('{{ $resident->uid }}')" title="Ajukan pengarsipan?" message="Data penduduk akan masuk ke proses verifikasi pengarsipan dan belum langsung dihapus dari data resmi." confirm-label="Ajukan arsip" variant="danger">
                                             <x-slot:trigger><x-button variant="danger" size="sm"><x-icon name="trash" class="h-3.5 w-3.5" /> Arsipkan</x-button></x-slot:trigger>
                                         </x-confirm-dialog>
@@ -174,7 +223,7 @@
                         </tr>
                     @empty
                         <tr class="border-t border-stone-100">
-                            <td colspan="6" class="px-5 py-16">
+                            <td colspan="7" class="px-5 py-16">
                                 <div class="mx-auto flex max-w-sm flex-col items-center text-center">
                                     <span class="grid h-16 w-16 place-items-center rounded-3xl bg-emerald-50 text-emerald-500 ring-1 ring-inset ring-emerald-100"><x-icon :name="$search !== '' ? 'search' : 'users'" class="h-7 w-7" /></span>
                                     <p class="mt-4 text-base font-bold text-stone-800">{{ $search !== '' ? 'Tidak ada hasil' : 'Belum ada data' }}</p>
@@ -228,8 +277,8 @@
                                 @foreach ([['nik','NIK','text'],['family_card_number','Nomor KK','text'],['full_name','Nama Lengkap','text'],['nickname','Nama Panggilan (opsional)','text']] as [$field,$label,$type])
                                     <label><span class="mb-2 block text-sm font-bold text-stone-700">{{ $label }}</span><x-input type="{{ $type }}" wire:model="populationForm.{{ $field }}" />@error('populationForm.'.$field)<span class="mt-2 block text-sm font-semibold text-rose-600">{{ $message }}</span>@enderror</label>
                                 @endforeach
-                                @foreach ([['gender','Jenis Kelamin'],['blood_type','Golongan Darah'],['citizenship','Kewarganegaraan']] as [$field,$label])
-                                    <label><span class="mb-2 block text-sm font-bold text-stone-700">{{ $label }}</span><x-select wire:model.live="populationForm.{{ $field }}"><option value="">Pilih {{ $label }}</option>@foreach($formOptions[$field] as $value => $option)<option value="{{ $value }}">{{ $option }}</option>@endforeach</x-select>@error('populationForm.'.$field)<span class="mt-2 block text-sm font-semibold text-rose-600">{{ $message }}</span>@enderror</label>
+                                @foreach ([['gender','Jenis Kelamin',false],['blood_type','Golongan Darah',false],['citizenship','Kewarganegaraan',true]] as [$field,$label,$isLive])
+                                    <label><span class="mb-2 block text-sm font-bold text-stone-700">{{ $label }}</span>@if($isLive)<x-select wire:model.live="populationForm.{{ $field }}"><option value="">Pilih {{ $label }}</option>@foreach($formOptions[$field] as $value => $option)<option value="{{ $value }}">{{ $option }}</option>@endforeach</x-select>@else<x-select wire:model="populationForm.{{ $field }}"><option value="">Pilih {{ $label }}</option>@foreach($formOptions[$field] as $value => $option)<option value="{{ $value }}">{{ $option }}</option>@endforeach</x-select>@endif @error('populationForm.'.$field)<span class="mt-2 block text-sm font-semibold text-rose-600">{{ $message }}</span>@enderror</label>
                                 @endforeach
                             </div>
                         </section>
@@ -239,12 +288,24 @@
                             <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                                 <label><span class="mb-2 block text-sm font-bold text-stone-700">Tempat Lahir</span><x-input type="text" wire:model="populationForm.birth_place" />@error('populationForm.birth_place')<span class="mt-2 block text-sm font-semibold text-rose-600">{{ $message }}</span>@enderror</label>
                                 <label><span class="mb-2 block text-sm font-bold text-stone-700">Tanggal Lahir</span><x-input type="date" wire:model="populationForm.birth_date" />@error('populationForm.birth_date')<span class="mt-2 block text-sm font-semibold text-rose-600">{{ $message }}</span>@enderror</label>
-                                @foreach ([['religion','Agama/Kepercayaan'],['marital_status','Status Perkawinan'],['marriage_registration_status','Pencatatan Perkawinan'],['family_relationship','Hubungan Keluarga'],['education','Pendidikan'],['literacy_code','Kemampuan Membaca Huruf'],['resident_status','Status Penduduk'],['stay_status','Status Tempat Tinggal'],['life_status','Status Hidup']] as [$field,$label])
-                                    <label><span class="mb-2 block text-sm font-bold text-stone-700">{{ $label }}</span><x-select wire:model.live="populationForm.{{ $field }}" :disabled="$field === 'marriage_registration_status' && $populationForm['marital_status'] !== 'MARRIED'" class="disabled:cursor-not-allowed disabled:bg-stone-100"><option value="">Pilih {{ $label }}</option>@foreach($formOptions[$field] as $value => $option)<option value="{{ $value }}">{{ $option }}</option>@endforeach</x-select>@error('populationForm.'.$field)<span class="mt-2 block text-sm font-semibold text-rose-600">{{ $message }}</span>@enderror</label>
+                                @foreach ([['religion','Agama/Kepercayaan',false],['marital_status','Status Perkawinan',true],['marriage_registration_status','Pencatatan Perkawinan',false],['family_relationship','Hubungan Keluarga',false],['education','Pendidikan',false],['literacy_code','Kemampuan Membaca Huruf',false],['resident_status','Status Penduduk',false],['stay_status','Status Tempat Tinggal',false],['life_status','Status Hidup',false]] as [$field,$label,$isLive])
+                                    <label><span class="mb-2 block text-sm font-bold text-stone-700">{{ $label }}</span>@if($isLive)<x-select wire:model.live="populationForm.{{ $field }}" :disabled="$field === 'marriage_registration_status' && $populationForm['marital_status'] !== 'MARRIED'" class="disabled:cursor-not-allowed disabled:bg-stone-100"><option value="">Pilih {{ $label }}</option>@foreach($formOptions[$field] as $value => $option)<option value="{{ $value }}">{{ $option }}</option>@endforeach</x-select>@else<x-select wire:model="populationForm.{{ $field }}" :disabled="$field === 'marriage_registration_status' && $populationForm['marital_status'] !== 'MARRIED'" class="disabled:cursor-not-allowed disabled:bg-stone-100"><option value="">Pilih {{ $label }}</option>@foreach($formOptions[$field] as $value => $option)<option value="{{ $value }}">{{ $option }}</option>@endforeach</x-select>@endif @error('populationForm.'.$field)<span class="mt-2 block text-sm font-semibold text-rose-600">{{ $message }}</span>@enderror</label>
                                 @endforeach
-                                <label class="lg:col-span-2"><span class="mb-2 block text-sm font-bold text-stone-700">Pekerjaan</span><x-input type="text" wire:model="populationForm.occupation" />@error('populationForm.occupation')<span class="mt-2 block text-sm font-semibold text-rose-600">{{ $message }}</span>@enderror</label>
-                                <label class="lg:col-span-2"><span class="mb-2 block text-sm font-bold text-stone-700">Catatan Administrasi</span><x-textarea rows="3" wire:model="populationForm.notes" placeholder="Opsional, untuk keterangan lain pada Buku Induk Penduduk" />@error('populationForm.notes')<span class="mt-2 block text-sm font-semibold text-rose-600">{{ $message }}</span>@enderror</label>
+                                <label><span class="mb-2 block text-sm font-bold text-stone-700">Pekerjaan</span><x-input type="text" wire:model="populationForm.occupation" />@error('populationForm.occupation')<span class="mt-2 block text-sm font-semibold text-rose-600">{{ $message }}</span>@enderror</label>
+                                <label><span class="mb-2 block text-sm font-bold text-stone-700">Status Bekerja</span><x-select wire:model="populationForm.employment_status"><option value="">Pilih Status Bekerja</option>@foreach($formOptions['employment_status'] ?? [] as $value => $option)<option value="{{ $value }}">{{ $option }}</option>@endforeach</x-select>@error('populationForm.employment_status')<span class="mt-2 block text-sm font-semibold text-rose-600">{{ $message }}</span>@enderror</label>
+                                <label><span class="mb-2 block text-sm font-bold text-stone-700">Pendapatan Individu / Bulan (Rp)</span><x-input type="number" min="0" step="50000" wire:model="populationForm.monthly_income" placeholder="Contoh: 3500000" />@error('populationForm.monthly_income')<span class="mt-2 block text-sm font-semibold text-rose-600">{{ $message }}</span>@enderror</label>
+                                <label class="lg:col-span-3"><span class="mb-2 block text-sm font-bold text-stone-700">Catatan Administrasi</span><x-textarea rows="3" wire:model="populationForm.notes" placeholder="Opsional, untuk keterangan lain pada Buku Induk Penduduk" />@error('populationForm.notes')<span class="mt-2 block text-sm font-semibold text-rose-600">{{ $message }}</span>@enderror</label>
                                 <div class="sm:col-span-2 lg:col-span-3 rounded-2xl border border-violet-100 bg-violet-50/60 px-4 py-3 text-sm text-violet-800">Status dan klasifikasi disabilitas dikelola melalui <strong>Kependudukan → Data Khusus</strong> agar verifikasi, masa berlaku, dan riwayatnya tetap satu sumber.</div>
+                            </div>
+                        </section>
+
+                        <section class="{{ $sectionClass }}">
+                            <h4 class="mb-4 text-sm font-bold uppercase tracking-[0.12em] text-emerald-700">Kesehatan & BPJS</h4>
+                            <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                                <label><span class="mb-2 block text-sm font-bold text-stone-700">Status Kepesertaan BPJS</span><x-select wire:model="populationForm.bpjs_status"><option value="">Pilih Status BPJS</option>@foreach($formOptions['bpjs_status'] ?? [] as $value => $option)<option value="{{ $value }}">{{ $option }}</option>@endforeach</x-select>@error('populationForm.bpjs_status')<span class="mt-2 block text-sm font-semibold text-rose-600">{{ $message }}</span>@enderror</label>
+                                <label><span class="mb-2 block text-sm font-bold text-stone-700">Nomor Kartu BPJS / JKN</span><x-input type="text" wire:model="populationForm.bpjs_number" placeholder="Nomor 13 digit BPJS" />@error('populationForm.bpjs_number')<span class="mt-2 block text-sm font-semibold text-rose-600">{{ $message }}</span>@enderror</label>
+                                <label><span class="mb-2 block text-sm font-bold text-stone-700">Fasilitas Kesehatan (Faskes 1)</span><x-input type="text" wire:model="populationForm.healthcare_facility" placeholder="Contoh: Puskesmas Topoyo" />@error('populationForm.healthcare_facility')<span class="mt-2 block text-sm font-semibold text-rose-600">{{ $message }}</span>@enderror</label>
+                                <label class="sm:col-span-2 lg:col-span-3"><span class="mb-2 block text-sm font-bold text-stone-700">Riwayat Penyakit Menahun / Kronis</span><x-input type="text" wire:model="populationForm.chronic_disease" placeholder="Contoh: Hipertensi, Diabetes Melitus, Asma, TBC, Jantung (kosongkan jika tidak ada)" />@error('populationForm.chronic_disease')<span class="mt-2 block text-sm font-semibold text-rose-600">{{ $message }}</span>@enderror</label>
                             </div>
                         </section>
 
@@ -331,15 +392,6 @@
     @if ($detailResident)
         @php
             $pendingDetailRequest = $detailResident->changeRequests->firstWhere('status', 'PENDING');
-            $detailTabs = [
-                'summary' => ['label' => 'Ringkasan', 'icon' => 'user'],
-                'identity' => ['label' => 'Identitas & Biodata', 'icon' => 'file'],
-                'family' => ['label' => 'Keluarga', 'icon' => 'family'],
-                'address' => ['label' => 'Alamat', 'icon' => 'map'],
-                ...($canViewHealth ? ['health' => ['label' => 'Kesehatan', 'icon' => 'chart']] : []),
-                'documents' => ['label' => 'Dokumen', 'icon' => 'folder'],
-                'history' => ['label' => 'Riwayat', 'icon' => 'clock'],
-            ];
             $latestHealthMeasurement = $canViewHealth ? $detailResident->healthMeasurements->first(fn ($measurement) => $measurement->replacement === null) : null;
             $detailStatusLabel = $detailResident->trashed() ? 'Diarsipkan' : match ($detailResident->verification_status) {
                 'PENDING' => 'Menunggu verifikasi',
@@ -353,106 +405,22 @@
                     : 'bg-emerald-50 text-emerald-700 ring-emerald-100');
         @endphp
 
-        <section class="rounded-[1.8rem] border border-white/80 bg-white/95 shadow-xl shadow-emerald-950/5 backdrop-blur" style="display: flex; height: calc(100vh - 8rem); height: calc(100dvh - 8rem); min-height: 32rem; flex-direction: column; overflow: hidden; border-radius: 2rem;">
-            <div class="shrink-0 border-b border-emerald-100 bg-gradient-to-br from-emerald-50 via-white to-sky-50/60 p-5 sm:p-7" style="flex-shrink: 0; border-radius: 2rem 2rem 0 0;">
-                <div class="flex flex-wrap items-center justify-between gap-3">
-                    <button type="button" wire:click="closeDetail" class="inline-flex cursor-pointer items-center gap-2 rounded-xl px-3 py-2 text-sm font-bold text-stone-600 transition hover:bg-white hover:text-emerald-700 hover:shadow-sm">
-                        <x-icon name="arrow-left" class="h-4 w-4" /> Kembali ke Data Penduduk
-                    </button>
-                    <div class="flex flex-wrap items-center gap-2">
-                        <span class="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold ring-1 ring-inset {{ $detailStatusTone }}"><span class="h-1.5 w-1.5 rounded-full bg-current"></span>{{ $detailStatusLabel }}</span>
-                        @if ($canVerify && ! $detailResident->trashed())
-                            <x-button variant="secondary" size="sm" wire:click="openExternalVerification"><x-icon name="shield" class="h-4 w-4" /> Catat Verifikasi Dukcapil</x-button>
-                        @endif
-                        @if ($canUpdate && ! $detailResident->trashed() && ! $pendingDetailRequest)
-                            <x-button variant="primary" size="sm" wire:click="openEdit('{{ $detailResident->uid }}')"><x-icon name="pencil" class="h-4 w-4" /> Edit Data</x-button>
-                        @endif
-                    </div>
-                </div>
-
-                <div class="mt-6 flex flex-col gap-5 sm:flex-row sm:items-center">
-                    @if ($detailResident->photo_path)
-                        <img src="{{ route('residents.photo', $detailResident->uid) }}" alt="Foto {{ $detailResident->full_name }}" class="h-28 w-28 shrink-0 rounded-[1.65rem] object-cover shadow-lg ring-4 ring-white sm:h-32 sm:w-32" style="width: 8rem; height: 8rem; min-width: 8rem; max-width: 8rem; border-radius: 1.5rem; object-fit: cover; object-position: center;">
-                    @else
-                        <span class="grid h-28 w-28 shrink-0 place-items-center rounded-[1.65rem] bg-emerald-600 text-4xl font-bold text-white shadow-lg shadow-emerald-600/20 ring-4 ring-white sm:h-32 sm:w-32" style="width: 8rem; height: 8rem; min-width: 8rem; border-radius: 1.5rem;">{{ strtoupper(substr($detailResident->full_name, 0, 1)) }}</span>
-                    @endif
-                    <div class="min-w-0 flex-1">
-                        <p class="text-xs font-bold uppercase tracking-[0.18em] text-emerald-700">Profil Penduduk</p>
-                        <h2 class="mt-1 break-words text-2xl font-bold tracking-tight text-stone-900 sm:text-3xl">{{ $detailResident->full_name }}</h2>
-                        <div class="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-sm text-stone-600" style="column-gap: 2.25rem; row-gap: 0.75rem; padding: 0.35rem 0 0.5rem;">
-                            <span class="inline-flex items-center gap-2" style="gap: 0.65rem;"><x-icon name="file" class="h-4 w-4 text-emerald-600" /><span class="tabular-nums">NIK {{ $detailResident->nik }}</span></span>
-                            <a href="{{ route('dashboard', ['page' => 'population_family_cards', 'family-search' => $detailResident->family_card_number]) }}" class="inline-flex items-center gap-2 font-bold text-emerald-700 transition hover:text-emerald-900 hover:underline" style="gap: 0.65rem;" title="Buka Kartu Keluarga {{ $detailResident->family_card_number }}"><x-icon name="family" class="h-4 w-4 text-emerald-600" /><span class="tabular-nums">KK {{ $detailResident->family_card_number }}</span></a>
-                            <span class="inline-flex items-center gap-2" style="gap: 0.65rem;"><x-icon name="map" class="h-4 w-4 text-emerald-600" />{{ $detailResident->village?->name ?? 'Wilayah belum diisi' }}</span>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <nav class="shrink-0 overflow-x-auto border-b border-stone-100 bg-white px-3 sm:px-6" style="flex-shrink: 0;" aria-label="Bagian detail penduduk">
-                <div class="flex min-w-max gap-1 py-2">
-                    @foreach($detailTabs as $tab => $item)
-                        <button type="button" wire:click="selectDetailTab('{{ $tab }}')" class="inline-flex cursor-pointer items-center gap-2 rounded-xl px-3.5 py-2.5 text-sm font-bold transition {{ $detailTab === $tab ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/20' : 'text-stone-500 hover:bg-emerald-50 hover:text-emerald-700' }}" aria-current="{{ $detailTab === $tab ? 'page' : 'false' }}">
-                            <x-icon :name="$item['icon']" class="h-4 w-4" /> {{ $item['label'] }}
-                            @if($tab === 'history' && $detailResident->changeRequests->isNotEmpty())<span class="rounded-full px-1.5 py-0.5 text-[0.65rem] {{ $detailTab === $tab ? 'bg-white/20 text-white' : 'bg-stone-100 text-stone-500' }}">{{ $detailResident->changeRequests->count() }}</span>@endif
-                        </button>
-                    @endforeach
-                </div>
-            </nav>
-
-            <div class="p-5 sm:p-7" style="min-height: 0; flex: 1 1 auto; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable;">
-                @if($detailTab === 'summary')
-                    <div class="grid gap-5 xl:grid-cols-[1fr_20rem]">
-                        <div class="space-y-5">
-                            <div><h3 class="text-lg font-bold text-stone-900">Informasi Utama</h3><p class="mt-1 text-sm text-stone-500">Data yang paling sering dibutuhkan dalam pelayanan desa.</p></div>
-                            <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                                @foreach([
-                                    ['gender','Jenis Kelamin','user'], ['birth_date','Tanggal Lahir','calendar'], ['religion','Agama/Kepercayaan','landmark'],
-                                    ['marital_status','Status Perkawinan','family'], ['occupation','Pekerjaan','building'], ['education','Pendidikan','file'],
-                                ] as [$field,$label,$icon])
-                                    <article class="rounded-2xl border border-stone-100 bg-stone-50/60 p-4 transition hover:border-emerald-100 hover:bg-emerald-50/40"><span class="grid h-9 w-9 place-items-center rounded-xl bg-white text-emerald-600 shadow-sm ring-1 ring-stone-100"><x-icon :name="$icon" class="h-4 w-4" /></span><p class="mt-3 text-xs font-bold uppercase tracking-[0.1em] text-stone-400">{{ $label }}</p><p class="mt-1 break-words font-bold text-stone-800">{{ $this->displayValue($field, $detailResident->{$field}) }}</p>@if($field === 'birth_date' && $detailResident->birth_date)<p class="mt-1 text-xs text-stone-400">{{ $detailResident->birth_date->age }} tahun</p>@endif</article>
-                                @endforeach
-                            </div>
-                            <article class="rounded-2xl border border-stone-100 bg-stone-50/60 p-4 sm:p-5"><div class="flex gap-3"><span class="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-emerald-100 text-emerald-700"><x-icon name="map" class="h-5 w-5" /></span><div><p class="text-xs font-bold uppercase tracking-[0.1em] text-stone-400">Alamat Sekarang</p><p class="mt-1 font-bold leading-6 text-stone-800">{{ $detailResident->current_address ?: '-' }}</p><p class="mt-1 text-sm leading-6 text-stone-500">{{ collect([$detailResident->neighborhoodUnit ? 'RT '.$detailResident->neighborhoodUnit->rt.' / RW '.$detailResident->neighborhoodUnit->rw : null, $detailResident->hamlet?->name, $detailResident->village?->name, $detailResident->village?->district?->name, $detailResident->village?->district?->regency?->name])->filter()->implode(' · ') }}</p></div></div></article>
-                        </div>
-                        <aside class="space-y-4">
-                            @php $latestExternalVerification = $detailResident->externalVerifications->first(); @endphp
-                            <article class="rounded-2xl border border-stone-100 p-4"><h3 class="font-bold text-stone-900">Status Data</h3><div class="mt-4 space-y-3 text-sm"><div class="flex items-center justify-between gap-3"><span class="text-stone-500">Verifikasi desa</span><span class="font-bold text-stone-800">{{ $detailResident->verification_status === 'VERIFIED' ? 'Terverifikasi Desa' : ($detailResident->verification_status === 'REJECTED' ? 'Ditolak' : 'Menunggu') }}</span></div><div class="flex items-center justify-between gap-3"><span class="text-stone-500">Verifikasi Dukcapil</span><span class="font-bold text-stone-800">{{ $latestExternalVerification ? match($latestExternalVerification->status) {'MATCHED'=>'Sesuai','NOT_MATCHED'=>'Tidak Sesuai',default=>'Menunggu'} : 'Belum diperiksa' }}</span></div><div class="flex items-center justify-between gap-3"><span class="text-stone-500">Sumber</span><span class="font-bold text-stone-800">{{ match($detailResident->source_type) {'DUKCAPIL_DOCUMENT'=>'Dokumen Dukcapil','IMPORT'=>'Impor',default=>'Manual'} }}</span></div><div class="flex items-center justify-between gap-3"><span class="text-stone-500">Status penduduk</span><span class="font-bold text-stone-800">{{ $this->displayValue('resident_status', $detailResident->resident_status) }}</span></div><div class="flex items-center justify-between gap-3"><span class="text-stone-500">Status hidup</span><span class="font-bold text-stone-800">{{ $this->displayValue('life_status', $detailResident->life_status) }}</span></div><div class="border-t border-stone-100 pt-3"><p class="text-stone-500">Terakhir diperbarui</p><p class="mt-1 font-bold text-stone-800">{{ \App\Support\LocalTime::format($detailResident->updated_at) }}</p></div></div></article>
-                            @if($canViewHealth)
-                            <button type="button" wire:click="selectDetailTab('health')" class="w-full cursor-pointer rounded-2xl border border-emerald-100 bg-emerald-50/60 p-4 text-left transition hover:bg-emerald-50"><div class="flex items-center justify-between gap-3"><div><p class="text-xs font-bold uppercase tracking-[0.1em] text-emerald-700">Pengukuran Terakhir</p>@if($latestHealthMeasurement)<p class="mt-2 text-lg font-bold text-stone-900">{{ number_format((float) $latestHealthMeasurement->height_cm, 1, ',', '.') }} cm · {{ number_format((float) $latestHealthMeasurement->weight_kg, 1, ',', '.') }} kg</p><p class="mt-1 text-xs text-stone-500">{{ $latestHealthMeasurement->measured_at->format('d/m/Y') }}</p>@else<p class="mt-2 font-bold text-stone-800">Belum ada pengukuran</p>@endif</div><x-icon name="chevron-right" class="h-5 w-5 text-emerald-600" /></div></button>
-                            @endif
-                        </aside>
-                    </div>
-                @elseif($detailTab === 'identity')
-                    @php $identityFields = ['nik','family_card_number','full_name','gender','blood_type','birth_place','birth_date','religion','citizenship','marital_status','marriage_registration_status','occupation','education','resident_status','stay_status','residing_since','contact_phone','contact_email','life_status']; @endphp
-                    <div><h3 class="text-lg font-bold text-stone-900">Identitas & Biodata</h3><p class="mt-1 text-sm text-stone-500">Identitas resmi dan informasi pribadi penduduk.</p></div>
-                    <div class="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">@foreach($identityFields as $field)<article class="rounded-2xl border border-stone-100 bg-stone-50/60 p-4"><p class="text-xs font-bold uppercase tracking-[0.1em] text-stone-400">{{ $labels[$field] }}</p><p class="mt-2 break-words font-semibold leading-6 text-stone-800">{{ $this->displayValue($field, $detailResident->{$field}) }}</p>@if($field === 'birth_date' && $detailResident->birth_date)<p class="mt-1 text-xs text-stone-400">Usia saat ini {{ $detailResident->birth_date->age }} tahun</p>@endif</article>@endforeach<article class="rounded-2xl border border-violet-100 bg-violet-50/60 p-4 sm:col-span-2 lg:col-span-3"><p class="text-xs font-bold uppercase tracking-[0.1em] text-violet-500">Data Disabilitas Aktif</p>@forelse($detailResident->specialPopulationRecords as $record)<p class="mt-2 font-semibold text-violet-900">{{ $record->classification }}{{ $record->severity ? ' · '.$record->severity : '' }}{{ $record->assistive_device ? ' · Alat bantu: '.$record->assistive_device : '' }}</p>@empty<p class="mt-2 font-semibold text-stone-600">Tidak ada penetapan disabilitas aktif.</p>@endforelse</article></div>
-                @elseif($detailTab === 'family')
-                    <div><h3 class="text-lg font-bold text-stone-900">Data Keluarga</h3><p class="mt-1 text-sm text-stone-500">Posisi dalam KK dan identitas orang tua.</p></div>
-                    <div class="mt-5 grid gap-4 lg:grid-cols-2"><article class="rounded-2xl border border-emerald-100 bg-emerald-50/50 p-5"><div class="flex items-center gap-3"><span class="grid h-10 w-10 place-items-center rounded-xl bg-white text-emerald-700 shadow-sm"><x-icon name="family" /></span><div><p class="text-xs font-bold uppercase tracking-[0.1em] text-emerald-700">Kartu Keluarga</p><a href="{{ route('dashboard', ['page' => 'population_family_cards', 'family-search' => $detailResident->family_card_number]) }}" class="mt-0.5 inline-flex items-center font-bold tabular-nums text-stone-900 transition hover:text-emerald-700 hover:underline" title="Buka Kartu Keluarga {{ $detailResident->family_card_number }}">{{ $detailResident->family_card_number }}</a></div></div><div class="mt-5 grid gap-3 sm:grid-cols-2"><div><p class="text-xs font-bold uppercase text-stone-400">Hubungan</p><p class="mt-1 font-semibold text-stone-800">{{ $this->displayValue('family_relationship', $detailResident->family_relationship) }}</p></div><div><p class="text-xs font-bold uppercase text-stone-400">Status Perkawinan</p><p class="mt-1 font-semibold text-stone-800">{{ $this->displayValue('marital_status', $detailResident->marital_status) }}</p></div></div></article><article class="rounded-2xl border border-stone-100 p-5"><h4 class="font-bold text-stone-900">Orang Tua</h4><div class="mt-4 grid gap-4 sm:grid-cols-2"><div><p class="text-xs font-bold uppercase text-stone-400">Nama Ayah</p><p class="mt-1 font-semibold text-stone-800">{{ $detailResident->father_name ?: '-' }}</p><p class="mt-1 text-xs tabular-nums text-stone-500">NIK {{ $detailResident->father_nik ?: '-' }}</p></div><div><p class="text-xs font-bold uppercase text-stone-400">Nama Ibu</p><p class="mt-1 font-semibold text-stone-800">{{ $detailResident->mother_name ?: '-' }}</p><p class="mt-1 text-xs tabular-nums text-stone-500">NIK {{ $detailResident->mother_nik ?: '-' }}</p></div></div></article></div>
-                @elseif($detailTab === 'address')
-                    <div><h3 class="text-lg font-bold text-stone-900">Alamat & Wilayah</h3><p class="mt-1 text-sm text-stone-500">Alamat domisili beserta pembagian wilayah administrasi.</p></div>
-                    <div class="mt-5 grid gap-4 lg:grid-cols-[1.2fr_1fr]"><article class="rounded-2xl border border-emerald-100 bg-emerald-50/50 p-5"><p class="text-xs font-bold uppercase tracking-[0.1em] text-emerald-700">Alamat Sekarang</p><p class="mt-2 text-lg font-bold leading-7 text-stone-900">{{ $detailResident->current_address ?: '-' }}</p><div class="mt-5 grid gap-3 sm:grid-cols-2"><div><p class="text-xs font-bold uppercase text-stone-400">Desa/Kelurahan</p><p class="mt-1 font-semibold text-stone-800">{{ $detailResident->village?->name ?? '-' }}</p></div><div><p class="text-xs font-bold uppercase text-stone-400">Dusun</p><p class="mt-1 font-semibold text-stone-800">{{ $detailResident->hamlet?->name ?? '-' }}</p></div><div><p class="text-xs font-bold uppercase text-stone-400">RT/RW</p><p class="mt-1 font-semibold text-stone-800">{{ $detailResident->neighborhoodUnit ? 'RT '.$detailResident->neighborhoodUnit->rt.' / RW '.$detailResident->neighborhoodUnit->rw : '-' }}</p></div><div><p class="text-xs font-bold uppercase text-stone-400">Kecamatan</p><p class="mt-1 font-semibold text-stone-800">{{ $detailResident->village?->district?->name ?? '-' }}</p></div><div class="sm:col-span-2"><p class="text-xs font-bold uppercase text-stone-400">Kabupaten/Kota · Provinsi</p><p class="mt-1 font-semibold text-stone-800">{{ collect([$detailResident->village?->district?->regency?->name, $detailResident->village?->district?->regency?->province?->name])->filter()->implode(' · ') ?: '-' }}</p></div></div></article><article class="rounded-2xl border border-stone-100 p-5"><p class="text-xs font-bold uppercase tracking-[0.1em] text-stone-400">Alamat Sebelumnya</p><p class="mt-2 font-semibold leading-7 text-stone-800">{{ $detailResident->previous_address ?: 'Belum ada alamat sebelumnya' }}</p></article></div>
-                @elseif($detailTab === 'health' && $canViewHealth)
-                    <div class="flex flex-wrap items-start justify-between gap-4"><div><h3 class="text-lg font-bold text-stone-900">Pengukuran Kesehatan</h3><p class="mt-1 text-sm text-stone-500">Riwayat tinggi dan berat badan penduduk berdasarkan tanggal pengukuran.</p></div>@if($canManageHealth && !$detailResident->trashed() && $detailResident->life_status === 'ALIVE')<x-button variant="primary" size="sm" wire:click="openHealthForm"><x-icon name="file-plus" class="h-4 w-4" /> Tambah Pengukuran</x-button>@endif</div>
-                    @if($latestHealthMeasurement)
-                        <div class="mt-5 grid gap-4 sm:grid-cols-3"><article class="rounded-2xl border border-emerald-100 bg-emerald-50/60 p-5"><p class="text-xs font-bold uppercase tracking-[0.1em] text-emerald-700">Tinggi Badan</p><p class="mt-2 text-3xl font-bold tabular-nums text-stone-900">{{ number_format((float) $latestHealthMeasurement->height_cm, 1, ',', '.') }} <span class="text-base font-semibold text-stone-500">cm</span></p></article><article class="rounded-2xl border border-sky-100 bg-sky-50/60 p-5"><p class="text-xs font-bold uppercase tracking-[0.1em] text-sky-700">Berat Badan</p><p class="mt-2 text-3xl font-bold tabular-nums text-stone-900">{{ number_format((float) $latestHealthMeasurement->weight_kg, 1, ',', '.') }} <span class="text-base font-semibold text-stone-500">kg</span></p></article><article class="rounded-2xl border border-amber-100 bg-amber-50/60 p-5"><p class="text-xs font-bold uppercase tracking-[0.1em] text-amber-700">Indeks Massa Tubuh</p><p class="mt-2 text-3xl font-bold tabular-nums text-stone-900">{{ number_format((float) $latestHealthMeasurement->bmi(), 1, ',', '.') }}</p><p class="mt-1 text-xs font-semibold text-stone-500">Indikator umum</p></article></div>
-                        <div class="mt-3 rounded-2xl border border-stone-100 bg-stone-50/60 px-4 py-3 text-xs leading-5 text-stone-500"><span class="font-bold text-stone-700">Catatan:</span> BMI hanya indikator umum berdasarkan tinggi dan berat badan, bukan diagnosis medis.</div>
-                        <div class="mt-6"><h4 class="font-bold text-stone-900">Riwayat Pengukuran</h4><div class="mt-3 overflow-x-auto rounded-2xl border border-stone-100"><table class="min-w-full text-sm"><thead><tr class="bg-stone-50 text-left text-xs font-bold uppercase tracking-wide text-stone-400"><th class="px-4 py-3">Tanggal</th><th class="px-4 py-3">Tinggi</th><th class="px-4 py-3">Berat</th><th class="px-4 py-3">BMI</th><th class="px-4 py-3">Petugas</th><th class="px-4 py-3">Catatan</th><th class="px-4 py-3 text-right">Aksi</th></tr></thead><tbody>@foreach($detailResident->healthMeasurements as $measurement)<tr class="border-t border-stone-100 odd:bg-white even:bg-stone-50/40 hover:bg-emerald-50/40"><td class="whitespace-nowrap px-4 py-3 font-semibold text-stone-800">{{ $measurement->measured_at->format('d/m/Y') }}</td><td class="whitespace-nowrap px-4 py-3 tabular-nums text-stone-600">{{ number_format((float) $measurement->height_cm, 1, ',', '.') }} cm</td><td class="whitespace-nowrap px-4 py-3 tabular-nums text-stone-600">{{ number_format((float) $measurement->weight_kg, 1, ',', '.') }} kg</td><td class="whitespace-nowrap px-4 py-3 text-stone-600">{{ number_format((float) $measurement->bmi(), 1, ',', '.') }}</td><td class="px-4 py-3 text-stone-600">{{ $measurement->creator?->name ?? '-' }}</td><td class="min-w-48 px-4 py-3 text-stone-500">{{ $measurement->notes ?: '-' }}@if($measurement->correction_reason)<p class="mt-1 text-xs">Alasan koreksi: {{ $measurement->correction_reason }}</p>@endif</td><td class="px-4 py-3 text-right">@if($measurement->replacement)<span class="text-xs text-stone-500">Sudah dikoreksi</span>@elseif($canManageHealth && !$detailResident->trashed() && $detailResident->life_status === 'ALIVE')<x-button size="sm" variant="secondary" wire:click="openHealthCorrection('{{ $measurement->uid }}')">Koreksi</x-button>@endif</td></tr>@endforeach</tbody></table></div></div>
-                    @else
-                        <div class="mt-6 rounded-2xl border border-dashed border-stone-200 py-12 text-center"><span class="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-emerald-50 text-emerald-600"><x-icon name="chart" class="h-6 w-6" /></span><p class="mt-4 font-bold text-stone-800">Belum ada pengukuran kesehatan</p><p class="mt-1 text-sm text-stone-500">Tambahkan tinggi dan berat badan hasil pengukuran terbaru.</p></div>
-                    @endif
-                @elseif($detailTab === 'documents')
-                    <div><h3 class="text-lg font-bold text-stone-900">Dokumen Penduduk</h3><p class="mt-1 text-sm text-stone-500">Kepemilikan dokumen pencatatan sipil dan dokumen WNA.</p></div>
-                    <div class="mt-5 grid gap-4 lg:grid-cols-3">
-                        @foreach([['has_birth_certificate','Akta Kelahiran','birth_certificate_number',null],['has_marriage_certificate','Akta Perkawinan','marriage_certificate_number','marriage_date'],['has_divorce_certificate','Akta Perceraian','divorce_certificate_number','divorce_date']] as [$owned,$title,$number,$date])<article class="rounded-2xl border {{ $detailResident->{$owned} ? 'border-emerald-100 bg-emerald-50/50' : 'border-stone-100 bg-stone-50/60' }} p-5"><div class="flex items-center justify-between gap-3"><span class="grid h-10 w-10 place-items-center rounded-xl {{ $detailResident->{$owned} ? 'bg-white text-emerald-700' : 'bg-stone-100 text-stone-400' }}"><x-icon name="file" /></span><span class="rounded-full px-2.5 py-1 text-xs font-bold {{ $detailResident->{$owned} ? 'bg-emerald-100 text-emerald-800' : 'bg-stone-200 text-stone-600' }}">{{ $detailResident->{$owned} ? 'Dimiliki' : 'Belum ada' }}</span></div><h4 class="mt-4 font-bold text-stone-900">{{ $title }}</h4><p class="mt-2 break-words text-sm tabular-nums text-stone-600">Nomor: {{ $detailResident->{$number} ?: '-' }}</p>@if($date)<p class="mt-1 text-sm text-stone-600">Tanggal: {{ $this->displayValue($date, $detailResident->{$date}) }}</p>@endif</article>@endforeach
-                    </div>
-                    @if($detailResident->citizenship === 'FOREIGN_CITIZEN')<article class="mt-5 rounded-2xl border border-sky-100 bg-sky-50/60 p-5"><h4 class="font-bold text-sky-900">Dokumen Warga Negara Asing</h4><div class="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">@foreach(['passport_number','passport_expiry_date','residence_permit_type','residence_permit_number','residence_permit_expiry_date'] as $field)<div><p class="text-xs font-bold uppercase tracking-[0.1em] text-sky-700/60">{{ $labels[$field] }}</p><p class="mt-1 break-words font-semibold text-stone-800">{{ $this->displayValue($field, $detailResident->{$field}) }}</p></div>@endforeach</div></article>@endif
-                @else
-                    <div><h3 class="text-lg font-bold text-stone-900">Riwayat Perubahan</h3><p class="mt-1 text-sm text-stone-500">Jejak pengajuan, pemeriksaan, dan perubahan data penduduk.</p></div>
-                    <div class="mt-5 space-y-3">@forelse($detailResident->changeRequests->sortByDesc('created_at') as $request)<article class="relative rounded-2xl border border-stone-100 p-4 sm:p-5"><div class="flex flex-wrap items-start justify-between gap-4"><div class="flex gap-3"><span class="grid h-10 w-10 shrink-0 place-items-center rounded-xl {{ $request->status === 'APPROVED' ? 'bg-emerald-50 text-emerald-700' : ($request->status === 'REJECTED' ? 'bg-rose-50 text-rose-700' : 'bg-amber-50 text-amber-700') }}"><x-icon :name="$request->type === 'ARCHIVE' ? 'trash' : ($request->type === 'CREATE' ? 'file-plus' : 'pencil')" class="h-4 w-4" /></span><div><p class="font-bold text-stone-900">{{ match($request->type) {'CREATE'=>'Penambahan data penduduk','UPDATE'=>'Perubahan data penduduk',default=>'Pengarsipan data penduduk'} }}</p><p class="mt-1 text-sm text-stone-500">Diajukan oleh {{ $request->submitter?->name ?? '-' }} · {{ \App\Support\LocalTime::format($request->created_at, 'd/m/Y H:i') }}</p>@if($request->reviewer)<p class="mt-1 text-xs text-stone-400">Diperiksa oleh {{ $request->reviewer->name }}</p>@endif</div></div><x-workflow-status :status="$request->status" context="population_change" :label="match($request->status) {'APPROVED'=>'Disetujui','REJECTED'=>'Ditolak',default=>'Menunggu'}" /></div>@if($request->review_note)<p class="mt-4 rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-700"><span class="font-bold">Catatan:</span> {{ $request->review_note }}</p>@endif</article>@empty<div class="rounded-2xl border border-dashed border-stone-200 py-12 text-center"><span class="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-stone-100 text-stone-400"><x-icon name="clock" /></span><p class="mt-3 font-bold text-stone-700">Belum ada riwayat perubahan</p><p class="mt-1 text-sm text-stone-400">Aktivitas perubahan penduduk akan tampil di sini.</p></div>@endforelse</div>
-                @endif
-            </div>
-        </section>
+        @include('livewire.partials.resident-profile-template', [
+            'resident' => $detailResident,
+            'mode' => 'operator',
+            'detailStatusLabel' => $detailStatusLabel,
+            'detailStatusTone' => $detailStatusTone,
+            'canVerify' => $canVerify,
+            'canUpdate' => $canUpdate && ! $pendingDetailRequest,
+            'profileCompletion' => $profileCompletion ?? 0,
+            'missingProfileFields' => $missingProfileFields ?? [],
+            'familyMembers' => $familyMembers ?? collect(),
+            'canViewHealth' => $canViewHealth,
+            'canManageHealth' => $canManageHealth,
+            'latestHealthMeasurement' => $latestHealthMeasurement,
+            'detailTab' => $detailTab ?? 'summary',
+            'labels' => $labels ?? \App\Support\PopulationData::LABELS,
+        ])
     @endif
 
     @include('livewire.partials.population-external-verification-modal')

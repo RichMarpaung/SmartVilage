@@ -2,15 +2,19 @@
 
 namespace App\Livewire;
 
+use App\Actions\ImportVillageProfile;
 use App\Actions\ManageVillageProfile;
 use App\Livewire\Concerns\InteractsWithAdministrationVillage;
 use App\Models\AdministrativeAreaGeometry;
 use App\Models\CommunityUnit;
 use App\Models\NeighborhoodUnit;
+use App\Models\Position;
 use App\Models\User;
 use App\Models\Village;
+use App\Models\VillageOfficialAssignment;
 use App\Models\VillageProfileVersion;
 use App\Support\AdministrationScope;
+use App\Support\MapConfiguration;
 use App\Support\VillageOfficerIdentity;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
@@ -25,6 +29,10 @@ class VillageProfile extends Component
     public array $form = [];
 
     public bool $formOpen = false;
+
+    public bool $importModalOpen = false;
+
+    public $importFile = null;
 
     #[Locked]
     public ?string $draftUid = null;
@@ -105,6 +113,40 @@ class VillageProfile extends Component
         $this->notice = 'Profil desa berhasil disimpan dan langsung aktif.';
     }
 
+    public function openImportModal(): void
+    {
+        abort_unless($this->user()->hasPermission('profil_desa.manage'), 403);
+        $this->importFile = null;
+        $this->importModalOpen = true;
+        $this->resetValidation();
+    }
+
+    public function closeImportModal(): void
+    {
+        $this->importModalOpen = false;
+        $this->importFile = null;
+        $this->resetValidation();
+    }
+
+    public function executeImport(ImportVillageProfile $importer): void
+    {
+        abort_unless($this->user()->hasPermission('profil_desa.manage'), 403);
+        $villageId = (int) ($this->form['village_id'] ?? 0);
+        abort_unless($villageId, 422);
+        abort_unless(app(AdministrationScope::class)->allowsVillage($this->user(), $villageId), 403);
+
+        $this->validate([
+            'importFile' => ['required', 'file', 'mimes:xlsx,xls,csv', 'max:10240'],
+        ], [], [
+            'importFile' => 'Berkas Excel Profil Desa',
+        ]);
+
+        $summary = $importer->handle($this->user(), $this->importFile, $villageId);
+        $this->importModalOpen = false;
+        $this->importFile = null;
+        $this->notice = "Profil Desa {$summary['village_name']} berhasil diimpor (Versi {$summary['version']}, {$summary['fields_updated']} parameter diperbarui).";
+    }
+
     public function render(AdministrationScope $scope): View
     {
         $id = (int) ($this->form['village_id'] ?? 0);
@@ -112,8 +154,110 @@ class VillageProfile extends Component
         $current = $village ? VillageProfileVersion::where('village_id', $id)->where('is_current', true)->first() : null;
         $head = $village ? VillageOfficerIdentity::forRole($id, 'kepala_desa') : null;
         $secretary = $village ? VillageOfficerIdentity::forRole($id, 'sekretaris_desa') : null;
+        $polygon = $village ? AdministrativeAreaGeometry::where('village_id', $id)->where('area_level', 'VILLAGE')->where('is_current', true)->first() : null;
 
-        return view('livewire.village-profile', ['village' => $village, 'display' => $current, 'villageOptions' => $this->villageOptions($scope), 'requiresVillageSelection' => ! in_array($this->user()->scope_type, ['village', 'hamlet', 'community_unit', 'neighborhood_unit'], true), 'canManage' => $this->user()->hasPermission('profil_desa.manage'), 'canExport' => $this->user()->hasPermission('profil_desa.export'), 'counts' => $village ? ['hamlets' => $village->hamlets()->where('is_active', true)->count(), 'rw' => CommunityUnit::whereHas('hamlet', fn (Builder $q) => $q->where('village_id', $id))->where('is_active', true)->count(), 'rt' => NeighborhoodUnit::whereHas('hamlet', fn (Builder $q) => $q->where('village_id', $id))->where('is_active', true)->count()] : [], 'polygon' => $village ? AdministrativeAreaGeometry::where('village_id', $id)->where('area_level', 'VILLAGE')->where('is_current', true)->first() : null, 'headName' => $head?->official_name, 'secretaryName' => $secretary?->official_name]);
+        $mapOptions = $village ? MapConfiguration::options(
+            $this->user(),
+            $village,
+            $this->form['office_address'] ?? $current?->office_address ?? null,
+            ['editable' => true, 'selectionZoom' => 16]
+        ) : null;
+
+        $boundaryMapOptions = $village ? MapConfiguration::options(
+            $this->user(),
+            $village,
+            null,
+            [
+                'geojson' => $polygon?->geojson,
+                'officeLatitude' => $current?->office_latitude !== null ? (float) $current->office_latitude : null,
+                'officeLongitude' => $current?->office_longitude !== null ? (float) $current->office_longitude : null,
+                'officeLabel' => 'Kantor Desa '.$village->name,
+                'officeAddress' => $current?->office_address ?: null,
+                'editable' => false,
+                'searchable' => false,
+                'selectionZoom' => 15,
+            ]
+        ) : null;
+
+        return view('livewire.village-profile', [
+            'village' => $village,
+            'display' => $current,
+            'mapOptions' => $mapOptions,
+            'boundaryMapOptions' => $boundaryMapOptions,
+            'villageOptions' => $this->villageOptions($scope),
+            'requiresVillageSelection' => ! in_array($this->user()->scope_type, ['village', 'hamlet', 'community_unit', 'neighborhood_unit'], true),
+            'canManage' => $this->user()->hasPermission('profil_desa.manage'),
+            'canExport' => $this->user()->hasPermission('profil_desa.export'),
+            'counts' => $village ? [
+                'hamlets' => $village->hamlets()->where('is_active', true)->count(),
+                'rw' => CommunityUnit::whereHas('hamlet', fn (Builder $q) => $q->where('village_id', $id))->where('is_active', true)->count(),
+                'rt' => NeighborhoodUnit::whereHas('hamlet', fn (Builder $q) => $q->where('village_id', $id))->where('is_active', true)->count(),
+            ] : [],
+            'polygon' => $polygon,
+            'officials' => $village ? $this->villageOfficials($id) : [],
+            'headName' => $head?->official_name,
+            'secretaryName' => $secretary?->official_name,
+        ]);
+    }
+
+    private function villageOfficials(int $villageId): array
+    {
+        $positions = Position::query()->where('is_active', true)
+            ->where('organization_group', 'VILLAGE_GOVERNMENT')
+            ->get(['code', 'name', 'sort_order'])
+            ->keyBy('code');
+
+        $users = User::query()->with('roles')
+            ->where('scope_type', 'village')
+            ->where('scope_id', $villageId)
+            ->where('is_active', true)
+            ->whereHas('roles', fn (Builder $query) => $query->whereIn('code', $positions->keys()))
+            ->get();
+
+        $assignments = VillageOfficialAssignment::query()
+            ->with('position')
+            ->where('village_id', $villageId)
+            ->where('status', 'ACTIVE')
+            ->get();
+
+        $list = collect();
+
+        // 1. Ambil akun pengguna aktif berdasarkan role pemerintahan desa
+        foreach ($users as $user) {
+            foreach ($user->roles as $role) {
+                if ($positions->has($role->code)) {
+                    $pos = $positions->get($role->code);
+                    $list->push([
+                        'role_code' => $role->code,
+                        'position' => $pos->name,
+                        'name' => $user->name,
+                        'source' => 'Akun Pengguna',
+                        'sort_order' => $pos->sort_order,
+                    ]);
+                }
+            }
+        }
+
+        // 2. Tambahkan aparat dari register SK jika jabatan belum terisi oleh akun
+        foreach ($assignments as $assignment) {
+            $code = $assignment->position?->code;
+            $alreadyHas = $code ? $list->contains('role_code', $code) : false;
+            if (! $alreadyHas) {
+                $posName = $assignment->position?->name ?? $assignment->position_name;
+                $sort = $assignment->position?->sort_order ?? 99;
+                $list->push([
+                    'role_code' => $code ?? 'assignment_'.$assignment->id,
+                    'position' => $posName,
+                    'name' => $assignment->official_name,
+                    'source' => 'Register SK',
+                    'sort_order' => $sort,
+                ]);
+            }
+        }
+
+        return $list->sortBy(fn (array $item) => sprintf('%04d-%s', $item['sort_order'], $item['name']))
+            ->values()
+            ->all();
     }
 
     private function villageOptions(AdministrationScope $scope): array

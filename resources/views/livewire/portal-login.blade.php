@@ -10,7 +10,7 @@
         }
     }"
     x-on:login-failed.window="showToast($event.detail.message)"
-    class="relative min-h-screen overflow-x-hidden text-stone-800 lg:h-screen lg:overflow-hidden"
+    class="relative min-h-screen overflow-x-hidden text-stone-800"
 >
     {{-- ===== Background desa full-screen (Ken Burns: zoom pelan bolak-balik) ===== --}}
     <div class="absolute inset-0 -z-30 overflow-hidden">
@@ -54,33 +54,45 @@
         </div>
     </div>
 
-    <div class="relative flex min-h-screen w-full flex-col gap-6 p-4 sm:p-6 lg:h-screen lg:flex-row lg:items-stretch lg:gap-0 lg:py-6 lg:px-0">
+    <div class="relative flex min-h-screen w-full flex-col gap-6 p-4 sm:p-6 lg:min-h-screen lg:flex-row lg:items-stretch lg:gap-0 lg:py-5 lg:px-0">
 
         {{-- ============ KIRI: konten di atas gambar ============ --}}
         <div class="flex min-w-0 flex-1 flex-col justify-between gap-6 lg:gap-4 lg:py-4 lg:pl-10 lg:pr-8 xl:pl-14">
             {{-- Brand --}}
-            <div class="animate-rise flex w-fit items-center gap-3 rounded-full border border-white/70 bg-white/80 py-2 pl-2 pr-5 shadow-lg shadow-emerald-950/5 backdrop-blur">
-                <div class="grid h-10 w-10 place-items-center rounded-full bg-emerald-600 text-white shadow-sm">
-                    <x-icon name="sprout" class="h-5 w-5" />
+            <div class="animate-rise flex w-fit items-center gap-3.5 rounded-3xl border border-white/80 bg-white/90 py-2 pl-2.5 pr-6 shadow-lg shadow-emerald-950/5 backdrop-blur">
+                <div class="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-white p-1 shadow-sm ring-1 ring-emerald-100 sm:h-20 sm:w-20">
+                    <img
+                        src="{{ asset('images/logo_mateng.png') }}"
+                        alt="Logo Kabupaten Mamuju Tengah"
+                        class="h-full w-full object-contain"
+                    >
                 </div>
                 <div class="leading-tight">
-                    <p class="text-sm font-bold uppercase tracking-[0.18em] text-emerald-800">DesaHub</p>
-                    <p class="text-xs text-stone-500">Desa digital untuk semua warga</p>
+                    <p class="text-base font-extrabold uppercase tracking-[0.14em] text-emerald-900 sm:text-lg">Mata KUAAT</p>
+                    <p class="text-xs font-semibold text-stone-600 sm:text-sm">Mamuju Tengah</p>
                 </div>
             </div>
 
             {{-- Headline --}}
             <div class="animate-rise [animation-delay:0.08s]">
-                <p class="mb-3 flex items-center gap-2 text-sm font-bold uppercase tracking-[0.2em] text-emerald-700">
+                <p class="mb-3 flex items-center gap-2 text-sm font-bold uppercase tracking-[0.2em] text-emerald-800">
                     <x-icon name="leaf" class="h-4 w-4" />
                     Portal Digital Desa
                 </p>
-                <h1 class="max-w-xl text-pretty text-4xl font-bold leading-[1.08] tracking-tight text-emerald-950 sm:text-5xl lg:text-[3.3rem]">
-                    Desa yang rapi, hangat, dan selalu dekat dengan warganya.
+                <h1 class="max-w-3xl font-extrabold uppercase tracking-[-0.03em]" style="font-size: clamp(3.35rem, 5.8vw, 5.75rem); line-height: 0.96; font-weight: 800; filter: drop-shadow(0 3px 14px rgba(255, 255, 255, 0.75));">
+                    <span style="display: inline-block; background: linear-gradient(180deg, #064e3b 0%, #022c22 100%); -webkit-background-clip: text; background-clip: text; color: transparent; -webkit-text-stroke: 2px #033d29; paint-order: stroke fill;">MATA</span>
+                    <span style="display: inline-block; background: linear-gradient(180deg, #1b8c29 0%, #0f5f1d 100%); -webkit-background-clip: text; background-clip: text; color: transparent; -webkit-text-stroke: 2px #146e21; paint-order: stroke fill;">KUAAT</span>
                 </h1>
-                <p class="mt-4 max-w-md text-base leading-7 text-stone-700">
-                    Satu pintu untuk layanan warga, data desa, dan pantauan wilayah —
-                    <span class="font-semibold text-emerald-900">cepat, ramah, dan selalu dalam genggaman.</span>
+                <p class="mt-2 font-extrabold italic tracking-tight text-emerald-950" style="font-size: clamp(2.15rem, 3.3vw, 3.25rem); line-height: 1.08; font-weight: 800; text-shadow: 0 2px 12px rgba(255, 255, 255, 0.75);">
+                    Sinergi Desa Digital
+                </p>
+                <div class="mt-3.5 h-2 w-44 rounded-full shadow-sm sm:w-56" style="background: linear-gradient(90deg, #b87d14 0%, #f3d060 50%, #c68a18 100%);"></div>
+                <p class="mt-4 max-w-2xl text-xl font-semibold italic leading-relaxed text-emerald-950 sm:text-2xl" style="text-shadow: 0 1px 10px rgba(255, 255, 255, 0.85);">
+                    <strong class="font-extrabold">K</strong>olaboratif,
+                    <strong class="font-extrabold">U</strong>nggul,
+                    <strong class="font-extrabold">A</strong>daptif,
+                    <strong class="font-extrabold">A</strong>kuntabel,
+                    <strong class="font-extrabold">T</strong>erintegrasi.
                 </p>
             </div>
 
@@ -96,7 +108,7 @@
                 [{ transform: 'translateX(0)' }, { transform: 'translateX(-9px)' }, { transform: 'translateX(7px)' }, { transform: 'translateX(-5px)' }, { transform: 'translateX(3px)' }, { transform: 'translateX(0)' }],
                 { duration: 450, easing: 'ease-in-out' }
             )"
-            class="animate-card-in relative flex min-w-0 flex-col overflow-hidden rounded-[2.25rem] border border-white/70 bg-white/85 p-6 shadow-[0_40px_100px_-40px_rgba(6,78,59,0.55)] backdrop-blur-xl sm:p-7 lg:mr-10 lg:max-h-[calc(100vh-3rem)] lg:w-[460px] lg:shrink-0 lg:self-center lg:overflow-y-auto lg:p-10 xl:mr-14 [animation-delay:0.15s]">
+            class="animate-card-in relative flex min-w-0 flex-col overflow-hidden rounded-[2.25rem] border border-white/70 bg-white/85 p-6 shadow-[0_40px_100px_-40px_rgba(6,78,59,0.55)] backdrop-blur-xl sm:p-7 lg:mr-10 lg:w-[460px] lg:shrink-0 lg:self-center lg:px-9 lg:py-7 xl:mr-14 [animation-delay:0.15s]">
             {{-- Ornamen pohon desa di sudut kanan atas (identik dengan sebelumnya) --}}
             <img
                 src="{{ asset('images/village-tree.png') }}"
@@ -111,36 +123,36 @@
             <span class="pointer-events-none absolute -bottom-14 -right-10 h-44 w-44 rounded-full bg-amber-300/20 blur-3xl"></span>
 
             <div class="relative mx-auto w-full max-w-sm shrink-0">
-                <div class="mb-4 grid h-14 w-14 place-items-center rounded-2xl bg-gradient-to-br from-emerald-500 to-emerald-600 text-white shadow-lg shadow-emerald-600/30">
-                    <x-icon name="sprout" class="h-7 w-7" />
+                <div class="mb-3.5 flex w-fit max-w-full items-center overflow-hidden rounded-2xl border border-emerald-100/80 bg-white px-3.5 py-2 shadow-md shadow-emerald-950/10">
+                    <img src="{{ asset('images/logo-2.jpeg') }}" alt="Logo Mata KUAAT" class="h-14 w-auto max-w-full object-contain sm:h-16">
                 </div>
-                <h2 class="text-[1.85rem] font-bold leading-tight tracking-tight text-stone-900 sm:text-[2rem]">Masuk ke DesaHub</h2>
-                <p class="mt-1.5 text-sm leading-6 text-stone-500">Satu akun untuk semua layanan — sistem otomatis mengenali peran Anda.</p>
+                <h2 class="text-[1.7rem] font-bold leading-tight tracking-tight text-stone-900 sm:text-[1.85rem]">Masuk</h2>
+                <p class="mt-1 text-sm leading-5 text-stone-500">Satu akun untuk semua layanan — sistem otomatis mengenali peran Anda.</p>
             </div>
 
-            <form method="POST" action="{{ route('login.submit') }}" wire:submit="authenticate" x-data="{ login: @js($login), password: @js($password), showPassword: false }" class="relative mx-auto mt-8 w-full max-w-sm space-y-4">
+            <form method="POST" action="{{ route('login.submit') }}" wire:submit="authenticate" x-data="{ login: @js($login), password: @js($password), showPassword: false }" class="relative mx-auto mt-5 w-full max-w-sm space-y-3">
                 @csrf
 
                 <label class="block">
-                    <span class="mb-2 block text-sm font-semibold text-stone-700">Email / Username / No. HP</span>
+                    <span class="mb-1.5 block text-sm font-semibold text-stone-700">Email / Username / No. HP</span>
                     <div class="group relative">
                         <span class="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-stone-400 transition-colors duration-300 group-focus-within:text-emerald-600">
                             <x-icon name="user" class="h-5 w-5" />
                         </span>
                         <input wire:model="login" x-model="login" name="login" type="text" autocomplete="username" autofocus required minlength="3"
-                               class="w-full rounded-2xl border border-stone-200 bg-stone-50/80 py-3 pl-11 pr-4 text-stone-900 outline-none transition hover:border-stone-300 focus:border-emerald-400 focus:bg-white focus:ring-4 focus:ring-emerald-100">
+                               class="w-full rounded-2xl border border-stone-200 bg-stone-50/80 py-2.5 pl-11 pr-4 text-stone-900 outline-none transition hover:border-stone-300 focus:border-emerald-400 focus:bg-white focus:ring-4 focus:ring-emerald-100">
                     </div>
                     @error('login') <span class="mt-1 block text-sm text-rose-600">{{ $message }}</span> @enderror
                 </label>
 
                 <label class="block">
-                    <span class="mb-2 block text-sm font-semibold text-stone-700">Password</span>
+                    <span class="mb-1.5 block text-sm font-semibold text-stone-700">Password</span>
                     <div class="group relative">
                         <span class="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-stone-400 transition-colors duration-300 group-focus-within:text-emerald-600">
                             <x-icon name="lock" class="h-5 w-5" />
                         </span>
                         <input wire:model="password" x-model="password" name="password" x-bind:type="showPassword ? 'text' : 'password'" autocomplete="current-password" required
-                               class="w-full rounded-2xl border border-stone-200 bg-stone-50/80 py-3 pl-11 pr-12 text-stone-900 outline-none transition placeholder:text-stone-400 hover:border-stone-300 focus:border-emerald-400 focus:bg-white focus:ring-4 focus:ring-emerald-100">
+                               class="w-full rounded-2xl border border-stone-200 bg-stone-50/80 py-2.5 pl-11 pr-12 text-stone-900 outline-none transition placeholder:text-stone-400 hover:border-stone-300 focus:border-emerald-400 focus:bg-white focus:ring-4 focus:ring-emerald-100">
                         <button type="button" x-on:click="showPassword = !showPassword" x-bind:aria-label="showPassword ? 'Sembunyikan password' : 'Lihat password'"
                                 class="absolute inset-y-0 right-3 my-auto grid h-8 w-8 cursor-pointer place-items-center rounded-full text-stone-400 transition hover:bg-stone-100 hover:text-stone-600">
                             <span x-show="!showPassword"><x-icon name="eye" class="h-5 w-5" /></span>
@@ -169,7 +181,7 @@
                         wire:target="authenticate"
                         @disabled($loginIncomplete)
                         @class([
-                            'group mt-2 flex w-full items-center justify-center gap-2 rounded-2xl px-5 py-3.5 font-semibold transition duration-300 focus:outline-none focus:ring-4 focus:ring-emerald-200',
+                            'group mt-1 flex w-full items-center justify-center gap-2 rounded-2xl px-5 py-3 font-semibold transition duration-300 focus:outline-none focus:ring-4 focus:ring-emerald-200',
                             'cursor-not-allowed bg-white/55 text-stone-400 ring-1 ring-inset ring-stone-200 shadow-none' => $loginIncomplete,
                             'cursor-pointer bg-gradient-to-br from-emerald-500 to-emerald-600 text-white shadow-lg shadow-emerald-600/30 hover:-translate-y-0.5 hover:shadow-emerald-600/50 hover:brightness-105' => ! $loginIncomplete,
                         ])>
@@ -182,16 +194,16 @@
                 </button>
             </form>
 
-            <div class="relative mx-auto mt-5 w-full max-w-sm border-t border-stone-200 pt-5 text-center">
+            <div class="relative mx-auto mt-4 w-full max-w-sm border-t border-stone-200 pt-4 text-center">
                 <p class="text-sm font-medium text-stone-600">Belum punya akun?</p>
-                <x-button variant="primary" wire:click="openRegistration" wire:loading.attr="disabled" wire:target="openRegistration" class="mt-2 w-full py-3">
+                <x-button variant="primary" wire:click="openRegistration" wire:loading.attr="disabled" wire:target="openRegistration" class="mt-2 w-full py-2.5">
                     <x-icon name="user" class="h-4 w-4" />
                     Daftar Akun Masyarakat
                     <x-icon name="arrow-right" class="h-4 w-4" />
                 </x-button>
             </div>
 
-            <p class="relative mx-auto mt-6 flex w-full max-w-sm items-center justify-center gap-1.5 text-xs text-stone-400">
+            <p class="relative mx-auto mt-4 flex w-full max-w-sm items-center justify-center gap-1.5 text-xs text-stone-400">
                 <span class="h-px flex-1 bg-gradient-to-r from-transparent to-stone-200"></span>
                 <span class="flex shrink-0 items-center gap-1.5 px-1">
                     <x-icon name="lock" class="h-3.5 w-3.5" />

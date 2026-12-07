@@ -169,15 +169,20 @@ class ComplaintRoutingSettings extends Component
         $recipientIds = collect($this->form['recipients'] ?? [])->pluck('user_id');
         $institutionIds = collect($this->form['recipients'] ?? [])->pluck('institution_id')->filter();
         $userOptions = [];
-        if ($this->formOpen && $this->villageId && mb_strlen(trim($this->userSearch)) >= 2) {
+        if ($this->formOpen && $this->villageId && (mb_strlen(trim($this->userSearch)) >= 2 || $this->institutionId !== null)) {
             $officeSelected = $this->institutionId && Institution::query()->whereKey($this->institutionId)->where('code', 'kantor_desa')->exists();
-            $userOptions = User::query()->where('is_active', true)->where('name', 'like', '%'.trim($this->userSearch).'%')
+            $term = trim($this->userSearch);
+            $userOptions = User::query()
+                ->with(['roles', 'division'])
+                ->where('is_active', true)
+                ->when($term !== '', fn (Builder $query) => $query->where('name', 'like', '%'.$term.'%'))
                 ->when($this->institutionId, fn (Builder $query) => $query->where(fn (Builder $query) => $query
                     ->where('institution_id', $this->institutionId)
                     ->when($officeSelected, fn (Builder $query) => $query->orWhere(fn (Builder $query) => $query->whereNull('institution_id')->where('scope_type', 'village')))))
                 ->orderBy('name')->limit(50)->get()
                 ->filter(fn ($user) => app(ConfigureComplaintRouting::class)->eligible($user, $this->villageId, $this->institutionId))
-                ->take(20)->map(fn ($user) => ['value' => $user->id, 'label' => $user->name, 'description' => $user->roles()->pluck('name')->join(', ')])->values()->all();
+                ->sortBy(fn ($user) => $user->hasRole('operator_dinas') ? 0 : 1)
+                ->take(20)->map(fn ($user) => ['value' => $user->id, 'label' => $user->name, 'description' => collect([$user->roles->pluck('name')->join(', '), $user->division?->name])->filter()->join(' · ')])->values()->all();
         }
 
         return view('livewire.complaint-routing-settings', [

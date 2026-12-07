@@ -40,7 +40,9 @@ class DispatchComplaint
         $assignmentIds = [];
         foreach ($rule->recipients as $recipient) {
             $assignment = $record->assignments()->create([
-                'from_user_id' => $actor->id, 'to_user_id' => $recipient->user_id, 'institution_id' => $recipient->institution_id,
+                'from_user_id' => $actor->id, 'to_user_id' => $recipient->user_id,
+                'institution_id' => $recipient->institution_id ?: $recipient->user?->institution_id,
+                'institution_division_id' => $recipient->user?->institution_division_id,
                 'instruction' => 'Tindak lanjuti pengaduan sesuai tupoksi penerima kategori '.$record->category->name.'.',
                 'priority' => $record->urgency === 'EMERGENCY' ? 'URGENT' : $record->priority,
                 'response_due_at' => $record->response_due_at, 'due_at' => $record->resolution_due_at, 'status' => 'PENDING',

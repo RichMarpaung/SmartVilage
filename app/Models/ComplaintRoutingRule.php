@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-#[Fillable(['village_id', 'complaint_category_id', 'urgency', 'response_sla_minutes', 'resolution_sla_minutes', 'is_active', 'updated_by'])]
+#[Fillable(['uid', 'village_id', 'complaint_category_id', 'urgency', 'response_sla_minutes', 'resolution_sla_minutes', 'is_active', 'updated_by'])]
 class ComplaintRoutingRule extends Model
 {
     use HasUid;

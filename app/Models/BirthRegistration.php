@@ -14,7 +14,7 @@ use Illuminate\Database\Eloquent\Relations\MorphOne;
     'father_name', 'father_nik', 'child_nik', 'child_name', 'gender', 'citizenship',
     'birth_place', 'birth_date', 'birth_time', 'birth_order', 'birth_type',
     'weight_grams', 'length_cm', 'birth_attendant', 'birth_facility', 'religion',
-    'reporter_name', 'reporter_relationship', 'birth_certificate_number',
+    'reporter_name', 'reporter_nik', 'reporter_resident_id', 'reporter_source', 'reporter_manual_reason', 'reporter_relationship', 'birth_certificate_number',
     'birth_certificate_date', 'status', 'approval_required', 'approval_reason',
     'submitted_by', 'verified_by', 'verified_at', 'approved_by', 'approved_at',
     'reviewed_by', 'review_note', 'reviewed_at',
@@ -54,6 +54,11 @@ class BirthRegistration extends Model
     public function father(): BelongsTo
     {
         return $this->belongsTo(Resident::class, 'father_resident_id');
+    }
+
+    public function reporterResident(): BelongsTo
+    {
+        return $this->belongsTo(Resident::class, 'reporter_resident_id')->withTrashed();
     }
 
     public function submitter(): BelongsTo

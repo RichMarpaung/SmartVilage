@@ -20,7 +20,7 @@ class ManageSocialAssistanceApplication
 
     public function saveDraft(User $actor, array $payload, ?SocialAssistanceApplication $application = null): SocialAssistanceApplication
     {
-        abort_unless($actor->hasPermission('bansos.manage'), 403);
+        abort_unless($actor->hasPermission('bansos.manage') || $actor->hasPermission('bansos.submit'), 403);
         foreach (['resident_id', 'family_socioeconomic_profile_id', 'special_population_record_id'] as $field) {
             if (array_key_exists($field, $payload) && $payload[$field] === '') {
                 $payload[$field] = null;
@@ -89,8 +89,11 @@ class ManageSocialAssistanceApplication
                 throw ValidationException::withMessages(['status' => 'Pengajuan tidak berada pada tahap yang dapat diajukan.']);
             }
             $today = today()->toDateString();
-            if ($record->program->status !== 'OPEN' || $today < $record->program->application_opens_at->toDateString() || $today > $record->program->application_closes_at->toDateString()) {
-                throw ValidationException::withMessages(['status' => 'Program tidak sedang menerima pengajuan.']);
+            if ($record->program->status !== 'OPEN') {
+                throw ValidationException::withMessages(['status' => 'Program belum dibuka atau sudah ditutup. Buka kembali program terlebih dahulu sebelum mengajukan verifikasi.']);
+            }
+            if ($today < $record->program->application_opens_at->toDateString() || $today > $record->program->application_closes_at->toDateString()) {
+                throw ValidationException::withMessages(['status' => 'Masa pendaftaran program ('.$record->program->application_opens_at->format('d/m/Y').' s/d '.$record->program->application_closes_at->format('d/m/Y').') tidak aktif hari ini. Perpanjang tanggal tutup pendaftaran pada menu Edit Program.']);
             }
             $data = $record->only(['family_card_id', 'recipient_type', 'resident_id', 'family_socioeconomic_profile_id', 'special_population_record_id']);
             $this->ensureRecipient($record->program, $data, true);
@@ -108,6 +111,104 @@ class ManageSocialAssistanceApplication
         $this->activity->handle($actor, 'SOCIAL_ASSISTANCE_APPLICATION_SUBMITTED', 'Calon penerima bantuan sosial diajukan.', $updated, null, ['status' => 'SUBMITTED'], $updated->program->village_id);
 
         return $updated;
+    }
+
+    public function cancelSubmission(User $actor, SocialAssistanceApplication $application): SocialAssistanceApplication
+    {
+        abort_unless($actor->hasPermission('bansos.submit') || $actor->hasPermission('bansos.manage'), 403);
+
+        $updated = DB::transaction(function () use ($actor, $application): SocialAssistanceApplication {
+            $record = SocialAssistanceApplication::query()->with('program')->lockForUpdate()->findOrFail($application->id);
+            abort_unless($this->scope->allowsVillage($actor, (int) $record->program->village_id), 403);
+            if ($record->status !== 'SUBMITTED') {
+                throw ValidationException::withMessages(['status' => 'Hanya pengajuan berstatus Diajukan (Menunggu Verifikasi) yang dapat dibatalkan pengajuannya.']);
+            }
+
+            $record->update([
+                'status' => 'DRAFT',
+                'submitted_by' => null,
+                'submitted_at' => null,
+                'updated_by' => $actor->id,
+            ]);
+
+            $record->events()->create([
+                'actor_id' => $actor->id,
+                'from_status' => 'SUBMITTED',
+                'to_status' => 'DRAFT',
+                'action' => 'SUBMISSION_CANCELLED',
+                'notes' => 'Pengajuan verifikasi dibatalkan dan dikembalikan ke Draf.',
+                'occurred_at' => now(),
+            ]);
+
+            return $record->fresh('program');
+        });
+
+        $this->activity->handle(
+            $actor,
+            'SOCIAL_ASSISTANCE_APPLICATION_CANCELLED',
+            'Pengajuan calon penerima bantuan sosial dibatalkan dan dikembalikan ke Draf.',
+            $updated,
+            ['status' => 'SUBMITTED'],
+            ['status' => 'DRAFT'],
+            $updated->program->village_id,
+        );
+
+        return $updated;
+    }
+
+    public function removeCandidate(User $actor, SocialAssistanceApplication $application): void
+    {
+        abort_unless($actor->hasPermission('bansos.submit') || $actor->hasPermission('bansos.manage'), 403);
+
+        $meta = DB::transaction(function () use ($actor, $application): array {
+            $record = SocialAssistanceApplication::query()
+                ->with(['program', 'familyCard.head', 'resident'])
+                ->lockForUpdate()
+                ->findOrFail($application->id);
+
+            abort_unless($this->scope->allowsVillage($actor, (int) $record->program->village_id), 403);
+
+            if (! in_array($record->status, ['DRAFT', 'REVISION_REQUIRED', 'SUBMITTED'], true)) {
+                throw ValidationException::withMessages(['status' => 'Calon penerima yang sudah diverifikasi, disetujui, atau disalurkan tidak dapat dihapus dari daftar.']);
+            }
+
+            if ($record->distributions()->exists()) {
+                throw ValidationException::withMessages(['status' => 'Calon penerima yang sudah memiliki riwayat penyaluran tidak dapat dihapus.']);
+            }
+
+            if (DB::table('complaint_social_assistance_links')->where('social_assistance_application_id', $record->id)->exists()) {
+                throw ValidationException::withMessages(['status' => 'Calon penerima yang terhubung dengan pengaduan masyarakat tidak dapat dihapus.']);
+            }
+
+            $info = [
+                'village_id' => (int) $record->program->village_id,
+                'program_id' => $record->social_assistance_program_id,
+                'previous_status' => $record->status,
+                'recipient_name' => $record->recipient_type === 'INDIVIDUAL'
+                    ? ($record->resident?->full_name ?? 'Calon Penerima')
+                    : ($record->familyCard->head?->full_name ?? 'Keluarga'),
+                'family_card_number' => $record->familyCard->number,
+            ];
+
+            $record->events()->delete();
+            $record->delete();
+
+            return $info;
+        });
+
+        $this->activity->handle(
+            $actor,
+            'SOCIAL_ASSISTANCE_APPLICATION_DELETED',
+            'Calon penerima bantuan sosial dibatalkan dan dihapus dari daftar.',
+            null,
+            ['status' => $meta['previous_status']],
+            [
+                'program_id' => $meta['program_id'],
+                'recipient_name' => $meta['recipient_name'],
+                'family_card_number' => $meta['family_card_number'],
+            ],
+            $meta['village_id'],
+        );
     }
 
     private function ensureRecipient(SocialAssistanceProgram $program, array $data, bool $strict): void

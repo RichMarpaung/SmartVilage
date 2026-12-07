@@ -77,8 +77,32 @@
             </div>
             <div class="max-h-[72vh] space-y-5 overflow-y-auto p-5 sm:p-6">
                 @if ($detail)
-                    <div wire:key="area-map-detail-{{ $detail->uid }}" x-data="leafletAreaMap({ geojson: {{ Illuminate\Support\Js::from($detail->geojson) }}, editable: false, tileUrl: {{ Illuminate\Support\Js::from(config('administration.maps.tile_url')) }}, attribution: {{ Illuminate\Support\Js::from(config('administration.maps.attribution')) }}, defaultLatitude: {{ config('administration.maps.default_latitude') }}, defaultLongitude: {{ config('administration.maps.default_longitude') }}, defaultZoom: {{ config('administration.maps.default_zoom') }} })" class="overflow-hidden rounded-2xl border border-stone-200">
-                        <div x-ref="map" wire:ignore class="h-[25rem] w-full bg-stone-100"></div>
+                    @php
+                        $detailMapOptions = \App\Support\MapConfiguration::options(auth()->user(), $registerVillageId, null, [
+                            'geojson' => $detail->geojson,
+                            'editable' => false,
+                            'parentGeojson' => $detailParentInfo['geojson'] ?? null,
+                            'parentLabel' => $detailParentInfo['label'] ?? null,
+                            'siblingGeojsons' => $detailSiblingList ?? [],
+                        ]);
+                    @endphp
+                    <div wire:key="area-map-detail-{{ $detail->uid }}" x-data="leafletAreaMap({{ Illuminate\Support\Js::from($detailMapOptions) }})" class="space-y-3">
+                        @if ($detailParentInfo || !empty($detailSiblingList))
+                            <div class="flex flex-wrap items-center gap-x-4 gap-y-1.5 rounded-xl border border-stone-200 bg-stone-50/90 px-3.5 py-2 text-xs">
+                                <span class="text-[11px] font-bold uppercase tracking-wider text-stone-500">Panduan Batas:</span>
+                                <span class="inline-flex items-center gap-1.5 font-semibold text-emerald-800"><span class="h-2.5 w-2.5 rounded-full bg-emerald-500 ring-2 ring-emerald-200"></span> Batas Terpilih</span>
+                                @if ($detailParentInfo)
+                                    <span class="inline-flex items-center gap-1.5 font-semibold text-blue-800"><span class="h-2.5 w-2.5 rounded-full bg-blue-500 ring-2 ring-blue-200"></span> Batas Induk: {{ $detailParentInfo['label'] }}</span>
+                                    <button type="button" @click="fitParent()" class="ml-auto rounded-lg border border-blue-200 bg-white px-2 py-0.5 text-[11px] font-bold text-blue-700 hover:bg-blue-50 shadow-sm">🔍 Lihat Batas Induk</button>
+                                @endif
+                                @if (!empty($detailSiblingList))
+                                    <span class="inline-flex items-center gap-1.5 font-semibold text-amber-800"><span class="h-2.5 w-2.5 rounded-full bg-amber-500 ring-2 ring-amber-200"></span> Wilayah Lain Terdaftar</span>
+                                @endif
+                            </div>
+                        @endif
+                        <div class="overflow-hidden rounded-2xl border border-stone-200">
+                            <div x-ref="map" wire:ignore class="h-[25rem] w-full bg-stone-100"></div>
+                        </div>
                     </div>
                     <div class="grid gap-3 sm:grid-cols-3"><div class="rounded-2xl bg-stone-50 p-4"><p class="text-xs text-stone-400">Versi aktif</p><p class="mt-1 font-bold">Versi {{ $detail->version }}</p></div><div class="rounded-2xl bg-stone-50 p-4"><p class="text-xs text-stone-400">Sumber</p><p class="mt-1 font-bold">Digambar manual</p></div><div class="rounded-2xl bg-stone-50 p-4"><p class="text-xs text-stone-400">Dicatat oleh</p><p class="mt-1 font-bold">{{ $detail->creator?->name ?? 'Sistem' }}</p></div></div>
                     @if ($detail->outside_parent_reason)<div class="rounded-2xl border border-amber-100 bg-amber-50 p-4 text-sm text-amber-800"><p class="font-bold">Konfirmasi batas di luar induk</p><p class="mt-1">{{ $detail->outside_parent_reason }}</p></div>@endif
@@ -92,14 +116,73 @@
     @endif
 
     @if ($editorOpen && $editingAreaKey)
-        @php($editingRow = $table['rows']->firstWhere('key', $editingAreaKey) ?? null)
+        @php
+            $editingRow = $editorRow ?? ($table['rows']->firstWhere('key', $editingAreaKey) ?? null);
+            $editorMapOptions = \App\Support\MapConfiguration::options(auth()->user(), $registerVillageId, null, [
+                'geojson' => $geometryGeoJson,
+                'editable' => true,
+                'parentGeojson' => $editorParentInfo['geojson'] ?? null,
+                'parentLabel' => $editorParentInfo['label'] ?? null,
+                'siblingGeojsons' => $editorSiblingList ?? [],
+            ]);
+        @endphp
         <x-modal maxWidth="max-w-6xl">
-            <form wire:submit="save">
-                <div class="flex items-start justify-between gap-4 border-b border-stone-100 p-5 sm:p-6"><div><p class="text-xs font-bold uppercase tracking-[.14em] text-emerald-700">Editor Peta Wilayah</p><h3 class="mt-1 text-xl font-bold text-stone-900">{{ $editingRow['label'] ?? 'Batas wilayah' }}</h3><p class="mt-1 text-sm text-stone-500">Klik alat polygon di kanan atas peta, lalu klik titik-titik batas wilayah. Tutup polygon dengan mengklik titik pertama.</p></div><button type="button" wire:click="$set('editorOpen', false)" class="text-stone-400"><x-icon name="close" /></button></div>
-                <div class="max-h-[72vh] space-y-5 overflow-y-auto p-5 sm:p-6">
-                    <div class="rounded-2xl border border-sky-100 bg-sky-50 p-4 text-sm text-sky-800"><p class="font-bold">Peta dasar OpenStreetMap</p><p class="mt-1">Batas disimpan sebagai data aplikasi desa. Peta dasar membutuhkan internet dan bukan integrasi ke sistem pemerintah.</p></div>
-                    <div wire:key="area-map-editor-{{ $editingAreaKey }}" x-data="leafletAreaMap({ geojson: {{ Illuminate\Support\Js::from($geometryGeoJson) }}, editable: true, tileUrl: {{ Illuminate\Support\Js::from(config('administration.maps.tile_url')) }}, attribution: {{ Illuminate\Support\Js::from(config('administration.maps.attribution')) }}, defaultLatitude: {{ config('administration.maps.default_latitude') }}, defaultLongitude: {{ config('administration.maps.default_longitude') }}, defaultZoom: {{ config('administration.maps.default_zoom') }} })" class="overflow-hidden rounded-2xl border border-stone-200">
-                        <div x-ref="map" wire:ignore class="h-[28rem] w-full bg-stone-100"></div>
+            <form @submit.prevent="const mapHost = $el.querySelector('[data-area-map-editor]'); const freshGeo = mapHost && typeof mapHost._commitAndGetGeoJson === 'function' ? mapHost._commitAndGetGeoJson() : null; $wire.save(freshGeo);">
+                <div class="flex items-start justify-between gap-4 border-b border-stone-100 p-5 sm:p-6">
+                    <div>
+                        <p class="text-xs font-bold uppercase tracking-[.14em] text-emerald-700">Editor Peta Wilayah</p>
+                        <h3 class="mt-1 text-xl font-bold text-stone-900">{{ $editingRow['label'] ?? 'Batas wilayah' }}</h3>
+                        <p class="mt-1 text-sm text-stone-500">
+                            Klik alat polygon di kiri atas peta (di bawah tombol zoom <span class="font-bold">+ / −</span>), lalu klik titik-titik batas wilayah. Tutup polygon dengan mengklik titik awal.
+                            @if ($editorParentInfo)
+                                <span class="block mt-1 font-semibold text-blue-700">📌 Batas induk ({{ $editorParentInfo['label'] }}) ditampilkan dengan garis biru putus-putus dan arsiran biru sebagai acuan batas luar.</span>
+                            @endif
+                        </p>
+                    </div>
+                    <button type="button" wire:click="$set('editorOpen', false)" class="text-stone-400 hover:text-stone-600"><x-icon name="close" /></button>
+                </div>
+                <div class="max-h-[72vh] space-y-4 overflow-y-auto p-5 sm:p-6">
+                    <div data-area-map-editor wire:key="area-map-editor-{{ $editingAreaKey }}" x-data="leafletAreaMap({{ Illuminate\Support\Js::from($editorMapOptions) }})" class="space-y-3">
+                        <div class="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-stone-200 bg-stone-50/80 p-3">
+                            <div class="flex flex-wrap items-center gap-1.5 text-xs">
+                                <span class="text-[11px] font-bold text-stone-500 uppercase tracking-wider mr-1">Fokus Cepat:</span>
+                                <button type="button" @click="flyTo(-2.0558, 119.2941, 15)" class="rounded-lg border border-stone-200 bg-white px-2.5 py-1 text-xs font-semibold text-stone-700 hover:bg-emerald-50 hover:text-emerald-700 hover:border-emerald-300 transition shadow-sm">📍 Topoyo</button>
+                                <button type="button" @click="flyTo(-2.0864, 119.3400, 15)" class="rounded-lg border border-stone-200 bg-white px-2.5 py-1 text-xs font-semibold text-stone-700 hover:bg-emerald-50 hover:text-emerald-700 hover:border-emerald-300 transition shadow-sm">📍 Tobadak</button>
+                                <button type="button" @click="flyTo(-2.1481, 119.2312, 14)" class="rounded-lg border border-stone-200 bg-white px-2.5 py-1 text-xs font-semibold text-stone-700 hover:bg-emerald-50 hover:text-emerald-700 hover:border-emerald-300 transition shadow-sm">📍 Budong-Budong</button>
+                                <button type="button" @click="flyTo(-2.2743, 119.2891, 14)" class="rounded-lg border border-stone-200 bg-white px-2.5 py-1 text-xs font-semibold text-stone-700 hover:bg-emerald-50 hover:text-emerald-700 hover:border-emerald-300 transition shadow-sm">📍 Pangale</button>
+                                <button type="button" @click="flyTo(-1.8392, 119.4674, 14)" class="rounded-lg border border-stone-200 bg-white px-2.5 py-1 text-xs font-semibold text-stone-700 hover:bg-emerald-50 hover:text-emerald-700 hover:border-emerald-300 transition shadow-sm">📍 Karossa</button>
+                                @if ($editorParentInfo)
+                                    <button type="button" @click="fitParent()" class="rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-bold text-blue-700 hover:bg-blue-100 hover:border-blue-300 transition shadow-sm" title="Posisikan peta ke batas induk">🔵 Fokus Induk ({{ $editorParentInfo['label'] }})</button>
+                                @endif
+                                <button type="button" @click="fitCurrent()" class="rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-700 hover:bg-emerald-100 hover:border-emerald-300 transition shadow-sm" title="Posisikan peta ke batas yang digambar">🟢 Fokus Batas</button>
+                            </div>
+                            <span class="text-xs text-stone-500 font-medium">Gunakan kotak cari di sudut peta untuk mencari jalan atau dusun spesifik.</span>
+                        </div>
+
+                        {{-- Panduan Batas Terdaftar (Legend Bar) --}}
+                        <div class="flex flex-wrap items-center gap-x-4 gap-y-1.5 rounded-xl border border-stone-200 bg-stone-50/90 px-3.5 py-2 text-xs">
+                            <span class="text-[11px] font-bold uppercase tracking-wider text-stone-500">Panduan Batas:</span>
+                            <span class="inline-flex items-center gap-1.5 font-semibold text-emerald-800">
+                                <span class="h-2.5 w-2.5 rounded-full bg-emerald-500 ring-2 ring-emerald-200"></span>
+                                Sedang Digambar
+                            </span>
+                            @if ($editorParentInfo)
+                                <span class="inline-flex items-center gap-1.5 font-semibold text-blue-800">
+                                    <span class="h-2.5 w-2.5 rounded-full bg-blue-500 ring-2 ring-blue-200"></span>
+                                    Batas Induk: {{ $editorParentInfo['label'] }}
+                                </span>
+                            @endif
+                            @if (!empty($editorSiblingList))
+                                <span class="inline-flex items-center gap-1.5 font-semibold text-amber-800">
+                                    <span class="h-2.5 w-2.5 rounded-full bg-amber-500 ring-2 ring-amber-200"></span>
+                                    Wilayah Lain Terdaftar ({{ count($editorSiblingList) }})
+                                </span>
+                            @endif
+                        </div>
+
+                        <div class="overflow-hidden rounded-2xl border border-stone-200">
+                            <div x-ref="map" wire:ignore class="h-[28rem] w-full bg-stone-100"></div>
+                        </div>
                     </div>
                     @error('geometryGeoJson')<p class="text-sm font-semibold text-rose-600">{{ $message }}</p>@enderror
                     <div class="grid gap-4 sm:grid-cols-2"><label><span class="mb-1 block text-sm font-bold text-stone-700">Alasan jika melewati batas induk</span><x-textarea wire:model="outsideParentReason" rows="3" placeholder="Kosongkan jika seluruh batas berada di dalam wilayah induk." />@error('outsideParentReason')<span class="mt-1 block text-xs text-rose-600">{{ $message }}</span>@enderror</label><label><span class="mb-1 block text-sm font-bold text-stone-700">Catatan versi</span><x-textarea wire:model="geometryNotes" rows="3" placeholder="Contoh: penyesuaian berdasarkan musyawarah desa." /></label></div>

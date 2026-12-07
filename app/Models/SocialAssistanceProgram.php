@@ -13,6 +13,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'benefit_type', 'distribution_unit', 'default_benefit_value', 'recipient_quota',
     'period_label', 'starts_at', 'ends_at', 'application_opens_at', 'application_closes_at',
     'eligibility_notes', 'requires_musdes', 'required_special_category', 'status',
+    'target_recipient_type', 'criteria_family_head_only', 'criteria_min_age', 'criteria_max_age',
+    'criteria_max_income', 'criteria_max_decile', 'criteria_gender', 'criteria_disability_only',
     'created_by', 'updated_by',
 ])]
 class SocialAssistanceProgram extends Model
@@ -25,6 +27,9 @@ class SocialAssistanceProgram extends Model
             'default_benefit_value' => 'decimal:2', 'recipient_quota' => 'integer',
             'starts_at' => 'date', 'ends_at' => 'date', 'application_opens_at' => 'date',
             'application_closes_at' => 'date', 'requires_musdes' => 'boolean',
+            'criteria_family_head_only' => 'boolean', 'criteria_min_age' => 'integer',
+            'criteria_max_age' => 'integer', 'criteria_max_income' => 'integer',
+            'criteria_max_decile' => 'integer', 'criteria_disability_only' => 'boolean',
         ];
     }
 

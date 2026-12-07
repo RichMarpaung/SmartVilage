@@ -148,6 +148,32 @@ class BumdesMvpTest extends TestCase
         $manager->create($this->director, $outsideBumdes, ['type' => 'CAPITAL', 'transaction_date' => '2026-09-10', 'description' => 'Modal', 'amount' => 1000, 'bumdes_cash_account_id' => null]);
     }
 
+    public function test_csv_export_stock_card_and_public_bumdes_showcase_work(): void
+    {
+        $manager = app(ManageBumdesTransaction::class);
+        $sale = $manager->create($this->director, $this->bumdes, $this->transactionData('SALE', $this->customer->id, 10000), [
+            ['bumdes_product_id' => $this->product->id, 'quantity' => 1, 'unit_price' => 10000],
+        ]);
+        $manager->post($this->director, $sale);
+
+        $this->get(route('bumdes.report.download', ['village_id' => $this->village->id, 'year' => (int) now()->year]))
+            ->assertOk()
+            ->assertHeader('content-type', 'text/csv; charset=UTF-8');
+
+        Livewire::test(BumdesWorkspace::class, ['section' => 'bumdes_inventory'])
+            ->call('showStockCard', $this->product->uid)
+            ->assertSee('Kartu Stok Produk')
+            ->assertSee('Beras Desa');
+
+        auth()->logout();
+        session()->flush();
+
+        $this->get(route('bumdes.showcase'))
+            ->assertOk()
+            ->assertSee('Beras Desa')
+            ->assertSee('BUM Desa Sejahtera');
+    }
+
     private function transactionData(string $type, int $partyId, float $paid): array
     {
         return ['type' => $type, 'bumdes_unit_id' => $this->unit->id, 'bumdes_party_id' => $partyId, 'bumdes_cash_account_id' => $paid > 0 ? $this->cash->id : null, 'transaction_date' => '2026-09-10', 'due_date' => '2026-10-10', 'description' => 'Transaksi uji', 'paid_amount' => $paid, 'notes' => null];

@@ -52,12 +52,24 @@ class ManageUmkmRecord
             throw ValidationException::withMessages(['form.product_category_id' => 'Kategori produk tidak valid.']);
         }
 
-        return $this->save($actor, $business, $record, UmkmProduct::class, [
-            'product_category_id' => (int) $data['product_category_id'], 'code' => strtoupper(trim((string) $data['code'])),
-            'name' => trim((string) $data['name']), 'type' => $data['type'], 'unit' => $data['unit'],
-            'price' => $data['price'], 'description' => trim((string) ($data['description'] ?? '')) ?: null,
-            'is_active' => (bool) $data['is_active'],
-        ], 'PRODUCT');
+        $values = [
+            'product_category_id' => (int) $data['product_category_id'],
+            'code' => strtoupper(trim((string) $data['code'])),
+            'name' => trim((string) $data['name']),
+            'type' => $data['type'],
+            'unit' => $data['unit'],
+            'price' => $data['price'],
+            'description' => trim((string) ($data['description'] ?? '')) ?: null,
+            'stock_status' => $data['stock_status'] ?? 'AVAILABLE',
+            'is_active' => (bool) ($data['is_active'] ?? true),
+            'is_featured' => (bool) ($data['is_featured'] ?? false),
+        ];
+
+        if (array_key_exists('photo_path', $data)) {
+            $values['photo_path'] = $data['photo_path'];
+        }
+
+        return $this->save($actor, $business, $record, UmkmProduct::class, $values, 'PRODUCT');
     }
 
     public function saveMetric(User $actor, UmkmBusiness $business, ?UmkmMonthlyMetric $record, array $data): UmkmMonthlyMetric

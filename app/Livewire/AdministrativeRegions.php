@@ -2,6 +2,7 @@
 
 namespace App\Livewire;
 
+use App\Actions\ImportAdministrativeRegions;
 use App\Actions\RecordUserActivity;
 use App\Models\AdministrativeAddressArea;
 use App\Models\CommunityUnit;
@@ -16,9 +17,12 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Livewire\Component;
+use Livewire\WithFileUploads;
 
 class AdministrativeRegions extends Component
 {
+    use WithFileUploads;
+
     public string $tab = 'summary';
 
     public string $search = '';
@@ -40,6 +44,10 @@ class AdministrativeRegions extends Component
     public array $form = [];
 
     public ?string $notice = null;
+
+    public bool $importModalOpen = false;
+
+    public $importFile = null;
 
     public function mount(): void
     {
@@ -112,6 +120,38 @@ class AdministrativeRegions extends Component
     {
         $this->baseQuery()->where('uid', $uid)->firstOrFail();
         $this->detailUid = $uid;
+    }
+
+    public function openImportModal(): void
+    {
+        abort_unless($this->user()->hasPermission('wilayah_administrasi.manage') && $this->villageId, 403);
+        $this->importFile = null;
+        $this->importModalOpen = true;
+        $this->resetValidation('importFile');
+    }
+
+    public function closeImportModal(): void
+    {
+        $this->importModalOpen = false;
+        $this->importFile = null;
+        $this->resetValidation('importFile');
+    }
+
+    public function executeImport(ImportAdministrativeRegions $importer): void
+    {
+        abort_unless($this->user()->hasPermission('wilayah_administrasi.manage') && $this->villageId, 403);
+        $this->validate([
+            'importFile' => 'required|file|mimes:xlsx,xls|max:10240',
+        ], [
+            'importFile.required' => 'Silakan pilih berkas Excel terlebih dahulu.',
+            'importFile.mimes' => 'Berkas harus berupa file spreadsheet Excel (.xlsx atau .xls).',
+            'importFile.max' => 'Ukuran berkas tidak boleh melebihi 10 MB.',
+        ]);
+
+        $result = $importer->handle($this->user(), $this->importFile, $this->villageId);
+        $this->notice = "Berhasil mengimpor wilayah: {$result['dusun_count']} dusun, {$result['rw_count']} RW, {$result['rt_count']} RT dari {$result['rows_processed']} baris data.";
+        $this->closeImportModal();
+        $this->page = 1;
     }
 
     public function save(RecordUserActivity $activity): void

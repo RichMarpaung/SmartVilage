@@ -7,6 +7,7 @@ use App\Actions\RevokeUserSessions;
 use App\Models\CommunityUnit;
 use App\Models\District;
 use App\Models\Institution;
+use App\Models\InstitutionDivision;
 use App\Models\LoginAudit;
 use App\Models\NeighborhoodUnit;
 use App\Models\Permission;
@@ -163,6 +164,9 @@ class UserManagement extends Component
     {
         $this->authorizeSuperAdmin();
         $institution = Institution::query()->where('is_active', true)->findOrFail($id);
+        if ((int) ($this->userForm['institution_id'] ?? 0) !== $institution->id) {
+            $this->userForm['institution_division_id'] = '';
+        }
         $this->userForm['institution_id'] = $institution->id;
         $this->institutionSearch = $institution->name;
         $this->selectedInstitutionLabel = $institution->name;
@@ -172,6 +176,7 @@ class UserManagement extends Component
     {
         if ($this->institutionSearch !== $this->selectedInstitutionLabel) {
             $this->userForm['institution_id'] = '';
+            $this->userForm['institution_division_id'] = '';
             $this->selectedInstitutionLabel = '';
         }
     }
@@ -193,11 +198,12 @@ class UserManagement extends Component
     public function openEdit(string $uid): void
     {
         $this->authorizeSuperAdmin();
-        $user = User::query()->with(['roles', 'resident', 'institution'])->where('uid', $uid)->firstOrFail();
+        $user = User::query()->with(['roles', 'resident', 'institution', 'division'])->where('uid', $uid)->firstOrFail();
         $this->editingUid = $uid;
         $this->userForm = [
             'resident_id' => $user->resident_id ?: '',
             'institution_id' => $user->institution_id ?: '',
+            'institution_division_id' => $user->institution_division_id ?: '',
             'name' => $user->name,
             'email' => $user->email,
             'phone' => $user->phone ?: '',
@@ -237,8 +243,8 @@ class UserManagement extends Component
         $role = Role::query()->where('code', $validated['role_code'])->firstOrFail();
         $scopeType = $this->scopeTypeForRole($role->code);
         $this->validateScope($scopeType, $validated['scope_id'] ?? null);
-        if ($role->code === 'petugas_dinas' && empty($validated['institution_id'])) {
-            throw ValidationException::withMessages(['userForm.institution_id' => 'Instansi petugas dinas wajib dipilih.']);
+        if (in_array($role->code, ['operator_dinas', 'petugas_dinas'], true) && empty($validated['institution_id'])) {
+            throw ValidationException::withMessages(['userForm.institution_id' => 'Instansi dinas wajib dipilih.']);
         }
 
         if ($role->code === 'masyarakat' && empty($validated['resident_id'])) {
@@ -258,6 +264,7 @@ class UserManagement extends Component
             $payload = [
                 'resident_id' => $validated['resident_id'] ?: null,
                 'institution_id' => $role->code !== 'masyarakat' && ! empty($validated['institution_id']) ? (int) $validated['institution_id'] : null,
+                'institution_division_id' => $role->code !== 'masyarakat' && ! empty($validated['institution_id']) && ! empty($validated['institution_division_id']) ? (int) $validated['institution_division_id'] : null,
                 'name' => $validated['name'],
                 'email' => $validated['email'],
                 'phone' => $validated['phone'] ?: null,
@@ -384,6 +391,7 @@ class UserManagement extends Component
             'roleOptions' => Role::query()->orderBy('name')->pluck('name', 'code')->all(),
             'residentOptions' => $this->residentOptions(),
             'institutionOptions' => mb_strlen(trim($this->institutionSearch)) >= 2 ? Institution::query()->where('is_active', true)->where('name', 'like', '%'.trim($this->institutionSearch).'%')->orderBy('name')->limit(20)->get()->map(fn (Institution $institution) => ['value' => $institution->id, 'label' => $institution->name, 'description' => $institution->type])->all() : [],
+            'divisionOptions' => ! empty($this->userForm['institution_id']) ? InstitutionDivision::query()->where('institution_id', (int) $this->userForm['institution_id'])->where('is_active', true)->orderBy('name')->pluck('name', 'id')->all() : [],
             'regencyOptions' => Regency::query()->orderBy('name')->pluck('name', 'id')->all(),
             'districtOptions' => $this->scopeRegencyId ? District::query()->where('regency_id', $this->scopeRegencyId)->orderBy('name')->pluck('name', 'id')->all() : [],
             'villageOptions' => $this->scopeDistrictId ? Village::query()->where('district_id', $this->scopeDistrictId)->orderBy('name')->pluck('name', 'id')->all() : [],
@@ -400,7 +408,7 @@ class UserManagement extends Component
             'user_login_audits' => LoginAudit::query()->with('user')->when($this->search, fn (Builder $q) => $q->where(fn (Builder $q) => $q->where('identifier', 'like', '%'.$this->search.'%')->orWhere('portal', 'like', '%'.$this->search.'%')))->latest('occurred_at'),
             'user_activities' => UserActivityLog::query()->with(['actor', 'subjectUser'])->when($this->search, fn (Builder $q) => $q->where(fn (Builder $q) => $q->where('description', 'like', '%'.$this->search.'%')->orWhere('action', 'like', '%'.$this->search.'%')))->latest('occurred_at'),
             'user_permissions' => Permission::query()->when($this->search, fn (Builder $q) => $q->where(fn (Builder $q) => $q->where('name', 'like', '%'.$this->search.'%')->orWhere('code', 'like', '%'.$this->search.'%')->orWhere('module', 'like', '%'.$this->search.'%')->orWhere('action', 'like', '%'.$this->search.'%')))->orderBy('module')->orderBy('action'),
-            default => User::query()->with(['roles', 'resident', 'institution'])
+            default => User::query()->with(['roles', 'resident', 'institution', 'division'])
                 ->when($this->search, fn (Builder $q) => $q->where(fn (Builder $q) => $q->where('name', 'like', '%'.$this->search.'%')->orWhere('email', 'like', '%'.$this->search.'%')->orWhere('username', 'like', '%'.$this->search.'%')->orWhereHas('resident', fn (Builder $q) => $q->where('nik', 'like', '%'.$this->search.'%'))))
                 ->when($this->roleFilter, fn (Builder $q) => $q->whereHas('roles', fn (Builder $q) => $q->where('code', $this->roleFilter)))
                 ->when($this->statusFilter !== '', fn (Builder $q) => $q->where('is_active', $this->statusFilter === 'active'))
@@ -419,6 +427,7 @@ class UserManagement extends Component
         return [
             'userForm.resident_id' => ['nullable', 'integer', Rule::exists('residents', 'id'), Rule::unique('users', 'resident_id')->ignore($ignoreId)],
             'userForm.institution_id' => ['nullable', 'integer', Rule::exists('institutions', 'id')->where('is_active', true)],
+            'userForm.institution_division_id' => ['nullable', 'integer', Rule::exists('institution_divisions', 'id')->where('is_active', true)],
             'userForm.name' => ['required', 'string', 'max:255'],
             'userForm.email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($ignoreId)],
             'userForm.phone' => ['nullable', 'string', 'max:32', Rule::unique('users', 'phone')->ignore($ignoreId)],
@@ -462,7 +471,13 @@ class UserManagement extends Component
     private function scopeTypeForRole(string $role): ?string
     {
         return match ($role) {
-            'admin_kabupaten', 'petugas_dinas' => 'regency', 'admin_kecamatan' => 'district', 'ketua_rw' => 'community_unit', 'ketua_rt' => 'neighborhood_unit', 'kepala_desa', 'sekretaris_desa', 'kaur_tata_usaha', 'kaur_keuangan', 'kasi_pemerintahan', 'operator_desa', 'petugas_loket', 'operator_pelayanan', 'petugas_pengaduan_demo' => 'village', default => null
+            'admin_kabupaten', 'operator_dinas', 'petugas_dinas', 'inspektorat' => 'regency',
+            'admin_kecamatan' => 'district',
+            'ketua_rw' => 'community_unit',
+            'ketua_rt' => 'neighborhood_unit',
+            'kepala_dusun' => 'hamlet',
+            'kepala_desa', 'sekretaris_desa', 'kaur_tata_usaha', 'kaur_keuangan', 'kaur_perencanaan', 'kasi_pemerintahan', 'kasi_kesejahteraan', 'kasi_pelayanan', 'operator_desa', 'petugas_loket', 'operator_pelayanan', 'petugas_pengaduan_demo' => 'village',
+            default => null
         };
     }
 
@@ -572,7 +587,7 @@ class UserManagement extends Component
 
     private function defaultForm(): array
     {
-        return ['resident_id' => '', 'institution_id' => '', 'name' => '', 'email' => '', 'phone' => '', 'username' => '', 'role_code' => '', 'scope_id' => '', 'password' => '', 'is_active' => true];
+        return ['resident_id' => '', 'institution_id' => '', 'institution_division_id' => '', 'name' => '', 'email' => '', 'phone' => '', 'username' => '', 'role_code' => '', 'scope_id' => '', 'password' => '', 'is_active' => true];
     }
 
     private function sections(): array

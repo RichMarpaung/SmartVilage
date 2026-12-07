@@ -17,7 +17,19 @@ class ComplaintScope
             return $query->where('reporter_user_id', $actor->id);
         }
 
-        $query->whereIn('village_id', $this->villages($actor)->select('villages.id'));
+        if ($actor->activeRoleCode() !== 'super_admin') {
+            $query->whereIn('village_id', $this->villages($actor)->select('villages.id'));
+        }
+        if ($actor->hasActiveRole('operator_dinas')) {
+            return $query->whereHas('assignments', function (Builder $assignment) use ($actor): void {
+                $assignment->where(function (Builder $scoped) use ($actor): void {
+                    $scoped->where('to_user_id', $actor->id);
+                    if ($actor->institution_id) {
+                        $scoped->orWhere('institution_id', $actor->institution_id);
+                    }
+                });
+            });
+        }
         if ($actor->hasActiveRole('petugas_dinas')) {
             return $query->whereHas('assignments', fn (Builder $assignment) => $assignment->where('to_user_id', $actor->id));
         }

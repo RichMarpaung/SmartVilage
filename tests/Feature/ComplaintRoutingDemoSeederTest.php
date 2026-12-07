@@ -7,9 +7,11 @@ use App\Actions\ManageComplaint;
 use App\Models\ComplaintCategory;
 use App\Models\ComplaintRoutingRule;
 use App\Models\Institution;
+use App\Models\Role;
 use App\Models\User;
 use Database\Seeders\ComplaintRoutingDemoSeeder;
 use Database\Seeders\DatabaseSeeder;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -20,9 +22,13 @@ class ComplaintRoutingDemoSeederTest extends TestCase
     public function test_demo_routes_have_valid_recipients_and_preserve_existing_settings_on_rerun(): void
     {
         $this->seed(DatabaseSeeder::class);
-        $this->seed(ComplaintRoutingDemoSeeder::class);
+        Model::withoutEvents(fn () => $this->seed(ComplaintRoutingDemoSeeder::class));
 
         $this->assertSame(3, ComplaintRoutingRule::query()->count());
+        $this->assertSame(0, ComplaintRoutingRule::query()->whereNull('uid')->count());
+        $this->assertSame(0, Role::query()->whereNull('uid')->count());
+        $this->assertSame(0, Institution::query()->whereNull('uid')->count());
+        $this->assertSame(0, User::query()->whereNull('uid')->count());
         $this->assertDatabaseHas('institutions', ['code' => 'dinas_pupr', 'is_active' => true]);
         $accident = ComplaintRoutingRule::query()->where('urgency', 'EMERGENCY')
             ->whereHas('category', fn ($query) => $query->where('code', 'KECELAKAAN'))

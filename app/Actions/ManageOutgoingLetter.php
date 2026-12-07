@@ -4,11 +4,13 @@ namespace App\Actions;
 
 use App\Models\LetterDistribution;
 use App\Models\OutgoingLetter;
+use App\Models\Resident;
 use App\Models\User;
 use App\Notifications\OutgoingLetterWorkflowNotification;
 use App\Support\AdministrationScope;
 use App\Support\LetterWorkflow;
 use App\Support\OutgoingLetterAccess;
+use App\Support\PopulationLetterData;
 use App\Support\SktmLetterData;
 use App\Support\VillageLetterPresentation;
 use Illuminate\Support\Arr;
@@ -29,11 +31,25 @@ class ManageOutgoingLetter
         abort_unless(OutgoingLetterAccess::allows($actor, $payload['letter_type'] ?? 'GENERAL', 'create'), 403);
         $villageId = (int) ($payload['village_id'] ?? $actor->scope_id);
         abort_unless($this->scope->allowsVillage($actor, $villageId), 403);
-        validator($payload, ['letter_type' => 'sometimes|in:GENERAL,SKTM'])->validate();
-        if (($payload['letter_type'] ?? 'GENERAL') === 'SKTM') {
+        $validTypes = array_unique(array_merge(['GENERAL', 'SKTM', 'DOMICILE', 'KTP_REQUEST', 'KK_REQUEST', 'BUSINESS', 'HEIR', 'MARRIAGE_INTRO'], \App\Support\PublicServiceCatalog::codes()));
+        validator($payload, ['letter_type' => ['sometimes', 'string', \Illuminate\Validation\Rule::in($validTypes)]])->validate();
+        $letterType = $payload['letter_type'] ?? 'GENERAL';
+        if ($letterType === 'SKTM') {
             $payload = [...$payload, ...app(SktmLetterData::class)->prepare($villageId, $payload)];
+        } elseif (in_array($letterType, \App\Support\PublicServiceCatalog::codes(), true) || in_array($letterType, ['DOMICILE', 'KTP_REQUEST', 'KK_REQUEST', 'BUSINESS', 'HEIR', 'MARRIAGE_INTRO'], true)) {
+            $payload = [...$payload, ...app(PopulationLetterData::class)->prepare($villageId, $payload)];
         }
-        $steps = app(LetterWorkflow::class)->definition($villageId, ($payload['letter_type'] ?? 'GENERAL') === 'SKTM' ? 'sktm' : 'outgoing');
+        $workflowType = match ($letterType) {
+            'SKTM' => 'sktm',
+            'DOMICILE' => 'domicile',
+            'KTP_REQUEST' => 'ktp_request',
+            'KK_REQUEST' => 'kk_request',
+            'BUSINESS' => 'business',
+            'HEIR' => 'heir',
+            'MARRIAGE_INTRO' => 'marriage_intro',
+            default => 'outgoing',
+        };
+        $steps = app(LetterWorkflow::class)->definition($villageId, $workflowType);
         $payload['signer_id'] = end($steps)['user_id'];
         $signer = User::query()->whereKey($payload['signer_id'] ?? 0)
             ->where('scope_type', 'village')->where('scope_id', $villageId)
@@ -64,12 +80,16 @@ class ManageOutgoingLetter
         return DB::transaction(function () use ($actor, $letter, $payload): OutgoingLetter {
             $letter = OutgoingLetter::query()->lockForUpdate()->findOrFail($letter->id);
             $this->ensureStatus($letter, ['DRAFT', 'REVISION_REQUIRED'], 'Surat yang sedang diproses tidak dapat diedit.');
+            $isPopulation = in_array($letter->letter_type, \App\Support\PublicServiceCatalog::codes(), true)
+                || in_array($letter->letter_type, ['SKTM', 'DOMICILE', 'KTP_REQUEST', 'KK_REQUEST', 'BUSINESS', 'HEIR', 'MARRIAGE_INTRO'], true);
             if ($letter->letter_type === 'SKTM') {
                 $payload = [...$payload, ...app(SktmLetterData::class)->prepare($letter->village_id, $payload)];
+            } elseif ($isPopulation) {
+                $payload = [...$payload, ...app(PopulationLetterData::class)->prepare($letter->village_id, [...$payload, 'letter_type' => $letter->letter_type])];
             }
             $before = $letter->toArray();
             $letter->update(Arr::only($payload, [
-                ...($letter->letter_type === 'SKTM' ? ['resident_id', 'sktm_details'] : []),
+                ...($isPopulation ? ['resident_id', 'sktm_details'] : []),
                 'recipient_name', 'recipient_institution', 'recipient_address',
                 'subject', 'body', 'classification_code', 'security_level', 'priority',
             ]));
@@ -208,9 +228,20 @@ class ManageOutgoingLetter
 
     private function finishSigning(User $actor, OutgoingLetter $letter): void
     {
-        if ($letter->letter_type === 'SKTM') {
-            $this->issueNumber($actor, $letter);
-            $this->notifyCreator($letter, 'ISSUED', 'SKTM telah ditandatangani dan bernomor. Surat siap dicetak.');
+        if (in_array($letter->letter_type, \App\Support\PublicServiceCatalog::codes(), true) || in_array($letter->letter_type, ['SKTM', 'DOMICILE', 'KTP_REQUEST', 'KK_REQUEST', 'BUSINESS', 'HEIR', 'MARRIAGE_INTRO'], true)) {
+            $issued = $this->issueNumber($actor, $letter);
+            if ($issued->letter_type === 'DEATH_CERT' && $issued->resident_id) {
+                $resident = Resident::query()->find($issued->resident_id);
+                if ($resident) {
+                    app(MarkResidentDeceased::class)->handle(
+                        $actor,
+                        $resident,
+                        $issued->letter_number ?: $issued->uid,
+                        'Status penduduk otomatis diperbarui menjadi Meninggal Dunia setelah Surat Keterangan Kematian disetujui & ditandatangani.',
+                    );
+                }
+            }
+            $this->notifyCreator($letter, 'ISSUED', 'Surat pelayanan publik telah ditandatangani dan bernomor. Surat siap dicetak.');
         } else {
             $this->notifyRole($letter, 'kaur_tata_usaha', 'NUMBERING_REQUESTED', 'Surat sudah ditandatangani dan menunggu penomoran.');
         }

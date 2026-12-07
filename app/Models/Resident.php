@@ -24,6 +24,10 @@ use Illuminate\Database\Eloquent\SoftDeletes;
     'has_divorce_certificate', 'divorce_certificate_number', 'divorce_date',
     'passport_number', 'passport_expiry_date', 'residence_permit_type',
     'residence_permit_number', 'residence_permit_expiry_date', 'life_status', 'notes',
+    'monthly_income', 'employment_status', 'education_status', 'school_name',
+    'school_grade', 'student_nisn', 'has_scholarship', 'scholarship_type',
+    'bpjs_number', 'bpjs_status', 'chronic_disease', 'healthcare_facility', 'npwp_number',
+    'has_disability', 'disability_description',
     'verification_status', 'verified_at', 'verified_by', 'source_type', 'source_reference',
     'source_updated_at', 'archived_by',
 ])]
@@ -68,6 +72,8 @@ class Resident extends Model
             'divorce_date' => 'date',
             'passport_expiry_date' => 'date',
             'residence_permit_expiry_date' => 'date',
+            'monthly_income' => 'integer',
+            'has_scholarship' => 'boolean',
             'verified_at' => 'datetime',
             'source_updated_at' => 'datetime',
         ];
@@ -91,6 +97,11 @@ class Resident extends Model
     public function user(): HasOne
     {
         return $this->hasOne(User::class);
+    }
+
+    public function getNameAttribute(): string
+    {
+        return $this->full_name ?? '';
     }
 
     public function changeRequests(): HasMany
@@ -144,9 +155,24 @@ class Resident extends Model
         return $this->hasMany(SpecialPopulationRecord::class);
     }
 
+    public function outOfSchoolChild(): HasOne
+    {
+        return $this->hasOne(OutOfSchoolChild::class);
+    }
+
     public function healthMeasurements(): HasMany
     {
         return $this->hasMany(ResidentHealthMeasurement::class);
+    }
+
+    public function diseaseRecords(): HasMany
+    {
+        return $this->hasMany(ResidentDiseaseRecord::class);
+    }
+
+    public function puskesmasVisits(): HasMany
+    {
+        return $this->hasMany(PuskesmasVisit::class);
     }
 
     public function fisheryActors(): HasMany

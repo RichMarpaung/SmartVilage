@@ -13,14 +13,23 @@ class AdministrationScope
         'sekretaris_desa',
         'kaur_tata_usaha',
         'kaur_keuangan',
+        'kaur_perencanaan',
         'operator_desa',
         'petugas_pendataan_pajak',
         'auditor_pajak',
         'petugas_survei_persil',
         'auditor_persil',
         'kasi_pemerintahan',
+        'kasi_kesejahteraan',
+        'kasi_pelayanan',
         'petugas_loket',
         'operator_pelayanan',
+        'operator_puskesmas',
+        'kader_posyandu',
+        'bidan',
+        'petugas_gizi',
+        'tpps_desa',
+        'pendamping_keluarga',
         'kepala_dusun',
         'ketua_rt',
         'ketua_rw',
@@ -61,11 +70,11 @@ class AdministrationScope
     {
         $query = Village::query();
 
-        if ($roleCode === 'admin_kabupaten' && $user->scope_type === 'regency' && $user->scope_id) {
+        if (in_array($roleCode, ['admin_kabupaten', 'operator_dinas', 'petugas_dinas', 'auditor_stunting'], true) && $user->scope_type === 'regency' && $user->scope_id) {
             return $query->whereHas('district', fn (Builder $district) => $district->where('regency_id', $user->scope_id));
         }
 
-        if ($roleCode === 'admin_kecamatan' && $user->scope_type === 'district' && $user->scope_id) {
+        if (in_array($roleCode, ['admin_kecamatan', 'operator_puskesmas', 'bidan', 'petugas_gizi', 'kader_posyandu'], true) && $user->scope_type === 'district' && $user->scope_id) {
             return $query->where('district_id', $user->scope_id);
         }
 
@@ -83,6 +92,10 @@ class AdministrationScope
 
         if (in_array($roleCode, self::VILLAGE_ROLES, true) && $user->scope_type === 'village' && $user->scope_id) {
             return $query->whereKey($user->scope_id);
+        }
+
+        if ($user->isCitizen() && $user->resident?->village_id) {
+            return $query->whereKey($user->resident->village_id);
         }
 
         return $query->whereRaw('1 = 0');

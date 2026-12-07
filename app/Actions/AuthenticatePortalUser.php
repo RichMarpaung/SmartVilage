@@ -28,7 +28,10 @@ class AuthenticatePortalUser
                 'sekretaris_desa',
                 'kaur_tata_usaha',
                 'kaur_keuangan',
+                'kaur_perencanaan',
                 'kasi_pemerintahan',
+                'kasi_kesejahteraan',
+                'kasi_pelayanan',
                 'operator_desa',
                 'petugas_loket',
                 'operator_pelayanan',
@@ -62,11 +65,11 @@ class AuthenticatePortalUser
         ],
         'district' => [
             'label' => 'Kecamatan',
-            'allowed_roles' => ['admin_kecamatan'],
+            'allowed_roles' => ['admin_kecamatan', 'operator_puskesmas'],
         ],
         'regency' => [
             'label' => 'Kabupaten',
-            'allowed_roles' => ['admin_kabupaten', 'dinas_umkm', 'petugas_dinas'],
+            'allowed_roles' => ['admin_kabupaten', 'dinas_umkm', 'operator_dinas', 'petugas_dinas'],
         ],
     ];
 

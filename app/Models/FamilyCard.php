@@ -7,12 +7,15 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 #[Fillable([
     'uid', 'number', 'head_resident_id', 'address', 'postal_code', 'village_id', 'hamlet_id',
     'neighborhood_unit_id', 'issued_date', 'status',
+    'registered_at', 'surveyor_name', 'verification_status', 'verified_at', 'verified_by',
+    'contact_phone', 'contact_email', 'npwp_number',
 ])]
 class FamilyCard extends Model
 {
@@ -20,7 +23,11 @@ class FamilyCard extends Model
 
     protected function casts(): array
     {
-        return ['issued_date' => 'date'];
+        return [
+            'issued_date' => 'date',
+            'registered_at' => 'date',
+            'verified_at' => 'datetime',
+        ];
     }
 
     public function head(): BelongsTo
@@ -48,6 +55,16 @@ class FamilyCard extends Model
         return $this->hasMany(BirthRegistration::class);
     }
 
+    public function deathRegistrations(): HasMany
+    {
+        return $this->hasMany(DeathRegistration::class);
+    }
+
+    public function movementRegistrations(): HasMany
+    {
+        return $this->hasMany(MovementRegistration::class, 'family_card_number', 'number');
+    }
+
     public function specialPopulationRecords(): HasMany
     {
         return $this->hasMany(SpecialPopulationRecord::class);
@@ -56,6 +73,36 @@ class FamilyCard extends Model
     public function socioeconomicProfiles(): HasMany
     {
         return $this->hasMany(FamilySocioeconomicProfile::class);
+    }
+
+    public function latestSocioeconomicProfile(): HasOne
+    {
+        return $this->hasOne(FamilySocioeconomicProfile::class)->latestOfMany('assessed_at');
+    }
+
+    public function planningRecords(): HasMany
+    {
+        return $this->hasMany(FamilyPlanningRecord::class)->orderByDesc('assessed_at');
+    }
+
+    public function latestPlanningRecord(): HasOne
+    {
+        return $this->hasOne(FamilyPlanningRecord::class)->latestOfMany('assessed_at');
+    }
+
+    public function resilienceRecords(): HasMany
+    {
+        return $this->hasMany(FamilyResilienceRecord::class)->orderByDesc('assessed_at');
+    }
+
+    public function latestResilienceRecord(): HasOne
+    {
+        return $this->hasOne(FamilyResilienceRecord::class)->latestOfMany('assessed_at');
+    }
+
+    public function verifier(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'verified_by');
     }
 
     public function decileRecords(): HasMany

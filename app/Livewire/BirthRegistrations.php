@@ -32,6 +32,12 @@ class BirthRegistrations extends Component
 
     public string $selectedFamilyCardLabel = '';
 
+    public string $reporterSearch = '';
+
+    public string $selectedReporterLabel = '';
+
+    public bool $reporterManual = false;
+
     public ?string $detailUid = null;
 
     public ?string $reviewUid = null;
@@ -46,10 +52,23 @@ class BirthRegistrations extends Component
 
     public int $flash = 0;
 
+    public bool $openedFromCatalog = false;
+
     public function mount(): void
     {
         $this->authorizeServiceView();
         $this->birthForm = $this->defaultForm();
+
+        if (request()->boolean('create') && $this->canServiceWrite()) {
+            $this->openedFromCatalog = $this->user()->isCitizen();
+            $this->openCreate();
+        } elseif (request()->filled('detail')) {
+            $record = $this->scopedRegistrations()->where('uid', (string) request()->query('detail'))->first();
+            if ($record) {
+                $this->openedFromCatalog = $this->user()->isCitizen();
+                $this->detailUid = $record->uid;
+            }
+        }
     }
 
     public function updatedSearch(): void
@@ -66,6 +85,61 @@ class BirthRegistrations extends Component
     {
         if ($value !== $this->selectedFamilyCardLabel) {
             $this->clearFamilyCardSelection();
+        }
+    }
+
+    public function updatedReporterSearch(string $value): void
+    {
+        if ($value !== $this->selectedReporterLabel) {
+            $this->birthForm['reporter_resident_id'] = '';
+            $this->birthForm['reporter_name'] = '';
+            $this->birthForm['reporter_nik'] = '';
+            $this->selectedReporterLabel = '';
+        }
+    }
+
+    public function updatedReporterManual(bool $value): void
+    {
+        $this->birthForm['reporter_source'] = $value ? 'MANUAL' : 'RESIDENT';
+        if ($value) {
+            $this->birthForm['reporter_resident_id'] = '';
+            $this->selectedReporterLabel = '';
+            $this->reporterSearch = '';
+        } else {
+            $this->birthForm['reporter_manual_reason'] = '';
+        }
+    }
+
+    public function selectReporter(int $id): void
+    {
+        $resident = $this->scopedResidents()->where('life_status', 'ALIVE')->findOrFail($id);
+        $this->birthForm['reporter_resident_id'] = (string) $resident->id;
+        $this->birthForm['reporter_name'] = $resident->full_name;
+        $this->birthForm['reporter_nik'] = $resident->nik;
+        $this->birthForm['reporter_source'] = 'RESIDENT';
+        $this->birthForm['reporter_manual_reason'] = '';
+        $this->reporterManual = false;
+        $this->syncReporterSearch($resident);
+        $this->resetValidation([
+            'birthForm.reporter_resident_id',
+            'birthForm.reporter_name',
+            'birthForm.reporter_nik',
+        ]);
+    }
+
+    public function selectFatherAsReporter(): void
+    {
+        if (! empty($this->birthForm['father_resident_id'])) {
+            $this->selectReporter((int) $this->birthForm['father_resident_id']);
+            $this->birthForm['reporter_relationship'] = 'FATHER';
+        }
+    }
+
+    public function selectMotherAsReporter(): void
+    {
+        if (! empty($this->birthForm['mother_resident_id'])) {
+            $this->selectReporter((int) $this->birthForm['mother_resident_id']);
+            $this->birthForm['reporter_relationship'] = 'MOTHER';
         }
     }
 
@@ -88,9 +162,15 @@ class BirthRegistrations extends Component
         $this->birthForm = $this->defaultForm();
         $this->familyCardSearch = '';
         $this->selectedFamilyCardLabel = '';
+        $this->reporterSearch = '';
+        $this->selectedReporterLabel = '';
+        $this->reporterManual = false;
         $this->formOpen = true;
         if ($this->isCitizen() && ($card = $this->scopedCards()->first())) {
             $this->selectFamilyCard($card->id);
+        }
+        if ($this->isCitizen() && ($resident = $this->user()->resident)) {
+            $this->syncReporterSearch($resident);
         }
         $this->clearFeedback();
         $this->resetValidation();
@@ -125,12 +205,25 @@ class BirthRegistrations extends Component
             'birth_attendant' => $registration->birth_attendant ?? '',
             'birth_facility' => $registration->birth_facility ?? '',
             'religion' => $registration->religion,
+            'reporter_resident_id' => (string) ($registration->reporter_resident_id ?? ''),
             'reporter_name' => $registration->reporter_name,
+            'reporter_nik' => $registration->reporter_nik ?? '',
             'reporter_relationship' => $registration->reporter_relationship,
+            'reporter_source' => $registration->reporter_source ?? 'RESIDENT',
+            'reporter_manual_reason' => $registration->reporter_manual_reason ?? '',
             'birth_certificate_number' => $registration->birth_certificate_number ?? '',
             'birth_certificate_date' => $registration->birth_certificate_date?->format('Y-m-d') ?? '',
         ];
         $this->syncFamilyCardSearch($registration->familyCard);
+        $this->reporterManual = ($registration->reporter_source === 'MANUAL');
+        if ($registration->reporterResident) {
+            $this->syncReporterSearch($registration->reporterResident);
+        } elseif ($registration->reporter_name) {
+            $this->reporterSearch = $registration->reporter_name;
+        } else {
+            $this->reporterSearch = '';
+            $this->selectedReporterLabel = '';
+        }
         $this->formOpen = true;
         $this->clearFeedback();
         $this->resetValidation();
@@ -143,7 +236,14 @@ class BirthRegistrations extends Component
         $this->birthForm = $this->defaultForm();
         $this->familyCardSearch = '';
         $this->selectedFamilyCardLabel = '';
+        $this->reporterSearch = '';
+        $this->selectedReporterLabel = '';
+        $this->reporterManual = false;
         $this->resetValidation();
+
+        if ($this->openedFromCatalog) {
+            $this->redirect(\App\Support\PortalPages::url('citizen_services'), navigate: true);
+        }
     }
 
     public function selectFamilyCard(int $id): void
@@ -157,6 +257,16 @@ class BirthRegistrations extends Component
         $this->birthForm['father_name'] = '';
         $this->birthForm['father_nik'] = '';
         $this->syncFamilyCardSearch($card);
+
+        if ($card->head && empty($this->birthForm['reporter_resident_id']) && empty($this->birthForm['reporter_name'])) {
+            $this->birthForm['reporter_resident_id'] = (string) $card->head->id;
+            $this->birthForm['reporter_name'] = $card->head->full_name;
+            $this->birthForm['reporter_nik'] = $card->head->nik;
+            $this->birthForm['reporter_relationship'] = $card->head->gender === 'MALE' ? 'FATHER' : 'MOTHER';
+            $this->birthForm['reporter_source'] = 'RESIDENT';
+            $this->syncReporterSearch($card->head);
+        }
+
         $this->resetValidation('birthForm.family_card_id');
     }
 
@@ -174,15 +284,36 @@ class BirthRegistrations extends Component
     {
         $this->authorizeServiceWrite();
         $registration = $this->editingUid ? $this->findRegistration($this->editingUid) : null;
+
+        if (empty($this->birthForm['reporter_resident_id']) && empty($this->birthForm['reporter_name']) && ! empty($this->birthForm['family_card_id'])) {
+            $card = $this->scopedCards()->with('head')->find($this->birthForm['family_card_id']);
+            if ($card?->head) {
+                $this->birthForm['reporter_resident_id'] = (string) $card->head->id;
+                $this->birthForm['reporter_name'] = $card->head->full_name;
+                $this->birthForm['reporter_nik'] = $card->head->nik;
+                $this->birthForm['reporter_relationship'] = $card->head->gender === 'MALE' ? 'FATHER' : 'MOTHER';
+                $this->birthForm['reporter_source'] = 'RESIDENT';
+            }
+        }
+
         $validated = $this->validate($this->rules($registration), [], $this->friendlyValidationAttributes());
 
         $payload = $this->normalize($validated['birthForm']);
         $this->scopedCards()->findOrFail($payload['family_card_id']);
         $workflow->submit($this->user(), $payload, $registration);
-        $this->closeForm();
-        $this->notice = $registration
+        $message = $registration
             ? 'Perbaikan data kelahiran diajukan kembali untuk verifikasi.'
             : 'Data kelahiran diajukan untuk verifikasi.';
+
+        if ($this->openedFromCatalog) {
+            session()->flash('citizen_service_notice', $message);
+            $this->redirect(\App\Support\PortalPages::url('citizen_services'), navigate: true);
+
+            return;
+        }
+
+        $this->closeForm();
+        $this->notice = $message;
         $this->flash++;
     }
 
@@ -194,6 +325,10 @@ class BirthRegistrations extends Component
     public function closeDetail(): void
     {
         $this->detailUid = null;
+
+        if ($this->openedFromCatalog) {
+            $this->redirect(\App\Support\PortalPages::url('citizen_services'), navigate: true);
+        }
     }
 
     public function openReview(string $uid): void
@@ -261,6 +396,7 @@ class BirthRegistrations extends Component
             'table' => $this->tableData(),
             'stats' => $this->stats(),
             'familyCardOptions' => $this->lazyFamilyCardOptions(),
+            'reporterOptions' => $this->lazyReporterOptions(),
             'parentOptions' => $this->parentOptions(),
             'detail' => $this->detailRegistration(),
             'review' => $this->reviewUid ? $this->reviewRegistration() : null,
@@ -279,21 +415,54 @@ class BirthRegistrations extends Component
 
     private function rules(?BirthRegistration $registration): array
     {
-        return ['birthForm' => ['required', 'array'], 'birthForm.family_card_id' => ['required', 'integer', 'exists:family_cards,id'],
-            'birthForm.mother_resident_id' => ['nullable', 'integer', 'exists:residents,id'], 'birthForm.father_resident_id' => ['nullable', 'integer', 'exists:residents,id'],
-            'birthForm.mother_name' => ['required', 'string', 'min:2', 'max:255'], 'birthForm.mother_nik' => ['nullable', 'digits:16'],
-            'birthForm.father_name' => ['nullable', 'string', 'min:2', 'max:255'], 'birthForm.father_nik' => ['nullable', 'digits:16', 'required_with:birthForm.father_resident_id'],
+        $isManual = $this->reporterManual || (($this->birthForm['reporter_source'] ?? '') === 'MANUAL');
+
+        $rules = [
+            'birthForm' => ['required', 'array'],
+            'birthForm.family_card_id' => ['required', 'integer', 'exists:family_cards,id'],
+            'birthForm.mother_resident_id' => ['nullable', 'integer', 'exists:residents,id'],
+            'birthForm.father_resident_id' => ['nullable', 'integer', 'exists:residents,id'],
+            'birthForm.mother_name' => ['required', 'string', 'min:2', 'max:255'],
+            'birthForm.mother_nik' => ['nullable', 'digits:16'],
+            'birthForm.father_name' => ['nullable', 'string', 'min:2', 'max:255'],
+            'birthForm.father_nik' => ['nullable', 'digits:16', 'required_with:birthForm.father_resident_id'],
             'birthForm.child_nik' => ['nullable', 'digits:16', Rule::unique('birth_registrations', 'child_nik')->ignore($registration?->id), Rule::unique('residents', 'nik')],
-            'birthForm.child_name' => ['required', 'string', 'min:2', 'max:255'], 'birthForm.gender' => ['required', Rule::in(['MALE', 'FEMALE'])],
+            'birthForm.child_name' => ['required', 'string', 'min:2', 'max:255'],
+            'birthForm.gender' => ['required', Rule::in(['MALE', 'FEMALE'])],
             'birthForm.citizenship' => ['required', Rule::in(['INDONESIAN_CITIZEN', 'FOREIGN_CITIZEN'])],
-            'birthForm.birth_place' => ['required', 'string', 'max:255'], 'birthForm.birth_date' => ['required', 'date', 'before_or_equal:today'],
-            'birthForm.birth_time' => ['nullable', 'date_format:H:i'], 'birthForm.birth_order' => ['required', 'integer', 'min:1', 'max:20'],
+            'birthForm.birth_place' => ['required', 'string', 'max:255'],
+            'birthForm.birth_date' => ['required', 'date', 'before_or_equal:today'],
+            'birthForm.birth_time' => ['nullable', 'date_format:H:i'],
+            'birthForm.birth_order' => ['required', 'integer', 'min:1', 'max:20'],
             'birthForm.birth_type' => ['required', Rule::in(['SINGLE', 'TWIN', 'TRIPLET', 'MULTIPLE'])],
-            'birthForm.weight_grams' => ['nullable', 'integer', 'min:300', 'max:10000'], 'birthForm.length_cm' => ['nullable', 'numeric', 'min:15', 'max:100'],
-            'birthForm.birth_attendant' => ['nullable', 'string', 'max:255'], 'birthForm.birth_facility' => ['nullable', 'string', 'max:255'],
+            'birthForm.weight_grams' => ['nullable', 'integer', 'min:300', 'max:10000'],
+            'birthForm.length_cm' => ['nullable', 'numeric', 'min:15', 'max:100'],
+            'birthForm.birth_attendant' => ['nullable', 'string', 'max:255'],
+            'birthForm.birth_facility' => ['nullable', 'string', 'max:255'],
             'birthForm.religion' => ['required', Rule::in(['ISLAM', 'PROTESTANT', 'CATHOLIC', 'HINDU', 'BUDDHIST', 'CONFUCIAN', 'BELIEF'])],
-            'birthForm.reporter_name' => ['required', 'string', 'max:255'], 'birthForm.reporter_relationship' => ['required', Rule::in(['FATHER', 'MOTHER', 'FAMILY', 'OTHER'])],
-            'birthForm.birth_certificate_number' => ['nullable', 'string', 'max:255'], 'birthForm.birth_certificate_date' => ['nullable', 'date', 'after_or_equal:birthForm.birth_date', 'before_or_equal:today']];
+            'birthForm.reporter_relationship' => ['required', Rule::in(['FATHER', 'MOTHER', 'FAMILY', 'OTHER'])],
+            'birthForm.reporter_source' => ['required', Rule::in(['RESIDENT', 'MANUAL'])],
+            'birthForm.birth_certificate_number' => ['nullable', 'string', 'max:255'],
+            'birthForm.birth_certificate_date' => ['nullable', 'date', 'after_or_equal:birthForm.birth_date', 'before_or_equal:today'],
+        ];
+
+        if ($isManual) {
+            $rules['birthForm.reporter_name'] = ['required', 'string', 'max:255'];
+            $rules['birthForm.reporter_nik'] = ['nullable', 'digits:16'];
+            $rules['birthForm.reporter_manual_reason'] = ['nullable', 'string', 'max:255'];
+        } else {
+            $rules['birthForm.reporter_resident_id'] = [
+                Rule::requiredIf(fn () => empty($this->birthForm['reporter_name'])),
+                'nullable',
+                'integer',
+                'exists:residents,id',
+            ];
+            $rules['birthForm.reporter_name'] = ['required', 'string', 'max:255'];
+            $rules['birthForm.reporter_nik'] = ['nullable', 'digits:16'];
+            $rules['birthForm.reporter_manual_reason'] = ['nullable'];
+        }
+
+        return $rules;
     }
 
     private function normalize(array $payload): array
@@ -309,10 +478,21 @@ class BirthRegistrations extends Component
 
     private function defaultForm(): array
     {
-        return ['family_card_id' => '', 'mother_resident_id' => '', 'father_resident_id' => '', 'mother_name' => '', 'mother_nik' => '', 'father_name' => '', 'father_nik' => '', 'child_nik' => '', 'child_name' => '', 'gender' => '', 'citizenship' => 'INDONESIAN_CITIZEN',
+        $isCitizen = $this->isCitizen();
+        $resident = $isCitizen ? $this->user()->resident : null;
+
+        return [
+            'family_card_id' => '', 'mother_resident_id' => '', 'father_resident_id' => '', 'mother_name' => '', 'mother_nik' => '', 'father_name' => '', 'father_nik' => '', 'child_nik' => '', 'child_name' => '', 'gender' => '', 'citizenship' => 'INDONESIAN_CITIZEN',
             'birth_place' => '', 'birth_date' => '', 'birth_time' => '', 'birth_order' => 1, 'birth_type' => 'SINGLE', 'weight_grams' => '', 'length_cm' => '',
-            'birth_attendant' => '', 'birth_facility' => '', 'religion' => 'ISLAM', 'reporter_name' => $this->user()->name,
-            'reporter_relationship' => 'FAMILY', 'birth_certificate_number' => '', 'birth_certificate_date' => ''];
+            'birth_attendant' => '', 'birth_facility' => '', 'religion' => 'ISLAM',
+            'reporter_resident_id' => $resident ? (string) $resident->id : '',
+            'reporter_name' => $resident ? $resident->full_name : ($isCitizen ? $this->user()->name : ''),
+            'reporter_nik' => $resident ? $resident->nik : '',
+            'reporter_relationship' => 'FAMILY',
+            'reporter_source' => ($resident || ! $isCitizen) ? 'RESIDENT' : 'MANUAL',
+            'reporter_manual_reason' => '',
+            'birth_certificate_number' => '', 'birth_certificate_date' => '',
+        ];
     }
 
     private function tableData(): array
@@ -456,6 +636,63 @@ class BirthRegistrations extends Component
         }
     }
 
+    private function syncReporterSearch(Resident $resident): void
+    {
+        $this->selectedReporterLabel = $resident->full_name.' · '.$resident->nik;
+        $this->reporterSearch = $this->selectedReporterLabel;
+    }
+
+    private function lazyReporterOptions(): array
+    {
+        $search = trim($this->reporterSearch);
+        if (! $this->formOpen || mb_strlen($search) < 2) {
+            return [];
+        }
+        if ($search === $this->selectedReporterLabel && ! empty($this->birthForm['reporter_resident_id'])) {
+            return [['value' => (int) $this->birthForm['reporter_resident_id'], 'label' => $search, 'description' => 'Penduduk pelapor terpilih']];
+        }
+
+        return $this->scopedResidents()
+            ->where('verification_status', 'VERIFIED')
+            ->where('life_status', 'ALIVE')
+            ->where(fn (Builder $query) => $query->where('full_name', 'like', '%'.$search.'%')->orWhere('nik', 'like', '%'.$search.'%')->orWhere('family_card_number', 'like', '%'.$search.'%'))
+            ->orderBy('full_name')
+            ->limit(20)
+            ->get()
+            ->map(fn (Resident $resident) => [
+                'value' => $resident->id,
+                'label' => $resident->full_name.' · '.$resident->nik,
+                'description' => 'KK '.$resident->family_card_number.' · '.$resident->current_address,
+            ])
+            ->all();
+    }
+
+    private function scopedResidents(): Builder
+    {
+        return $this->applyResidentScope(Resident::query());
+    }
+
+    private function applyResidentScope(Builder $query): Builder
+    {
+        $user = $this->user();
+        if ($user->activeRoleCode() === 'super_admin') {
+            return $query;
+        }
+
+        if ($user->isCitizen()) {
+            $number = $user->resident?->family_card_number;
+
+            return $number ? $query->where('family_card_number', $number) : $query->whereRaw('1 = 0');
+        }
+
+        return match ($user->scope_type) {
+            'village' => $query->where('village_id', $user->scope_id),
+            'district' => $query->whereHas('village', fn (Builder $q) => $q->where('district_id', $user->scope_id)),
+            'regency' => $query->whereHas('village.district', fn (Builder $q) => $q->where('regency_id', $user->scope_id)),
+            default => $query->whereRaw('1 = 0')
+        };
+    }
+
     private function friendlyValidationAttributes(): array
     {
         return [
@@ -473,7 +710,10 @@ class BirthRegistrations extends Component
             'birthForm.birth_order' => 'urutan kelahiran',
             'birthForm.weight_grams' => 'berat bayi',
             'birthForm.length_cm' => 'panjang bayi',
+            'birthForm.reporter_resident_id' => 'penduduk pelapor',
             'birthForm.reporter_name' => 'nama pelapor',
+            'birthForm.reporter_nik' => 'NIK pelapor',
+            'birthForm.reporter_manual_reason' => 'alasan pelapor manual',
         ];
     }
 

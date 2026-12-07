@@ -16,11 +16,14 @@ use App\Models\AgricultureLandActor;
 use App\Models\AgricultureSeason;
 use App\Models\Resident;
 use App\Models\User;
+use App\Models\Village;
 use App\Models\VillageLandParcel;
 use App\Models\VillageOrganization;
 use App\Support\AgricultureScope;
+use App\Support\MapConfiguration;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -40,6 +43,8 @@ class AgricultureWorkspace extends Component
     public string $search = '';
 
     public int $page = 1;
+
+    public int $reportYear = 2026;
 
     public bool $formOpen = false;
 
@@ -73,6 +78,7 @@ class AgricultureWorkspace extends Component
         abort_unless($this->user()->hasPermission('pertanian.view'), 403);
         abort_unless(in_array($section, $this->sections(), true), 404);
         $this->section = $section;
+        $this->reportYear = (int) now()->year;
         if ($this->user()->scope_type === 'village') {
             $this->villageId = (int) $this->user()->scope_id;
         }
@@ -409,15 +415,32 @@ class AgricultureWorkspace extends Component
 
     public function render(): View
     {
+        $isForm = $this->formOpen;
+        $village = $this->villageId ? Village::query()->with('district.regency')->find($this->villageId) : null;
+
         return view('livewire.agriculture-workspace', [
-            'table' => $this->table(), 'stats' => $this->stats(), 'detail' => $this->detail(), 'sectionTitle' => $this->sectionTitle(),
+            'table' => $this->table(),
+            'stats' => in_array($this->section, ['agriculture_dashboard', 'agriculture_reports'], true) ? $this->stats() : ['farmers' => 0, 'groups' => 0, 'land' => 0, 'harvest' => 0, 'pending' => 0],
+            'detail' => $this->detail(),
+            'sectionTitle' => $this->sectionTitle(),
             'villageOptions' => $this->villageOptions(),
-            'residentOptions' => $this->residentOptions(), 'farmers' => $this->farmers()->with('resident')->orderBy('id')->get(),
-            'groups' => $this->groups()->with('organization')->orderBy('code')->get(), 'lands' => $this->lands()->orderBy('name')->get(), 'seasons' => $this->seasons()->orderByDesc('year')->get(),
-            'commodities' => AgricultureCommodity::query()->where('is_active', true)->orderBy('name')->get(), 'programs' => $this->programs()->orderByDesc('opens_at')->get(),
-            'landParcels' => $this->villageId && $this->user()->hasPermission('tanah_di_desa.view') ? VillageLandParcel::query()->where('village_id', $this->villageId)->orderBy('id')->get() : collect(),
-            'canManage' => $this->user()->hasPermission('pertanian.manage'), 'canSubmit' => $this->user()->hasPermission('pertanian.submit'),
-            'canVerify' => $this->user()->hasPermission('pertanian.verify'), 'canApprove' => $this->user()->hasPermission('pertanian.approve'), 'canDistribute' => $this->user()->hasPermission('pertanian.distribute'),
+            'residentOptions' => $this->residentOptions(),
+            'farmers' => $isForm ? $this->farmers()->with('resident')->orderBy('id')->get() : collect(),
+            'groups' => $isForm ? $this->groups()->with('organization')->orderBy('code')->get() : collect(),
+            'lands' => $isForm ? $this->lands()->orderBy('name')->get() : collect(),
+            'seasons' => $isForm ? $this->seasons()->orderByDesc('year')->get() : collect(),
+            'commodities' => $isForm ? AgricultureCommodity::query()->where('is_active', true)->orderBy('name')->get() : collect(),
+            'programs' => $isForm ? $this->programs()->orderByDesc('opens_at')->get() : collect(),
+            'landParcels' => $isForm && $this->villageId && $this->user()->hasPermission('tanah_di_desa.view') ? VillageLandParcel::query()->where('village_id', $this->villageId)->orderBy('id')->get() : collect(),
+            'mapPickerOptions' => ($isForm && $this->formType === 'land' && $village)
+                ? MapConfiguration::options($this->user(), $village, null, ['editable' => true, 'selectionZoom' => 16])
+                : null,
+            'canManage' => $this->user()->hasPermission('pertanian.manage'),
+            'canSubmit' => $this->user()->hasPermission('pertanian.submit'),
+            'canVerify' => $this->user()->hasPermission('pertanian.verify'),
+            'canApprove' => $this->user()->hasPermission('pertanian.approve'),
+            'canDistribute' => $this->user()->hasPermission('pertanian.distribute'),
+            'canExport' => $this->user()->hasPermission('pertanian.export'),
         ]);
     }
 
@@ -462,7 +485,15 @@ class AgricultureWorkspace extends Component
             return ['farmers' => 0, 'groups' => 0, 'land' => 0, 'harvest' => 0, 'pending' => 0];
         }
 
-        return ['farmers' => $this->farmers()->where('is_active', true)->count(), 'groups' => $this->groups()->whereHas('organization', fn ($q) => $q->where('is_active', true))->count(), 'land' => (float) $this->lands()->sum('area_sqm'), 'harvest' => (float) $this->harvests()->sum('quantity'), 'pending' => $this->applicationQuery()->whereIn('status', ['SUBMITTED', 'VERIFIED', 'APPROVED'])->count()];
+        return Cache::remember("agri_stats_{$this->villageId}", 30, function () {
+            return [
+                'farmers' => $this->farmers()->where('is_active', true)->count(),
+                'groups' => $this->groups()->whereHas('organization', fn ($q) => $q->where('is_active', true))->count(),
+                'land' => (float) $this->lands()->sum('area_sqm'),
+                'harvest' => (float) $this->harvests()->sum('quantity'),
+                'pending' => $this->applicationQuery()->whereIn('status', ['SUBMITTED', 'VERIFIED', 'APPROVED'])->count(),
+            ];
+        });
     }
 
     private function detail(): mixed

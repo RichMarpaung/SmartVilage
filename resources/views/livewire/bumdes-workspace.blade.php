@@ -12,21 +12,117 @@
     @elseif(!$bumdes)
         <section class="rounded-[1.7rem] border border-white/80 bg-white/90 p-10 text-center shadow-lg"><span class="mx-auto grid h-16 w-16 place-items-center rounded-2xl bg-emerald-50 text-emerald-600"><x-icon name="building" class="h-8 w-8" /></span><h2 class="mt-4 text-xl font-bold text-stone-900">BUM Desa belum didaftarkan</h2><p class="mx-auto mt-2 max-w-lg text-sm leading-6 text-stone-500">Buat profil dan legalitas terlebih dahulu. Sistem akan menyiapkan Kas Utama serta menghubungkannya dengan data lembaga desa.</p>@if($canManage)<x-button wire:click="openProfile" class="mt-5"><x-icon name="file-plus" class="h-4 w-4" /> Buat Profil BUM Desa</x-button>@endif</section>
     @else
-        <section class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            @foreach([
-                ['Unit Aktif',$stats['units'],'building'],
-                ['Pendapatan','Rp '.number_format($stats['revenue'],2,',','.'),'chart'],
-                ['Laba Berjalan','Rp '.number_format($stats['profit'],2,',','.'),'spark'],
-                ['Saldo Kas/Bank','Rp '.number_format($stats['cash'],2,',','.'),'file'],
-            ] as [$label,$value,$icon])
-                <article class="rounded-[1.7rem] border border-white/80 bg-white/90 p-5 shadow-lg shadow-emerald-950/5"><div class="flex items-center justify-between gap-4"><div><p class="text-sm font-semibold text-stone-500">{{ $label }}</p><p class="mt-2 text-2xl font-bold tabular-nums text-stone-900">{{ $value }}</p></div><span class="grid h-12 w-12 place-items-center rounded-2xl bg-emerald-50 text-emerald-600 ring-1 ring-emerald-100"><x-icon :name="$icon" class="h-6 w-6" /></span></div></article>
-            @endforeach
-        </section>
-
         @if($section === 'bumdes_dashboard')
-            <section class="grid gap-4 lg:grid-cols-3">
-                @foreach([['Piutang',$stats['receivable'],'amber'],['Hutang',$stats['payable'],'rose'],['Stok Menipis',$stats['low_stock'],'emerald']] as [$label,$value,$tone])
-                    <article class="rounded-[1.7rem] border border-white/80 bg-white/90 p-5 shadow-lg"><p class="text-sm font-semibold text-stone-500">{{ $label }}</p><p class="mt-2 text-3xl font-bold {{ $tone === 'rose' ? 'text-rose-700' : ($tone === 'amber' ? 'text-amber-700' : 'text-emerald-700') }}">{{ $label === 'Stok Menipis' ? number_format($value,0,',','.') : 'Rp '.number_format($value,2,',','.') }}</p></article>
+            {{-- Header Ringkasan Keuangan & Usaha BUMDes --}}
+            <section class="relative overflow-hidden rounded-[1.75rem] bg-gradient-to-r from-emerald-950 via-emerald-900 to-teal-900 p-5 text-white shadow-lg shadow-emerald-950/15 sm:p-6">
+                <div class="relative flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
+                    <div>
+                        <span class="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-xs font-bold text-emerald-100 backdrop-blur">
+                            <span class="h-2 w-2 rounded-full bg-emerald-400 shadow-[0_0_8px_2px] shadow-emerald-400/60"></span>
+                            BUM Desa · {{ $bumdes->legal_status ?: 'Badan Hukum Desa' }}
+                        </span>
+                        <h2 class="mt-2 text-2xl font-bold tracking-tight sm:text-3xl">{{ $bumdes->name }}</h2>
+                        <p class="mt-1 text-xs text-emerald-100/80 sm:text-sm">Pantau pergerakan kas, omzet penjualan, piutang operasional, dan ketersediaan stok produk.</p>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2.5">
+                        <div class="rounded-2xl border border-white/15 bg-white/10 px-4 py-2.5 backdrop-blur">
+                            <p class="text-xs font-medium text-emerald-200">Unit Usaha Aktif</p>
+                            <p class="text-xl font-bold">{{ $stats['units'] }} Unit</p>
+                        </div>
+                        @if($stats['low_stock'] > 0)
+                            <div class="rounded-2xl border border-amber-400/30 bg-amber-500/20 px-4 py-2.5 text-amber-200 backdrop-blur">
+                                <p class="text-xs font-medium">Perhatian Stok</p>
+                                <p class="text-xl font-bold text-amber-300">{{ $stats['low_stock'] }} Barang Menipis</p>
+                            </div>
+                        @endif
+                        <a href="{{ $village ? route('bumdes.showcase', ['desa' => $village->uid]) : route('bumdes.showcase') }}" target="_blank" rel="noopener" class="inline-flex items-center gap-2 rounded-2xl bg-amber-400 px-4 py-3 text-xs font-extrabold text-emerald-950 shadow-md transition hover:bg-amber-300">
+                            <x-icon name="globe" class="h-4 w-4" />
+                            <span>Lihat Etalase BUMDes &rarr;</span>
+                        </a>
+                    </div>
+                </div>
+            </section>
+
+            {{-- Kartu Metrik Keuangan Utama --}}
+            <section class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                <article class="group rounded-[1.7rem] border border-white/80 bg-white/95 p-5 shadow-lg shadow-emerald-950/5 transition hover:-translate-y-0.5 hover:shadow-xl">
+                    <div class="flex items-center justify-between gap-3">
+                        <span class="text-xs font-bold uppercase tracking-wider text-stone-400">Total Pendapatan</span>
+                        <span class="grid h-10 w-10 place-items-center rounded-2xl bg-emerald-50 text-emerald-600 ring-1 ring-emerald-100"><x-icon name="chart" class="h-5 w-5" /></span>
+                    </div>
+                    <p class="mt-3 text-2xl font-extrabold text-stone-900 tabular-nums">Rp {{ number_format($stats['revenue'], 2, ',', '.') }}</p>
+                    <p class="mt-1 text-xs font-medium text-stone-500">Akumulasi penjualan & penerimaan jasa</p>
+                </article>
+
+                <article class="group rounded-[1.7rem] border border-white/80 bg-white/95 p-5 shadow-lg shadow-emerald-950/5 transition hover:-translate-y-0.5 hover:shadow-xl">
+                    <div class="flex items-center justify-between gap-3">
+                        <span class="text-xs font-bold uppercase tracking-wider text-stone-400">Laba Berjalan</span>
+                        <span class="grid h-10 w-10 place-items-center rounded-2xl bg-teal-50 text-teal-600 ring-1 ring-teal-100"><x-icon name="spark" class="h-5 w-5" /></span>
+                    </div>
+                    <p class="mt-3 text-2xl font-extrabold {{ $stats['profit'] >= 0 ? 'text-emerald-700' : 'text-rose-700' }} tabular-nums">Rp {{ number_format($stats['profit'], 2, ',', '.') }}</p>
+                    <p class="mt-1 text-xs font-medium text-stone-500">Laba bersih setelah HPP & biaya operasional</p>
+                </article>
+
+                <article class="group rounded-[1.7rem] border border-white/80 bg-white/95 p-5 shadow-lg shadow-emerald-950/5 transition hover:-translate-y-0.5 hover:shadow-xl">
+                    <div class="flex items-center justify-between gap-3">
+                        <span class="text-xs font-bold uppercase tracking-wider text-stone-400">Saldo Kas & Bank</span>
+                        <span class="grid h-10 w-10 place-items-center rounded-2xl bg-sky-50 text-sky-600 ring-1 ring-sky-100"><x-icon name="file" class="h-5 w-5" /></span>
+                    </div>
+                    <p class="mt-3 text-2xl font-extrabold text-stone-900 tabular-nums">Rp {{ number_format($stats['cash'], 2, ',', '.') }}</p>
+                    <p class="mt-1 text-xs font-medium text-stone-500">Likuiditas kas operasional siap pakai</p>
+                </article>
+
+                <article class="group rounded-[1.7rem] border border-white/80 bg-white/95 p-5 shadow-lg shadow-emerald-950/5 transition hover:-translate-y-0.5 hover:shadow-xl">
+                    <div class="flex items-center justify-between gap-3">
+                        <span class="text-xs font-bold uppercase tracking-wider text-stone-400">Posisi Piutang Usaha</span>
+                        <span class="grid h-10 w-10 place-items-center rounded-2xl bg-amber-50 text-amber-600 ring-1 ring-amber-100"><x-icon name="clock" class="h-5 w-5" /></span>
+                    </div>
+                    <p class="mt-3 text-2xl font-extrabold text-amber-700 tabular-nums">Rp {{ number_format($stats['receivable'], 2, ',', '.') }}</p>
+                    <p class="mt-1 text-xs font-medium text-stone-500">Tagihan berjalan ke pelanggan / mitra</p>
+                </article>
+            </section>
+
+            {{-- Ringkasan Kewajiban & Inventori --}}
+            <section class="grid gap-4 lg:grid-cols-2">
+                <div class="rounded-[1.7rem] border border-white/80 bg-white/95 p-5 shadow-lg shadow-emerald-950/5">
+                    <div class="flex items-center justify-between border-b border-stone-100 pb-3">
+                        <div>
+                            <h3 class="font-bold text-stone-900">Kewajiban & Hutang Usaha</h3>
+                            <p class="text-xs text-stone-500">Kewajiban pembayaran ke pemasok barang/jasa</p>
+                        </div>
+                        <span class="rounded-full bg-rose-50 px-3 py-1 text-xs font-bold text-rose-700 ring-1 ring-rose-200">Rp {{ number_format($stats['payable'], 2, ',', '.') }}</span>
+                    </div>
+                    <div class="mt-4 flex items-center justify-between text-xs text-stone-500">
+                        <span>Status perputaran modal:</span>
+                        <span class="font-semibold text-stone-700">{{ $stats['payable'] > 0 ? 'Terdapat tagihan jatuh tempo yang perlu diproses' : 'Semua kewajiban pemasok telah diselesaikan' }}</span>
+                    </div>
+                </div>
+
+                <div class="rounded-[1.7rem] border border-white/80 bg-white/95 p-5 shadow-lg shadow-emerald-950/5">
+                    <div class="flex items-center justify-between border-b border-stone-100 pb-3">
+                        <div>
+                            <h3 class="font-bold text-stone-900">Kesehatan Stok Produk</h3>
+                            <p class="text-xs text-stone-500">Pemantauan persediaan barang dagang</p>
+                        </div>
+                        <span class="rounded-full {{ $stats['low_stock'] > 0 ? 'bg-amber-50 text-amber-700 ring-1 ring-amber-200' : 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200' }} px-3 py-1 text-xs font-bold">
+                            {{ $stats['low_stock'] > 0 ? $stats['low_stock'].' Produk Menipis' : 'Stok Aman' }}
+                        </span>
+                    </div>
+                    <div class="mt-4 flex items-center justify-between text-xs text-stone-500">
+                        <span>Peringatan inventori:</span>
+                        <span class="font-semibold text-stone-700">{{ $stats['low_stock'] > 0 ? 'Lakukan pengadaan ulang untuk produk yang berada di bawah stok minimum' : 'Seluruh barang berada di atas batas minimum stok' }}</span>
+                    </div>
+                </div>
+            </section>
+        @else
+            <section class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                @foreach([
+                    ['Unit Aktif',$stats['units'],'building'],
+                    ['Pendapatan','Rp '.number_format($stats['revenue'],2,',','.'),'chart'],
+                    ['Laba Berjalan','Rp '.number_format($stats['profit'],2,',','.'),'spark'],
+                    ['Saldo Kas/Bank','Rp '.number_format($stats['cash'],2,',','.'),'file'],
+                ] as [$label,$value,$icon])
+                    <article class="rounded-[1.7rem] border border-white/80 bg-white/90 p-5 shadow-lg shadow-emerald-950/5"><div class="flex items-center justify-between gap-4"><div><p class="text-sm font-semibold text-stone-500">{{ $label }}</p><p class="mt-2 text-2xl font-bold tabular-nums text-stone-900">{{ $value }}</p></div><span class="grid h-12 w-12 place-items-center rounded-2xl bg-emerald-50 text-emerald-600 ring-1 ring-emerald-100"><x-icon :name="$icon" class="h-6 w-6" /></span></div></article>
                 @endforeach
             </section>
         @endif
@@ -39,19 +135,52 @@
                 @elseif($section === 'bumdes_inventory' && $canOperate)<x-button wire:click="openCreate('stock')"><x-icon name="refresh" class="h-4 w-4" /> Penyesuaian Stok</x-button>
                 @elseif(in_array($section,['bumdes_sales','bumdes_purchases']) && $canOperate)<x-button wire:click="openCreate('transaction')"><x-icon name="file-plus" class="h-4 w-4" /> {{ $section === 'bumdes_sales' ? 'Penjualan' : 'Pembelian' }}</x-button>
                 @elseif($section === 'bumdes_cash' && $canFinance)<x-button variant="secondary" wire:click="openCreate('cash')">Tambah Kas/Bank</x-button><x-button wire:click="openCreate('transaction')">Catat Transaksi</x-button>
-                @elseif($section === 'bumdes_assets' && $canManage)<x-button wire:click="openCreate('asset')"><x-icon name="file-plus" class="h-4 w-4" /> Aset</x-button>@elseif($section === 'bumdes_reports' && auth()->user()->hasPermission('bumdes.export'))<x-button href="{{ route('bumdes.report.print',['village_id'=>$villageId,'year'=>now()->year]) }}" target="_blank"><x-icon name="download" class="h-4 w-4" /> Cetak Laporan</x-button>@endif
+                @elseif($section === 'bumdes_assets' && $canManage)<x-button wire:click="openCreate('asset')"><x-icon name="file-plus" class="h-4 w-4" /> Aset</x-button>@endif
             </div></div>
+
+            @if($section === 'bumdes_cash' && !empty($cashAccountsSummary))
+                <div class="grid gap-3 border-t border-stone-100 bg-stone-50/40 p-5 sm:grid-cols-2 lg:grid-cols-3">
+                    @foreach($cashAccountsSummary as $acc)
+                        <div class="rounded-2xl border border-stone-200/70 bg-white p-4 shadow-xs">
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="text-xs font-bold uppercase tracking-wider text-stone-400">{{ $acc['type'] === 'BANK' ? ($acc['bank_name'] ?: 'Rekening Bank') : 'Kas Tunai' }}</span>
+                                <span class="rounded-full px-2 py-0.5 text-[10px] font-bold {{ $acc['is_active'] ? 'bg-emerald-50 text-emerald-700' : 'bg-stone-100 text-stone-500' }}">{{ $acc['is_active'] ? 'Aktif' : 'Nonaktif' }}</span>
+                            </div>
+                            <p class="mt-1 text-sm font-bold text-stone-900">{{ $acc['name'] }}</p>
+                            @if($acc['account_number'])<p class="text-xs text-stone-400">No. Rek: {{ $acc['account_number'] }}</p>@endif
+                            <p class="mt-2 text-lg font-extrabold tabular-nums {{ $acc['balance'] >= 0 ? 'text-emerald-700' : 'text-rose-600' }}">Rp {{ number_format($acc['balance'], 2, ',', '.') }}</p>
+                        </div>
+                    @endforeach
+                </div>
+            @endif
 
             @if(!in_array($section,['bumdes_dashboard','bumdes_reports']))
                 <x-filter.bar><x-filter.summary :total="$table['total']" :from="$table['from']" :to="$table['to']" /></x-filter.bar>
-                <x-filter.bar><x-filter.search wire:model.live.debounce.300ms="search" placeholder="Cari data BUM Desa..." label="Pencarian" loading-target="search" /></x-filter.bar>
+                <x-filter.bar><x-filter.search wire:model.live.debounce.400ms="search" placeholder="Cari data BUM Desa..." label="Pencarian" loading-target="search" /></x-filter.bar>
             @endif
 
             @if($section === 'bumdes_reports')
                 <div class="grid gap-4 border-t border-stone-100 p-5 sm:grid-cols-2 lg:grid-cols-3">
                     @foreach([['Pendapatan',$stats['revenue']],['Beban Operasional',$stats['expense']],['Laba Berjalan',$stats['profit']],['Piutang',$stats['receivable']],['Hutang',$stats['payable']],['Saldo Kas/Bank',$stats['cash']]] as [$label,$value])<article class="rounded-2xl border border-stone-100 bg-stone-50/60 p-4"><p class="text-xs font-bold uppercase tracking-wider text-stone-400">{{ $label }}</p><p class="mt-2 text-xl font-bold text-stone-900">Rp {{ number_format($value,2,',','.') }}</p></article>@endforeach
                 </div>
-                <p class="border-t border-stone-100 px-5 py-4 text-sm text-stone-500">Laporan dihitung hanya dari transaksi yang telah diposting. Pendapatan dan beban HPP berasal dari jurnal otomatis.</p>
+                <div class="flex flex-wrap items-end justify-between gap-4 border-t border-stone-100 px-5 py-4">
+                    <p class="text-sm text-stone-500">Laporan dihitung hanya dari transaksi yang telah diposting. Pendapatan dan beban HPP berasal dari jurnal otomatis.</p>
+                    @if(auth()->user()->hasPermission('bumdes.export'))
+                        <form method="GET" action="{{ route('bumdes.report.print') }}" target="_blank" class="flex flex-wrap items-end gap-2">
+                            <input type="hidden" name="village_id" value="{{ $villageId }}">
+                            <label class="w-32">
+                                <span class="mb-1 block text-xs font-bold uppercase tracking-wider text-stone-500">Tahun</span>
+                                <x-select name="year" wire:model="reportYear">
+                                    @foreach(range((int) now()->year, max(2023, (int) now()->year - 4)) as $yr)
+                                        <option value="{{ $yr }}">{{ $yr }}</option>
+                                    @endforeach
+                                </x-select>
+                            </label>
+                            <x-button type="submit"><x-icon name="download" class="h-4 w-4" /> Cetak PDF</x-button>
+                            <x-button type="submit" variant="secondary" formaction="{{ route('bumdes.report.download') }}">Unduh CSV</x-button>
+                        </form>
+                    @endif
+                </div>
             @else
                 <div class="overflow-x-auto border-t border-stone-100"><table class="min-w-full"><thead><tr class="bg-stone-50/70 text-left">
                     @foreach(match($section){'bumdes_profile'=>['Kode','Unit Usaha','Jenis','Pengelola'],'bumdes_parties'=>['Nama','Jenis','Kontak','Sumber'],'bumdes_products','bumdes_inventory'=>['Kode','Produk/Jasa','Unit Usaha','Harga/Stok'],'bumdes_assets'=>['Kode','Aset','Kepemilikan','Nilai/Kondisi'],'bumdes_audit'=>['Waktu','Aktivitas','Pelaksana','Keterangan'],default=>['Nomor','Tanggal','Uraian','Nilai/Status']} as $heading)<th class="px-5 py-3 text-xs font-bold uppercase tracking-[.12em] text-stone-500">{{ $heading }}</th>@endforeach
@@ -63,7 +192,7 @@
                         @elseif($section === 'bumdes_assets')<td class="px-5 py-3 text-sm font-bold">{{ $row->code }}</td><td class="px-5 py-3 text-sm"><strong>{{ $row->name }}</strong><p class="text-xs text-stone-400">{{ $row->location ?: 'Lokasi belum diisi' }}</p></td><td class="px-5 py-3 text-sm">{{ $row->ownership === 'BUMDES' ? 'Milik BUM Desa' : 'Aset Desa Digunakan' }}</td><td class="px-5 py-3 text-sm">Rp {{ number_format($row->acquisition_value,2,',','.') }}<p class="text-xs text-stone-400">{{ str($row->condition)->replace('_',' ')->title() }}</p></td>
                         @elseif($section === 'bumdes_audit')<td class="px-5 py-3 text-sm whitespace-nowrap">{{ $row->occurred_at?->format('d/m/Y H:i') }}</td><td class="px-5 py-3 text-sm font-bold">{{ str($row->action)->replace('_',' ')->title() }}</td><td class="px-5 py-3 text-sm">{{ $row->actor?->name ?? 'Sistem' }}</td><td class="px-5 py-3 text-sm">{{ $row->description }}</td>
                         @else<td class="px-5 py-3 text-sm font-bold">{{ $row->number }}</td><td class="px-5 py-3 text-sm whitespace-nowrap">{{ $row->transaction_date?->format('d/m/Y') }}</td><td class="px-5 py-3 text-sm"><strong>{{ $row->description }}</strong><p class="text-xs text-stone-400">{{ $row->party?->name ?? $row->cashAccount?->name }}</p></td><td class="px-5 py-3 text-sm"><strong>Rp {{ number_format($row->total_amount,2,',','.') }}</strong><p class="text-xs font-bold {{ $row->status === 'DRAFT' ? 'text-amber-700' : 'text-emerald-700' }}">{{ $row->status }}</p></td>@endif
-                        <td class="px-5 py-3 text-right whitespace-nowrap">@if($section === 'bumdes_profile' && $canManage)<x-button size="sm" variant="soft" wire:click="openEdit('unit','{{ $row->uid }}')">Ubah</x-button>@elseif($section === 'bumdes_parties' && $canManage)<x-button size="sm" variant="soft" wire:click="openEdit('party','{{ $row->uid }}')">Ubah</x-button>@elseif($section === 'bumdes_products' && $canManage)<x-button size="sm" variant="soft" wire:click="openEdit('product','{{ $row->uid }}')">Ubah</x-button>@elseif($section === 'bumdes_assets' && $canManage)<x-button size="sm" variant="soft" wire:click="openEdit('asset','{{ $row->uid }}')">Ubah</x-button>@elseif(!in_array($section,['bumdes_inventory','bumdes_audit']))<x-button size="sm" variant="soft" wire:click="showDetail('{{ $row->uid }}')">Detail</x-button>@if($row->status === 'DRAFT' && $canFinance)<x-button size="sm" wire:click="post('{{ $row->uid }}')">Posting</x-button>@elseif(in_array($row->status,['POSTED','PARTIAL']) && in_array($row->type,['SALE','PURCHASE']) && $canFinance)<x-button size="sm" wire:click="openPayment('{{ $row->uid }}')">Bayar</x-button>@endif@if(in_array($row->status,['POSTED','PAID']) && $canFinance)<x-button size="sm" variant="danger" wire:click="openReversal('{{ $row->uid }}')">Koreksi</x-button>@endif@endif</td>
+                        <td class="px-5 py-3 text-right whitespace-nowrap">@if($section === 'bumdes_profile' && $canManage)<x-button size="sm" variant="soft" wire:click="openEdit('unit','{{ $row->uid }}')">Ubah</x-button>@elseif($section === 'bumdes_parties' && $canManage)<x-button size="sm" variant="soft" wire:click="openEdit('party','{{ $row->uid }}')">Ubah</x-button>@elseif($section === 'bumdes_products' && $canManage)<x-button size="sm" variant="soft" wire:click="openEdit('product','{{ $row->uid }}')">Ubah</x-button>@elseif($section === 'bumdes_assets' && $canManage)<x-button size="sm" variant="soft" wire:click="openEdit('asset','{{ $row->uid }}')">Ubah</x-button>@elseif($section === 'bumdes_inventory')<x-button size="sm" variant="soft" wire:click="showStockCard('{{ $row->uid }}')">Kartu Stok</x-button> @if($canOperate)<x-button size="sm" wire:click="openStockAdjust('{{ $row->uid }}')">Sesuaikan</x-button>@endif @elseif($section !== 'bumdes_audit')<x-button size="sm" variant="soft" wire:click="showDetail('{{ $row->uid }}')">Detail</x-button>@if($row->status === 'DRAFT' && $canFinance)<x-button size="sm" wire:click="post('{{ $row->uid }}')">Posting</x-button>@elseif(in_array($row->status,['POSTED','PARTIAL']) && in_array($row->type,['SALE','PURCHASE']) && $canFinance)<x-button size="sm" wire:click="openPayment('{{ $row->uid }}')">Bayar</x-button>@endif@if(in_array($row->status,['POSTED','PAID']) && $canFinance)<x-button size="sm" variant="danger" wire:click="openReversal('{{ $row->uid }}')">Koreksi</x-button>@endif@endif</td>
                     </tr>@empty<tr><td colspan="5" class="px-6 py-14 text-center"><span class="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-emerald-50 text-emerald-600"><x-icon name="folder" class="h-7 w-7" /></span><h3 class="mt-4 font-bold text-stone-800">Belum ada data</h3><p class="mt-1 text-sm text-stone-500">Tambahkan data pertama untuk memulai operasional BUM Desa.</p></td></tr>@endforelse
                     </tbody></table></div>
                 @if($table['total'] > 0)<div class="flex items-center justify-between gap-4 border-t border-stone-100 px-5 py-4"><p class="text-sm font-semibold text-stone-500">Halaman {{ $table['page'] }} dari {{ $table['lastPage'] }}</p><div class="flex gap-2"><x-button size="sm" variant="secondary" wire:click="previousPage" :disabled="$table['page'] <= 1">Sebelumnya</x-button><x-button size="sm" variant="secondary" wire:click="nextPage" :disabled="$table['page'] >= $table['lastPage']">Berikutnya</x-button></div></div>@endif
@@ -116,5 +245,46 @@
 
     @if($detail)
         <x-modal><div class="p-5"><div class="flex justify-between"><div><p class="text-xs font-bold uppercase tracking-wider text-emerald-700">Detail Transaksi</p><h3 class="mt-1 text-xl font-bold">{{ $detail->number }}</h3></div><button wire:click="$set('detailUid',null)" aria-label="Tutup detail transaksi" class="p-2"><x-icon name="close" /></button></div><dl class="mt-5 grid gap-3 sm:grid-cols-2"><div><dt class="text-xs font-bold text-stone-400">Tanggal</dt><dd class="font-semibold">{{ $detail->transaction_date?->format('d/m/Y') }}</dd></div><div><dt class="text-xs font-bold text-stone-400">Status</dt><dd class="font-semibold">{{ $detail->status }}</dd></div><div class="sm:col-span-2"><dt class="text-xs font-bold text-stone-400">Uraian</dt><dd class="font-semibold">{{ $detail->description }}</dd></div></dl><div class="mt-5 overflow-hidden rounded-2xl border border-stone-100"><table class="min-w-full text-sm"><thead class="bg-stone-50"><tr><th class="p-3 text-left">Akun</th><th class="p-3 text-right">Debit</th><th class="p-3 text-right">Kredit</th></tr></thead><tbody>@forelse($detail->journalLines as $line)<tr class="border-t"><td class="p-3">{{ $line->account_code }} · {{ $line->account_name }}</td><td class="p-3 text-right">{{ number_format($line->debit,2,',','.') }}</td><td class="p-3 text-right">{{ number_format($line->credit,2,',','.') }}</td></tr>@empty<tr><td colspan="3" class="p-4 text-center text-stone-400">Jurnal terbentuk setelah transaksi diposting.</td></tr>@endforelse</tbody></table></div></div></x-modal>
+    @endif
+
+    @if($stockCardProduct)
+        <x-modal maxWidth="max-w-3xl">
+            <div class="p-5">
+                <div class="flex items-start justify-between gap-4 border-b border-stone-100 pb-4">
+                    <div>
+                        <p class="text-xs font-bold uppercase tracking-wider text-emerald-700">Kartu Stok Produk</p>
+                        <h3 class="mt-1 text-xl font-bold text-stone-900">{{ $stockCardProduct->name }}</h3>
+                        <p class="text-xs text-stone-500">{{ $stockCardProduct->code }} · {{ $stockCardProduct->businessUnit?->name ?? 'Unit Usaha' }} · Stok saat ini: <strong class="text-emerald-700">{{ number_format($stockCardProduct->current_stock, 3, ',', '.') }} {{ $stockCardProduct->unit }}</strong></p>
+                    </div>
+                    <button type="button" wire:click="closeStockCard" class="rounded-xl p-2 text-stone-400 hover:bg-stone-100"><x-icon name="close" /></button>
+                </div>
+                <div class="mt-4 max-h-[55vh] overflow-y-auto rounded-2xl border border-stone-100">
+                    <table class="min-w-full text-sm">
+                        <thead class="bg-stone-50 text-left text-xs uppercase text-stone-500">
+                            <tr>
+                                <th class="p-3">Tanggal</th>
+                                <th class="p-3">Jenis Mutasi</th>
+                                <th class="p-3 text-right">Jumlah</th>
+                                <th class="p-3 text-right">Saldo Akhir</th>
+                                <th class="p-3">Keterangan</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @forelse($stockCardProduct->stockMovements as $mv)
+                                <tr class="border-t border-stone-100">
+                                    <td class="p-3 whitespace-nowrap">{{ $mv->movement_date?->format('d/m/Y') ?? $mv->created_at?->format('d/m/Y') }}</td>
+                                    <td class="p-3 font-semibold">{{ $mv->type }}</td>
+                                    <td class="p-3 text-right tabular-nums">{{ number_format($mv->quantity, 3, ',', '.') }}</td>
+                                    <td class="p-3 text-right font-bold tabular-nums text-emerald-700">{{ number_format($mv->balance_after, 3, ',', '.') }}</td>
+                                    <td class="p-3 text-stone-500">{{ $mv->notes ?: ($mv->transaction?->number ?? '—') }}</td>
+                                </tr>
+                            @empty
+                                <tr><td colspan="5" class="p-6 text-center text-stone-400">Belum ada riwayat mutasi stok.</td></tr>
+                            @endforelse
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </x-modal>
     @endif
 </div>

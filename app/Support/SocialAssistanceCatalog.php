@@ -46,6 +46,43 @@ final class SocialAssistanceCatalog
         'DELIVERY' => 'Diantar', 'SERVICE' => 'Pelayanan', 'OTHER' => 'Lainnya',
     ];
 
+    public static function formatProgramCriteria(\App\Models\SocialAssistanceProgram $program): array
+    {
+        $list = [];
+        if ($program->target_recipient_type === 'INDIVIDUAL') {
+            $list[] = 'Sasaran: Perorangan/Individu';
+        } else {
+            $list[] = 'Sasaran: Keluarga';
+        }
+        if ($program->criteria_family_head_only) {
+            $list[] = 'Khusus Kepala Keluarga';
+        }
+        if ($program->criteria_min_age && $program->criteria_max_age) {
+            $list[] = "Usia {$program->criteria_min_age} - {$program->criteria_max_age} thn";
+        } elseif ($program->criteria_min_age) {
+            $list[] = "Usia min. {$program->criteria_min_age} thn";
+        } elseif ($program->criteria_max_age) {
+            $list[] = "Usia maks. {$program->criteria_max_age} thn";
+        }
+        if ($program->criteria_max_income) {
+            $list[] = 'Penghasilan maks. Rp ' . number_format($program->criteria_max_income, 0, ',', '.');
+        }
+        if ($program->criteria_max_decile) {
+            $list[] = "Maks. Desil {$program->criteria_max_decile}";
+        }
+        if ($program->criteria_gender) {
+            $list[] = $program->criteria_gender === 'MALE' ? 'Laki-laki' : 'Perempuan';
+        }
+        if ($program->criteria_disability_only) {
+            $list[] = 'Penyandang Disabilitas';
+        }
+        if ($program->required_special_category) {
+            $list[] = 'Data Khusus: ' . (self::SPECIAL_CATEGORIES[$program->required_special_category] ?? $program->required_special_category);
+        }
+
+        return $list;
+    }
+
     public static function all(): array
     {
         return [

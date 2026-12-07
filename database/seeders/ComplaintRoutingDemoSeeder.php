@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Models\Village;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use RuntimeException;
 
 class ComplaintRoutingDemoSeeder extends Seeder
@@ -28,6 +29,9 @@ class ComplaintRoutingDemoSeeder extends Seeder
                 ['code' => 'petugas_pengaduan_demo'],
                 ['name' => 'Petugas Pengaduan (Demo)', 'description' => 'Penerima pengaduan simulasi untuk Desa Jampu.', 'is_system' => false],
             );
+            if (! $role->uid) {
+                $role->forceFill(['uid' => (string) Str::ulid()])->saveQuietly();
+            }
             $role->permissions()->syncWithoutDetaching(
                 Permission::query()->whereIn('code', ['pengaduan.view', 'pengaduan.follow_up', 'pengaduan.resolve', 'pengaduan.download'])->pluck('id'),
             );
@@ -54,6 +58,9 @@ class ComplaintRoutingDemoSeeder extends Seeder
                         'email_verified_at' => now(),
                     ],
                 );
+                if (! $user->uid) {
+                    $user->forceFill(['uid' => (string) Str::ulid()])->saveQuietly();
+                }
                 if (! $user->institution_id) {
                     $user->update(['institution_id' => $institution->id]);
                 }

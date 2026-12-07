@@ -3,7 +3,7 @@
         <a href="{{ route('home') }}" class="inline-flex items-center gap-2 text-sm font-semibold text-emerald-700">← Kembali ke halaman masuk</a>
         <section class="mt-6 overflow-hidden rounded-[1.7rem] border border-white/80 bg-white shadow-lg shadow-emerald-950/5">
             <div class="border-b border-stone-100 px-6 py-6">
-                <p class="text-xs font-bold uppercase tracking-[0.16em] text-emerald-700">DesaHub</p>
+                <p class="text-xs font-bold uppercase tracking-[0.16em] text-emerald-700">Mata KUAAT</p>
                 <h1 class="mt-2 text-2xl font-bold">Progres Pendaftaran Masyarakat</h1>
                 <p class="mt-1 text-sm text-stone-500">Simpan tautan halaman ini untuk memantau pemeriksaan akun Anda.</p>
             </div>
@@ -27,7 +27,7 @@
                     <p class="text-sm text-stone-600">Operator desa akan memeriksa data dan foto KTP Anda. Periksa kembali halaman ini untuk melihat hasilnya.</p>
                 @elseif ($registration->status === 'APPROVED')
                     <p class="text-sm text-stone-600">Akun Anda sudah aktif. Silakan masuk menggunakan email dan password yang didaftarkan.</p>
-                    <x-button :href="route('home')">Masuk ke DesaHub</x-button>
+                    <x-button :href="route('home')">Masuk ke Mata KUAAT</x-button>
                 @elseif ($registration->status === 'REJECTED')
                     <p class="text-sm text-stone-600">Jika membutuhkan bantuan, datang ke kantor desa/kelurahan dengan membawa KTP dan KK.</p>
                 @elseif ($registration->status === 'CORRECTION')

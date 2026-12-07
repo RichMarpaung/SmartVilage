@@ -1,6 +1,6 @@
 <div class="space-y-5">
     <section class="overflow-hidden rounded-[1.7rem] border border-white/80 bg-white/90 shadow-lg shadow-emerald-950/5">
-        <div class="flex flex-wrap items-start justify-between gap-4 p-5 sm:p-6"><div><span class="inline-flex rounded-full bg-emerald-50 px-3 py-1 text-[.62rem] font-bold uppercase tracking-[.14em] text-emerald-700">Administrasi Desa</span><h2 class="mt-2 text-2xl font-bold">Wilayah Administrasi</h2><p class="mt-1 text-sm text-stone-500">Hierarki resmi Desa → Dusun → RW → RT, dilengkapi area alamat opsional dan polygon GIS.</p></div><div class="flex gap-2">@if($canExport && $printVillageUid)<x-button variant="secondary" :href="route('administrative-regions.print', $printVillageUid)" target="_blank"><x-icon name="file" class="h-4 w-4" /> Cetak</x-button>@endif @if($canManage && in_array($tab, ['hamlets','rw','rt','areas']) && $villageId)<x-button wire:click="openCreate"><x-icon name="plus" class="h-4 w-4" /> Tambah Data</x-button>@endif</div></div>
+        <div class="flex flex-wrap items-start justify-between gap-4 p-5 sm:p-6"><div><span class="inline-flex rounded-full bg-emerald-50 px-3 py-1 text-[.62rem] font-bold uppercase tracking-[.14em] text-emerald-700">Administrasi Desa</span><h2 class="mt-2 text-2xl font-bold">Wilayah Administrasi</h2><p class="mt-1 text-sm text-stone-500">Hierarki resmi Desa → Dusun → RW → RT, dilengkapi area alamat opsional dan polygon GIS.</p></div><div class="flex flex-wrap gap-2">@if($canExport && $printVillageUid)<x-button variant="secondary" :href="route('administrative-regions.print', $printVillageUid)" target="_blank"><x-icon name="file" class="h-4 w-4" /> Cetak</x-button>@endif @if($canManage && $villageId)<x-button variant="soft" wire:click="openImportModal"><x-icon name="document-arrow-up" class="h-4 w-4" /> Impor Wilayah</x-button>@endif @if($canManage && in_array($tab, ['hamlets','rw','rt','areas']) && $villageId)<x-button wire:click="openCreate"><x-icon name="plus" class="h-4 w-4" /> Tambah Data</x-button>@endif</div></div>
         @if($notice)<div class="border-t border-emerald-100 bg-emerald-50 px-5 py-3 text-sm font-semibold text-emerald-800">{{ $notice }}</div>@endif
         @if($requiresVillageSelection)<x-filter.bar><div class="w-full max-w-xl"><x-searchable-select label="Desa" search-model="villageSearch" select-action="selectVillage" :options="$villageOptions" :search-value="$villageSearch" :selected-value="$villageId" placeholder="Pilih desa..." /></div></x-filter.bar>@endif
         <div class="flex gap-1 overflow-x-auto border-t border-stone-100 px-4 pt-3 sm:px-6">@foreach(['summary'=>'Ringkasan','hamlets'=>'Dusun','rw'=>'RW','rt'=>'RT','areas'=>'Area Alamat','map'=>'Batas & Polygon GIS'] as $key=>$label)@if($key !== 'map' || $canViewMap)<button type="button" wire:click="setTab('{{ $key }}')" class="shrink-0 rounded-t-xl px-4 py-2.5 text-sm font-bold {{ $tab === $key ? 'bg-emerald-600 text-white' : 'text-stone-500 hover:bg-stone-50' }}">{{ $label }}</button>@endif @endforeach</div>
@@ -18,4 +18,53 @@
         @elseif($tab === 'rt')<label class="block"><span class="mb-1 block text-sm font-bold">RW</span><x-select wire:model="form.community_unit_id"><option value="">Pilih RW</option>@foreach($rws as $rw)<option value="{{ $rw->id }}">RW {{ $rw->number }} · {{ $rw->hamlet?->name }}</option>@endforeach</x-select></label><label class="block"><span class="mb-1 block text-sm font-bold">Nomor RT</span><x-input wire:model="form.number" /></label>
         @else<label class="block"><span class="mb-1 block text-sm font-bold">Jenis Area</span><x-select wire:model="form.type">@foreach($areaTypes as $v=>$l)<option value="{{ $v }}">{{ $l }}</option>@endforeach</x-select></label><label class="block"><span class="mb-1 block text-sm font-bold">Nama</span><x-input wire:model="form.name" /></label><div class="grid gap-3 sm:grid-cols-3"><label><span class="mb-1 block text-sm font-bold">Dusun</span><x-select wire:model="form.hamlet_id"><option value="">Tidak ditentukan</option>@foreach($hamlets as $h)<option value="{{ $h->id }}">{{ $h->name }}</option>@endforeach</x-select></label><label><span class="mb-1 block text-sm font-bold">RW</span><x-select wire:model="form.community_unit_id"><option value="">Tidak ditentukan</option>@foreach($rws as $rw)<option value="{{ $rw->id }}">RW {{ $rw->number }}</option>@endforeach</x-select></label><label><span class="mb-1 block text-sm font-bold">RT</span><x-select wire:model="form.neighborhood_unit_id"><option value="">Tidak ditentukan</option>@foreach($rts as $rt)<option value="{{ $rt->id }}">RT {{ $rt->rt }} / RW {{ $rt->communityUnit?->number ?? $rt->rw }}</option>@endforeach</x-select></label></div><label class="block"><span class="mb-1 block text-sm font-bold">Keterangan</span><x-textarea wire:model="form.description" /></label>@endif
         <label class="flex items-center gap-2"><input type="checkbox" wire:model="form.is_active" class="rounded border-stone-300 text-emerald-600"><span class="text-sm font-semibold">Aktif</span></label>@if($errors->any())<div class="rounded-xl bg-rose-50 p-3 text-sm text-rose-700">{{ $errors->first() }}</div>@endif</div><div class="flex justify-end gap-2 border-t p-5"><x-button type="button" variant="secondary" wire:click="$set('formOpen',false)">Batal</x-button><x-button type="submit">Simpan</x-button></div></form></x-modal>@endif
+
+    @if($importModalOpen)
+        <x-modal maxWidth="max-w-2xl">
+            <form wire:submit="executeImport">
+                <div class="flex items-start justify-between border-b border-stone-100 p-5 sm:p-6">
+                    <div>
+                        <p class="text-xs font-bold uppercase tracking-[0.15em] text-emerald-700">Impor Massal Wilayah</p>
+                        <h3 class="mt-1 text-xl font-bold text-stone-900">Unggah Berkas Spreadsheet Wilayah</h3>
+                        <p class="mt-1 text-sm text-stone-500">Unggah berkas Excel berisi susunan Dusun, RW, dan RT untuk diproses secara massal.</p>
+                    </div>
+                    <button type="button" wire:click="closeImportModal" class="grid h-9 w-9 place-items-center rounded-xl text-stone-400 hover:bg-stone-100">
+                        <x-icon name="close" />
+                    </button>
+                </div>
+                <div class="space-y-4 p-5 sm:p-6">
+                    <div class="rounded-2xl border border-emerald-100 bg-emerald-50/70 p-4 text-sm text-emerald-900">
+                        <p class="font-bold">Panduan Berkas Impor:</p>
+                        <ul class="mt-1.5 list-inside list-disc space-y-1 text-xs text-emerald-800">
+                            <li>Format yang didukung: <strong>.xlsx</strong> atau <strong>.xls</strong>.</li>
+                            <li>Kolom wajib: <strong>Nama Dusun</strong>.</li>
+                            <li>Kolom opsional: <strong>Nomor RW</strong> dan <strong>Nomor RT</strong> (3 digit, cth: 001, 002).</li>
+                        </ul>
+                        <div class="mt-3">
+                            <a href="{{ route('administrative-regions.import-template') }}" class="inline-flex items-center gap-1.5 font-bold text-emerald-700 underline hover:text-emerald-800 text-xs">
+                                <x-icon name="file" class="h-3.5 w-3.5" /> Unduh Template Excel Wilayah
+                            </a>
+                        </div>
+                    </div>
+                    <div>
+                        <label class="mb-1.5 block text-xs font-bold uppercase text-stone-500">Pilih Berkas Excel</label>
+                        <input type="file" wire:model="importFile" accept=".xlsx,.xls" class="block w-full text-sm text-stone-600 file:mr-4 file:rounded-xl file:border-0 file:bg-emerald-600 file:px-4 file:py-2.5 file:text-xs file:font-bold file:text-white hover:file:bg-emerald-700 focus:outline-none" />
+                        @error('importFile')
+                            <p class="mt-1.5 text-xs font-bold text-rose-600">{{ $message }}</p>
+                        @enderror
+                    </div>
+                    <div wire:loading wire:target="importFile" class="text-xs font-semibold text-emerald-600">
+                        Mengunggah berkas ke server...
+                    </div>
+                </div>
+                <div class="flex justify-end gap-2 border-t border-stone-100 p-5 sm:p-6">
+                    <x-button type="button" variant="secondary" wire:click="closeImportModal">Batal</x-button>
+                    <x-button type="submit" wire:loading.attr="disabled" wire:target="executeImport">
+                        <span wire:loading.remove wire:target="executeImport">Mulai Impor</span>
+                        <span wire:loading wire:target="executeImport">Memproses...</span>
+                    </x-button>
+                </div>
+            </form>
+        </x-modal>
+    @endif
 </div>

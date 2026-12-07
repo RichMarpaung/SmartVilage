@@ -118,10 +118,21 @@ class ManageStuntingTargets
         $this->posyandu($p->village_id, $p->id);
 
         return DB::transaction(function () use ($actor, $d, $p) {
-            $s = StuntingSession::firstOrCreate($d, ['village_id' => $p->village_id, 'created_by' => $actor->id]);
-            if ($s->wasRecentlyCreated) {
-                $this->audit($actor, 'SESSION_CREATED', $s);
+            $existing = StuntingSession::query()
+                ->where('posyandu_id', $d['posyandu_id'])
+                ->whereDate('service_date', $d['service_date'])
+                ->first();
+
+            if ($existing) {
+                return $existing;
             }
+
+            $s = StuntingSession::create([
+                ...$d,
+                'village_id' => $p->village_id,
+                'created_by' => $actor->id,
+            ]);
+            $this->audit($actor, 'SESSION_CREATED', $s);
 
             return $s;
         });

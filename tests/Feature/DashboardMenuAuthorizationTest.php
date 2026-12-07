@@ -53,7 +53,6 @@ class DashboardMenuAuthorizationTest extends TestCase
 
         $component = Livewire::test(Dashboard::class)
             ->assertSee('Pelayanan Publik')
-            ->assertSee('Permohonan')
             ->assertDontSee('Semua Permohonan')
             ->assertDontSee('Verifikasi Berkas')
             ->assertDontSee('Menunggu Persetujuan')
@@ -66,6 +65,7 @@ class DashboardMenuAuthorizationTest extends TestCase
         $items = collect($component->get('config')['menus'])
             ->flatMap(fn (array $menu) => collect([$menu])->merge($menu['children'] ?? []));
 
+        $this->assertSame(1, $items->where('key', 'public_service')->count());
         $this->assertSame(1, $items->where('key', 'population_inbox')->count());
         $this->assertSame(1, $items->where('key', 'population_documents')->count());
         $this->assertSame(0, $items->where('key', 'public_service_sktm')->count());
@@ -94,6 +94,45 @@ class DashboardMenuAuthorizationTest extends TestCase
             ->flatMap(fn (array $menu) => collect([$menu])->merge($menu['children'] ?? []))
             ->where('label', 'Data Desa')
             ->count());
+    }
+
+    public function test_village_profile_is_standalone_above_administration_and_complaints_leads_society_group(): void
+    {
+        $this->activate('operator_desa', 'village');
+
+        $component = Livewire::test(Dashboard::class);
+        $menus = collect($component->get('config')['menus'])->values();
+
+        $profileIndex = $menus->search(fn (array $menu): bool => ($menu['key'] ?? null) === 'administration_profile');
+        $adminIndex = $menus->search(fn (array $menu): bool => ($menu['key'] ?? null) === 'administration');
+
+        $this->assertIsInt($profileIndex);
+        $this->assertIsInt($adminIndex);
+        $this->assertSame($adminIndex - 1, $profileIndex);
+        $this->assertArrayNotHasKey('children', $menus->get($profileIndex));
+        $this->assertFalse(collect($menus->get($adminIndex)['children'] ?? [])->contains('key', 'administration_profile'));
+
+        $societyKeys = $menus->filter(fn (array $menu): bool => in_array(
+            $menu['key'] ?? null,
+            ['complaints', 'health', 'bansos', 'citizen_registrations'],
+            true,
+        ))->pluck('key')->values()->all();
+
+        $this->assertSame(['complaints', 'health', 'bansos', 'citizen_registrations'], $societyKeys);
+
+        $component->call('showPage', 'administration_profile')
+            ->assertSet('activePage', 'administration_profile')
+            ->assertSee('Profil Desa');
+
+        $this->activate('super_admin', 'super-admin');
+        $superMenus = collect(Livewire::test(Dashboard::class)->get('config')['menus'])->values();
+        $superSocietyKeys = $superMenus->filter(fn (array $menu): bool => in_array(
+            $menu['key'] ?? null,
+            ['complaints', 'health', 'bansos', 'citizen_registrations'],
+            true,
+        ))->pluck('key')->values()->all();
+
+        $this->assertSame('complaints', $superSocietyKeys[0] ?? null);
     }
 
     private function activate(string $username, string $portalRole): User

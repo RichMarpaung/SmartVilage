@@ -51,6 +51,10 @@ class PopulationResidents extends Component
 
     public string $residentStatusFilter = '';
 
+    public string $bpjsFilter = '';
+
+    public string $diseaseFilter = '';
+
     public int $page = 1;
 
     public bool $formOpen = false;
@@ -112,7 +116,6 @@ class PopulationResidents extends Component
         }
 
         $this->populationForm = $this->defaultForm();
-        $this->syncAddressHierarchy();
     }
 
     public function updatedSearch(): void
@@ -122,7 +125,7 @@ class PopulationResidents extends Component
 
     public function updatedMode(): void
     {
-        abort_unless(in_array($this->mode, ['active', 'pending', 'archived'], true), 404);
+        abort_unless(in_array($this->mode, ['active', 'pending', 'deceased', 'archived'], true), 404);
         $this->page = 1;
     }
 
@@ -134,6 +137,16 @@ class PopulationResidents extends Component
     public function updatedHamletFilter(): void
     {
         abort_unless($this->hamletFilter === '' || array_key_exists($this->hamletFilter, $this->filterHamlets()), 404);
+        $this->page = 1;
+    }
+
+    public function updatedBpjsFilter(): void
+    {
+        $this->page = 1;
+    }
+
+    public function updatedDiseaseFilter(): void
+    {
         $this->page = 1;
     }
 
@@ -253,7 +266,6 @@ class PopulationResidents extends Component
         $this->formOpen = false;
         $this->editingUid = null;
         $this->populationForm = $this->defaultForm();
-        $this->syncAddressHierarchy();
         $this->photo = null;
         $this->resetValidation();
     }
@@ -270,7 +282,11 @@ class PopulationResidents extends Component
         $this->validatePendingNik($payload['nik'], $resident?->id);
 
         if ($this->photo) {
-            $payload['photo_path'] = $this->photo->store('population/'.now()->format('Y/m'), 'local');
+            $payload['photo_path'] = \App\Support\WebpConverter::storeAsWebp(
+                $this->photo,
+                'population/'.now()->format('Y/m'),
+                'local'
+            );
         } else {
             $payload['photo_path'] = $resident?->photo_path;
         }
@@ -499,15 +515,30 @@ class PopulationResidents extends Component
             $this->detailTab = 'summary';
         }
         $reviewRequest = $this->reviewRequest();
+        $hamletFilterVillageId = $this->hamletFilterVillageId();
+
+        $detailResident = $this->detailResident();
+        [$profileCompletion, $missingProfileFields] = PopulationData::profileCompleteness($detailResident);
+        $familyMembers = $detailResident?->family_card_number
+            ? Resident::query()
+                ->where('family_card_number', $detailResident->family_card_number)
+                ->where('verification_status', 'VERIFIED')
+                ->orderByRaw("CASE WHEN family_relationship = 'HEAD' THEN 0 ELSE 1 END")
+                ->orderBy('birth_date')
+                ->get()
+            : collect();
 
         return view('livewire.population-residents', [
             'table' => $this->tableData(),
             'stats' => $this->stats(),
-            'hamletOptions' => $this->filterHamlets(),
+            'hamletOptions' => $this->filterHamlets($hamletFilterVillageId),
             'regionFilterControls' => $this->regionFilterControls(),
-            'showHamletFilter' => $this->hamletFilterVillageId() !== null,
-            'formOptions' => $this->formOptions(),
-            'detailResident' => $this->detailResident(),
+            'showHamletFilter' => $hamletFilterVillageId !== null,
+            'formOptions' => $this->formOpen ? $this->formOptions() : [],
+            'detailResident' => $detailResident,
+            'profileCompletion' => $profileCompletion,
+            'missingProfileFields' => $missingProfileFields,
+            'familyMembers' => $familyMembers,
             'reviewRequest' => $reviewRequest,
             'reviewFields' => $reviewRequest
                 ? ($reviewRequest->type === 'CREATE'
@@ -558,6 +589,10 @@ class PopulationResidents extends Component
             return $unit ? "RT {$unit->rt} / RW {$unit->rw}" : '-';
         }
 
+        if ($field === 'monthly_income') {
+            return 'Rp '.number_format((int) $value, 0, ',', '.').' / bulan';
+        }
+
         $options = $this->staticOptions()[$field] ?? [];
 
         return $options[$value] ?? (string) $value;
@@ -585,6 +620,8 @@ class PopulationResidents extends Component
             $form.'marriage_registration_status' => ['required', Rule::in(array_keys($this->staticOptions()['marriage_registration_status']))],
             $form.'family_relationship' => ['required', Rule::in(array_keys($this->staticOptions()['family_relationship']))],
             $form.'occupation' => $requiredString,
+            $form.'employment_status' => ['nullable', Rule::in(array_keys($this->staticOptions()['employment_status']))],
+            $form.'monthly_income' => ['nullable', 'integer', 'min:0', 'max:999999999999'],
             $form.'education' => ['required', Rule::in(array_keys($this->staticOptions()['education']))],
             $form.'literacy_code' => ['nullable', Rule::in(array_keys($this->staticOptions()['literacy_code']))],
             $form.'current_address' => ['required', 'string', 'max:2000'],
@@ -599,6 +636,11 @@ class PopulationResidents extends Component
             $form.'contact_email' => ['nullable', 'email:rfc', 'max:255'],
             $form.'life_status' => ['required', Rule::in(['ALIVE', 'DECEASED'])],
             $form.'notes' => ['nullable', 'string', 'max:2000'],
+            $form.'bpjs_number' => ['nullable', 'string', 'max:30'],
+            $form.'bpjs_status' => ['nullable', 'string', 'max:20'],
+            $form.'chronic_disease' => ['nullable', 'string', 'max:255'],
+            $form.'healthcare_facility' => ['nullable', 'string', 'max:150'],
+            $form.'npwp_number' => ['nullable', 'string', 'max:30'],
             $form.'father_name' => $nullableString,
             $form.'father_nik' => ['nullable', 'digits:16'],
             $form.'mother_name' => $nullableString,
@@ -694,7 +736,9 @@ class PopulationResidents extends Component
             ->with(['changeRequests' => fn ($query) => $query->where('status', 'PENDING')->latest()]);
 
         if ($this->mode === 'active') {
-            $query->where('verification_status', 'VERIFIED');
+            $query->where('verification_status', 'VERIFIED')->where('life_status', 'ALIVE');
+        } elseif ($this->mode === 'deceased') {
+            $query->where('life_status', 'DECEASED');
         } elseif ($this->mode === 'pending') {
             $query->where(function (Builder $query): void {
                 $query->whereIn('verification_status', ['PENDING', 'REJECTED'])
@@ -709,13 +753,20 @@ class PopulationResidents extends Component
                 $term = '%'.$this->search.'%';
                 $query->where('full_name', 'like', $term)
                     ->orWhere('nik', 'like', $term)
-                    ->orWhere('family_card_number', 'like', $term);
+                    ->orWhere('family_card_number', 'like', $term)
+                    ->orWhere('bpjs_number', 'like', $term)
+                    ->orWhere('chronic_disease', 'like', $term);
             });
         }
 
         $query->when($this->genderFilter, fn (Builder $query) => $query->where('gender', $this->genderFilter));
         $this->applyLocationFilters($query);
         $query->when($this->residentStatusFilter, fn (Builder $query) => $query->where('resident_status', $this->residentStatusFilter));
+        $query->when($this->bpjsFilter === 'has_bpjs', fn (Builder $query) => $query->where(fn (Builder $q) => $q->where(fn ($sub) => $sub->whereNotNull('bpjs_number')->where('bpjs_number', '!=', ''))->orWhereIn('bpjs_status', ['PBI', 'NON_PBI', 'ACTIVE'])));
+        $query->when($this->bpjsFilter === 'no_bpjs', fn (Builder $query) => $query->where(fn (Builder $q) => $q->where(fn ($sub) => $sub->whereNull('bpjs_number')->orWhere('bpjs_number', ''))->where(fn ($sub) => $sub->whereNull('bpjs_status')->orWhere('bpjs_status', '')->orWhere('bpjs_status', 'TIDAK_ADA'))));
+        $query->when(in_array($this->bpjsFilter, ['PBI', 'NON_PBI'], true), fn (Builder $query) => $query->where('bpjs_status', $this->bpjsFilter));
+        $query->when($this->diseaseFilter === 'has_disease', fn (Builder $query) => $query->whereNotNull('chronic_disease')->where('chronic_disease', '!=', ''));
+        $query->when($this->diseaseFilter === 'healthy', fn (Builder $query) => $query->where(fn (Builder $q) => $q->whereNull('chronic_disease')->orWhere('chronic_disease', '')));
 
         $perPage = 12;
         $total = (clone $query)->count();
@@ -741,11 +792,19 @@ class PopulationResidents extends Component
             $pending->whereHas('resident', fn (Builder $query) => $this->applyLocationFilters($query));
         }
 
+        $aggregates = (clone $base)
+            ->selectRaw("
+                COUNT(CASE WHEN verification_status = 'VERIFIED' AND life_status = 'ALIVE' THEN 1 END) as verified,
+                COUNT(CASE WHEN verification_status = 'VERIFIED' AND life_status = 'ALIVE' AND gender = 'MALE' THEN 1 END) as male,
+                COUNT(CASE WHEN verification_status = 'VERIFIED' AND life_status = 'ALIVE' AND gender = 'FEMALE' THEN 1 END) as female
+            ")
+            ->first();
+
         return [
-            'verified' => (clone $base)->where('verification_status', 'VERIFIED')->count(),
+            'verified' => (int) ($aggregates->verified ?? 0),
             'pending' => $pending->count(),
-            'male' => (clone $base)->where('verification_status', 'VERIFIED')->where('gender', 'MALE')->count(),
-            'female' => (clone $base)->where('verification_status', 'VERIFIED')->where('gender', 'FEMALE')->count(),
+            'male' => (int) ($aggregates->male ?? 0),
+            'female' => (int) ($aggregates->female ?? 0),
         ];
     }
 
@@ -935,12 +994,16 @@ class PopulationResidents extends Component
             return $this->regionFilters['village'] !== '' ? (int) $this->regionFilters['village'] : null;
         }
 
+        if ($this->user()->scope_type === 'village' && $this->user()->scope_id) {
+            return (int) $this->user()->scope_id;
+        }
+
         return $this->scopedVillageQuery()->value('villages.id');
     }
 
-    private function filterHamlets(): array
+    private function filterHamlets(?int $villageId = null): array
     {
-        $villageId = $this->hamletFilterVillageId();
+        $villageId ??= $this->hamletFilterVillageId();
         if ($villageId === null) {
             return [];
         }
@@ -986,10 +1049,22 @@ class PopulationResidents extends Component
             'marriage_registration_status' => ['UNKNOWN' => 'Belum Diperbarui', 'NOT_APPLICABLE' => 'Tidak Berlaku', 'REGISTERED' => 'Kawin Tercatat', 'UNREGISTERED' => 'Kawin Belum Tercatat'],
             'family_relationship' => ['HEAD' => 'Kepala Keluarga', 'HUSBAND' => 'Suami', 'WIFE' => 'Istri', 'CHILD' => 'Anak Kandung', 'ADOPTED_CHILD' => 'Anak Angkat', 'DOMESTIC_HELPER' => 'Pembantu', 'CHILD_IN_LAW' => 'Menantu', 'GRANDCHILD' => 'Cucu', 'PARENT' => 'Orang Tua', 'PARENT_IN_LAW' => 'Mertua', 'RELATIVE' => 'Famili Lain', 'OTHER' => 'Lainnya'],
             'education' => ['NONE' => 'Tidak/Belum Sekolah', 'ELEMENTARY' => 'SD/Sederajat', 'JUNIOR_HIGH' => 'SMP/Sederajat', 'SENIOR_HIGH' => 'SMA/Sederajat', 'DIPLOMA' => 'Diploma', 'BACHELOR' => 'Sarjana', 'POSTGRADUATE' => 'Pascasarjana'],
+            'employment_status' => [
+                'EMPLOYED' => 'Bekerja / Berpenghasilan',
+                'UNEMPLOYED' => 'Tidak / Belum Bekerja',
+                'STUDENT' => 'Pelajar / Mahasiswa',
+                'HOMEMAKER' => 'Mengurus Rumah Tangga',
+                'RETIRED' => 'Pensiunan',
+            ],
             'literacy_code' => ['LATIN' => 'L — Latin', 'REGIONAL' => 'D — Daerah', 'ARABIC' => 'A — Arab', 'ARABIC_LATIN' => 'AL — Arab dan Latin', 'ARABIC_REGIONAL' => 'AD — Arab dan Daerah', 'ARABIC_LATIN_REGIONAL' => 'ALD — Arab, Latin, dan Daerah'],
             'resident_status' => ['PERMANENT' => 'Tetap', 'TEMPORARY' => 'Sementara'],
             'stay_status' => ['OWN_HOUSE' => 'Rumah Milik Sendiri', 'RENT' => 'Sewa/Kontrak', 'WITH_FAMILY' => 'Menumpang Keluarga', 'OFFICIAL_RESIDENCE' => 'Rumah Dinas', 'OTHER' => 'Lainnya'],
             'life_status' => ['ALIVE' => 'Hidup', 'DECEASED' => 'Meninggal'],
+            'bpjs_status' => [
+                'PBI' => 'PBI (Penerima Bantuan Iuran / Subsidi APBN-APBD)',
+                'NON_PBI' => 'Non-PBI / Mandiri / Pekerja Penerima Upah',
+                'TIDAK_ADA' => 'Tidak Ada / Belum Terdaftar',
+            ],
             'residence_permit_type' => ['KITAS' => 'KITAS', 'KITAP' => 'KITAP'],
         ];
     }
@@ -1007,6 +1082,8 @@ class PopulationResidents extends Component
         $form['life_status'] = 'ALIVE';
         $form['family_relationship'] = 'OTHER';
         $form['marriage_registration_status'] = 'NOT_APPLICABLE';
+        $form['employment_status'] = '';
+        $form['monthly_income'] = '';
         $form['village_id'] = $this->user()->scope_type === 'village' ? $this->user()->scope_id : '';
 
         return $form;

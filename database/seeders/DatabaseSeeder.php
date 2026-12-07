@@ -26,6 +26,7 @@ class DatabaseSeeder extends Seeder
             UmkmMasterDataSeeder::class,
             TourismMasterDataSeeder::class,
             StuntingPermissionSeeder::class,
+            HealthOperatorRoleSeeder::class,
         ]);
 
         if (app()->environment(['local', 'testing'])) {

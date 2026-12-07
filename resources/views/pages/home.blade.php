@@ -1,3 +1,3 @@
-<x-layouts.app title="Masuk - DesaHub">
+<x-layouts.app title="Masuk - Mata KUAAT">
     <livewire:portal-login />
 </x-layouts.app>

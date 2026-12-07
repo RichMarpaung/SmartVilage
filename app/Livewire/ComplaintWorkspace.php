@@ -69,6 +69,12 @@ class ComplaintWorkspace extends Component
 
     public function mount(string $section = 'complaint_list'): void
     {
+        if ($section === 'complaints') {
+            $section = 'complaint_list';
+        }
+        if ($section === 'citizen_complaints') {
+            $section = 'citizen_complaints_mine';
+        }
         $user = $this->user();
         abort_unless($user->hasPermission('pengaduan.view'), 403);
         abort_unless(in_array($section, $this->sections(), true), 404);
@@ -171,6 +177,15 @@ class ComplaintWorkspace extends Component
         $this->formOpen = true;
     }
 
+    public function closeForm(): void
+    {
+        $this->formOpen = false;
+        $this->editingUid = null;
+        $this->attachment = null;
+        $this->resetValidation();
+        $this->leaveCreatePage();
+    }
+
     public function updatedFormComplaintCategoryId(): void
     {
         $category = ComplaintCategory::query()->where('is_active', true)
@@ -196,6 +211,25 @@ class ComplaintWorkspace extends Component
         $resident = Resident::query()->where('village_id', $this->villageId)->where('life_status', 'ALIVE')->findOrFail($id);
         $this->form['reporter_resident_id'] = $resident->id;
         $this->residentSearch = $resident->full_name;
+    }
+
+    public function toggleConfidentiality(): void
+    {
+        $current = $this->form['confidentiality'] ?? 'NORMAL';
+        $this->form['confidentiality'] = $current === 'CONFIDENTIAL' ? 'NORMAL' : 'CONFIDENTIAL';
+    }
+
+    public function formatSlaDays(int|float|null $minutes): string
+    {
+        if (! $minutes || $minutes <= 0) {
+            return '0 hari';
+        }
+
+        if ($minutes < 60) {
+            return $minutes.' menit';
+        }
+
+        return ((int) ceil($minutes / 1440)).' hari';
     }
 
     public function save(ManageComplaint $action, AttachComplaintFile $files): void
@@ -259,7 +293,11 @@ class ComplaintWorkspace extends Component
     public function selectAssignee(int $id): void
     {
         $user = User::query()->where('is_active', true)->findOrFail($id);
-        abort_unless($this->villageId && app(ConfigureComplaintRouting::class)->eligible($user, $this->villageId), 422);
+        $targetVillageId = $this->detailUid ? $this->record($this->detailUid)->village_id : $this->villageId;
+        abort_unless($targetVillageId && app(ConfigureComplaintRouting::class)->eligible($user, $targetVillageId), 422);
+        if ($this->user()->hasActiveRole('operator_dinas')) {
+            abort_unless($this->user()->institution_id && (int) $user->institution_id === (int) $this->user()->institution_id, 403);
+        }
         $this->actionForm['to_user_id'] = $user->id;
         $this->assigneeSearch = $user->name;
     }
@@ -293,16 +331,30 @@ class ComplaintWorkspace extends Component
         abort_unless($this->user()->hasPermission('pengaduan.view'), 403);
         abort_unless(in_array($this->section, $this->sections(), true), 404);
         $table = $this->table();
-        $detail = $this->detailUid ? $this->record($this->detailUid)->load(['category', 'reporterResident', 'currentAssignment.assignee', 'assignments.assignee', 'assignments.institution', 'events', 'followUps', 'attachments', 'rating']) : null;
+        $detail = $this->detailUid ? $this->record($this->detailUid)->load(['category', 'reporterResident', 'currentAssignment.assignee', 'currentAssignment.division', 'assignments.assignee', 'assignments.institution', 'assignments.division', 'events', 'followUps', 'attachments', 'rating']) : null;
 
         $routing = $this->formOpen ? ComplaintRoutingRule::query()->with(['recipients.user', 'recipients.institution'])
             ->where('village_id', $this->villageId)->where('complaint_category_id', $this->form['complaint_category_id'] ?? null)
             ->where('urgency', $this->form['urgency'] ?? 'NORMAL')->where('is_active', true)->first() : null;
 
+        $actor = $this->user();
+        $canActOnAssignment = $detail && $detail->assignments->contains(function ($assignment) use ($actor): bool {
+            if (! in_array($assignment->status, ['PENDING', 'READ', 'IN_PROGRESS'], true)) {
+                return false;
+            }
+            if ((int) $assignment->to_user_id === (int) $actor->id) {
+                return true;
+            }
+            if ($actor->hasActiveRole('operator_dinas')) {
+                return $actor->institution_id && (int) $assignment->institution_id === (int) $actor->institution_id;
+            }
+
+            return $actor->hasPermission('pengaduan.assign');
+        });
+
         return view('livewire.complaint-workspace', [
             'routing' => $routing,
-            'canActOnAssignment' => $detail && $detail->assignments->contains(fn ($assignment) => in_array($assignment->status, ['PENDING', 'READ', 'IN_PROGRESS'], true)
-                && ((int) $assignment->to_user_id === (int) $this->user()->id || $this->user()->hasPermission('pengaduan.assign'))),
+            'canActOnAssignment' => $canActOnAssignment,
             ...$table, 'detail' => $detail,
             'categories' => ComplaintCategory::query()->where('is_active', true)->where(fn (Builder $q) => $q->whereNull('village_id')->orWhere('village_id', $this->villageId))->orderBy('name')->get(),
             'villageOptions' => $this->villageOptions($scope),
@@ -310,37 +362,31 @@ class ComplaintWorkspace extends Component
             'sectionTitle' => $this->sectionTitle(),
             'sectionDescription' => $this->sectionDescription(),
             'stats' => $this->stats(),
-            'charts' => $this->section === 'complaint_dashboard' ? $this->charts() : null,
+            'charts' => (! $this->user()->isCitizen()) ? $this->charts() : null,
         ]);
     }
 
     private function sectionTitle(): string
     {
         if ($this->user()->isCitizen()) {
-            return in_array($this->section, ['citizen_complaints_mine', 'citizen_complaints_new'], true)
-                ? 'Pengaduan Saya'
-                : 'Pengaduan Masyarakat';
+            return 'Pengaduan Saya';
         }
 
-        return [
-            'complaint_dashboard' => 'Dashboard Pengaduan',
-            'complaint_list' => 'Daftar Pengaduan',
-            'complaint_reports' => 'Laporan Pengaduan',
-        ][$this->section] ?? 'Pengaduan Masyarakat';
+        return 'Pengaduan Masyarakat';
     }
 
     private function sectionDescription(): string
     {
-        return [
-            'complaint_dashboard' => 'Ringkasan kinerja, SLA, dan seluruh pengaduan dalam cakupan yang diizinkan.',
-            'complaint_list' => 'Kelola tiket, verifikasi pengaduan, dan tindak lanjuti tugas dari satu daftar.',
-            'complaint_reports' => 'Gunakan filter dan ekspor untuk menyusun laporan pengaduan.',
-        ][$this->section] ?? 'Pantau tiket, SLA, penugasan, dan tindak lanjut dalam cakupan yang diizinkan.';
+        if ($this->user()->isCitizen()) {
+            return 'Pantau status penanganan aspirasi dan pengaduan yang Anda sampaikan kepada pemerintah desa.';
+        }
+
+        return 'Kelola tiket, verifikasi pengaduan, disposisi tugas, pantau batas SLA, dan ekspor laporan dari satu tempat.';
     }
 
     private function table(): array
     {
-        $query = app(ComplaintScope::class)->apply($this->user(), Complaint::query())->with(['category', 'reporterResident', 'currentAssignment.assignee', 'assignments']);
+        $query = app(ComplaintScope::class)->apply($this->user(), Complaint::query())->with(['category', 'reporterResident', 'currentAssignment.assignee', 'currentAssignment.institution', 'currentAssignment.division', 'assignments']);
         if ($this->villageId) {
             $query->where('village_id', $this->villageId);
         }
@@ -423,14 +469,37 @@ class ComplaintWorkspace extends Component
 
     private function assigneeOptions()
     {
-        if (! $this->villageId || mb_strlen($this->assigneeSearch) < 2) {
+        $targetVillageId = $this->detailUid ? $this->record($this->detailUid)->village_id : $this->villageId;
+        $actor = $this->user();
+        $isAgencyOperator = $actor->hasActiveRole('operator_dinas');
+        $term = trim($this->assigneeSearch);
+
+        if (! $targetVillageId || (! $isAgencyOperator && mb_strlen($term) < 2)) {
             return collect();
         }
 
-        return User::query()->with('institution')->where('is_active', true)->where('name', 'like', '%'.$this->assigneeSearch.'%')
-            ->whereHas('roles.permissions', fn (Builder $q) => $q->where('code', 'pengaduan.follow_up'))->limit(50)->get()
-            ->filter(fn (User $user) => app(ConfigureComplaintRouting::class)->eligible($user, $this->villageId))->take(10)
-            ->map(fn (User $user) => ['value' => $user->id, 'label' => $user->name, 'description' => $user->institution?->name ?? $user->roles()->pluck('name')->join(', ')])->values();
+        if ($isAgencyOperator && ! $actor->institution_id) {
+            return collect();
+        }
+
+        return User::query()
+            ->with(['institution', 'division', 'roles'])
+            ->where('is_active', true)
+            ->when($isAgencyOperator, fn (Builder $q) => $q->where('institution_id', $actor->institution_id)->whereKeyNot($actor->id))
+            ->when($term !== '', fn (Builder $q) => $q->where(fn (Builder $inner) => $inner
+                ->where('name', 'like', '%'.$term.'%')
+                ->orWhereHas('division', fn (Builder $d) => $d->where('name', 'like', '%'.$term.'%'))))
+            ->whereHas('roles.permissions', fn (Builder $q) => $q->where('code', 'pengaduan.follow_up'))
+            ->limit(50)
+            ->get()
+            ->filter(fn (User $user) => app(ConfigureComplaintRouting::class)->eligible($user, $targetVillageId))
+            ->take(20)
+            ->map(fn (User $user) => [
+                'value' => $user->id,
+                'label' => $user->division ? $user->division->name.' · '.$user->name : $user->name,
+                'description' => $user->institution?->name ?? $user->roles->pluck('name')->join(', '),
+            ])
+            ->values();
     }
 
     private function villageOptions(ComplaintScope $scope): array
@@ -457,7 +526,7 @@ class ComplaintWorkspace extends Component
 
     private function sections(): array
     {
-        return ['complaint_dashboard', 'complaint_list', 'complaint_reports', 'citizen_complaints_new', 'citizen_complaints_mine'];
+        return ['complaint_dashboard', 'complaint_list', 'complaint_reports', 'complaints', 'citizen_complaints', 'citizen_complaints_new', 'citizen_complaints_mine'];
     }
 
     private function success(string $message): void

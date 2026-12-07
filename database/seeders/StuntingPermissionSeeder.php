@@ -16,8 +16,8 @@ class StuntingPermissionSeeder extends Seeder
             ->mapWithKeys(fn (array $d) => [$d['action'] => Permission::firstOrCreate(['code' => $d['code']], $d)->id]);
         $clinical = ['view', 'individual', 'register', 'input', 'submit', 'validate', 'correct', 'intervene', 'schedule', 'educate', 'publish', 'export', 'map_individual', 'transfer'];
         $roles = [
-            'super_admin' => ['Super Admin', ['view', 'individual', 'register', 'assign', 'audit', 'export', 'finalize']],
-            'operator_desa' => ['Operator Desa', ['view', 'individual', 'register']],
+            'super_admin' => ['Super Admin', ['view', 'individual', 'register', 'assign', 'audit', 'export', 'finalize', 'map_individual']],
+            'operator_desa' => ['Operator Desa', ['view', 'individual', 'register', 'input', 'submit', 'schedule', 'intervene', 'educate', 'export', 'assign', 'map_individual']],
             'kepala_desa' => ['Kepala Desa', ['view', 'approve', 'export', 'finalize', 'assign']],
             'admin_kecamatan' => ['Admin Kecamatan', ['view', 'export']],
             'admin_kabupaten' => ['Admin Kabupaten', ['view', 'export']],

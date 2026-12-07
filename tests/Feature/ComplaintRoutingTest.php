@@ -220,11 +220,32 @@ class ComplaintRoutingTest extends TestCase
         $citizen = $this->activate('masyarakat');
         $manager = app(ManageComplaint::class);
         $record = $manager->submit($citizen, $manager->saveDraft($citizen, $this->payload('KEBAKARAN')));
-        $this->activate('operator_desa');
+
+        // Masyarakat tidak pernah melihat running text darurat
+        Livewire::test(EmergencyComplaintTicker::class)->assertDontSee($record->ticket_number);
+
+        // Akun desa yang TIDAK ditugaskan pada pengaduan darurat ini (mis. kepala_desa) tidak melihat ticker
+        $this->activate('kepala_desa');
+        Livewire::test(EmergencyComplaintTicker::class)->assertDontSee($record->ticket_number);
+
+        // Akun yang ditugaskan langsung (operator_desa) melihat ticker tanpa uraian rahasia
+        $operator = $this->activate('operator_desa');
         Livewire::test(EmergencyComplaintTicker::class)->assertSee($record->ticket_number)->assertDontSee($record->description);
+
+        // Di luar cakupan desa tidak muncul
         $record->update(['village_id' => Village::query()->whereKeyNot($record->village_id)->value('id')]);
         Livewire::test(EmergencyComplaintTicker::class)->assertDontSee($record->ticket_number);
-        $record->update(['village_id' => $citizen->resident->village_id, 'status' => 'RESOLVED']);
+
+        // Setelah tugas petugas tersebut selesai, ticker tidak lagi tampil untuknya
+        $record->update(['village_id' => $citizen->resident->village_id]);
+        $record->assignments()->where('to_user_id', $operator->id)->update(['status' => 'COMPLETED', 'completed_at' => now()]);
+        Livewire::test(EmergencyComplaintTicker::class)->assertDontSee($record->ticket_number);
+
+        // Penerima lain yang masih aktif (sekretaris_desa) tetap melihat hingga pengaduan selesai
+        $this->activate('sekretaris_desa');
+        Livewire::test(EmergencyComplaintTicker::class)->assertSee($record->ticket_number);
+
+        $record->update(['status' => 'RESOLVED']);
         Livewire::test(EmergencyComplaintTicker::class)->assertDontSee($record->ticket_number);
     }
 

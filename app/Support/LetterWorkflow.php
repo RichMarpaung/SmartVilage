@@ -18,12 +18,36 @@ use Illuminate\Validation\ValidationException;
 
 class LetterWorkflow
 {
-    public const TYPES = ['birth' => 'Surat Kelahiran', 'death' => 'Surat Kematian', 'movement' => 'Surat Pindah', 'outgoing' => 'Surat Keluar', 'sktm' => 'Surat Keterangan Tidak Mampu'];
+    public const TYPES = [
+        'birth' => 'Surat Kelahiran',
+        'death' => 'Surat Kematian',
+        'movement' => 'Surat Pindah',
+        'outgoing' => 'Surat Keluar',
+        'sktm' => 'Surat Keterangan Tidak Mampu',
+        'domicile' => 'Surat Keterangan Domisili',
+        'ktp_request' => 'Surat Pengantar KTP',
+        'kk_request' => 'Surat Pengantar KK',
+        'business' => 'Surat Keterangan Usaha',
+        'heir' => 'Surat Keterangan Ahli Waris',
+        'marriage_intro' => 'Surat Pengantar Nikah',
+    ];
 
     public function type(Model $source): string
     {
         return match ($source::class) {
-            BirthRegistration::class => 'birth', DeathRegistration::class => 'death', MovementRegistration::class => 'movement', OutgoingLetter::class => $source->letter_type === 'SKTM' ? 'sktm' : 'outgoing',
+            BirthRegistration::class => 'birth',
+            DeathRegistration::class => 'death',
+            MovementRegistration::class => 'movement',
+            OutgoingLetter::class => match ($source->letter_type) {
+                'SKTM' => 'sktm',
+                'DOMICILE' => 'domicile',
+                'KTP_REQUEST' => 'ktp_request',
+                'KK_REQUEST' => 'kk_request',
+                'BUSINESS' => 'business',
+                'HEIR' => 'heir',
+                'MARRIAGE_INTRO' => 'marriage_intro',
+                default => 'outgoing',
+            },
         };
     }
 
@@ -140,9 +164,12 @@ class LetterWorkflow
             return $kind === 'verify' && ($actor->hasPermission('population.verify') || $actor->hasPermission('pelayanan_publik.verify'));
         }
         $step = $run->steps[$run->current_step] ?? null;
+        $isStepUser = $step && (int) $step['user_id'] === $actor->id;
+        $isServiceVerifier = $kind === 'verify' && $actor->hasPermission('pelayanan_publik.verify');
+        $isServiceSigner = $kind === 'sign' && ($actor->hasPermission('pelayanan_publik.approve') || $actor->hasPermission('surat_keluar.approve'));
 
         return $actor->is_active && in_array($run->state, ['VERIFYING', 'SIGNING'], true)
-            && $step && $step['kind'] === $kind && (int) $step['user_id'] === $actor->id
+            && $step && $step['kind'] === $kind && ($isStepUser || $isServiceVerifier || $isServiceSigner)
             && $actor->scope_type === 'village' && (int) $actor->scope_id === $run->village_id
             && ! $actor->isCitizen() && ($actor->hasPermission('population.view') || $actor->hasPermission('pelayanan_publik.view') || $actor->hasPermission('surat_keluar.view'));
     }
@@ -196,6 +223,15 @@ class LetterWorkflow
         if (! $run) {
             if (in_array($source->status, ['DRAFT', 'REVISION_REQUIRED'], true)) {
                 return 'Lengkapi draft dan ajukan untuk memulai verifikasi.';
+            }
+
+            if ($source->status === 'PENDING') {
+                return match ($this->type($source)) {
+                    'birth' => 'Verifikasi data kelahiran',
+                    'death' => 'Verifikasi data kematian',
+                    'movement' => 'Verifikasi perpindahan penduduk',
+                    default => 'Verifikasi permohonan',
+                };
             }
 
             return $source->status === 'APPROVED' && ! ($source instanceof OutgoingLetter) ? 'Surat selesai pada alur sebelumnya dan tetap dapat dicetak.' : 'Alur lama; tahap berikutnya mengikuti pengaturan desa.';

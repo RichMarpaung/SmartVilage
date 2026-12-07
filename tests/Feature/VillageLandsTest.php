@@ -81,7 +81,12 @@ class VillageLandsTest extends TestCase
     public function test_print_menu_permissions_and_dependency_are_connected(): void
     {
         $operator = $this->activate('operator_desa');
-        Livewire::test(Dashboard::class)->assertSee('Buku Tanah di Desa')->call('showPage', 'administration_village_lands')->assertSee('Cetak Buku');
+        Livewire::test(Dashboard::class)
+            ->assertSee('Buku Desa')
+            ->call('showPage', 'village_books')
+            ->assertSee('Buku Tanah di Desa')
+            ->call('showPage', 'administration_village_lands')
+            ->assertSee('Cetak Buku');
         $this->assertEqualsCanonicalizing(['administrasi_desa.view', 'tanah_di_desa.view', 'tanah_di_desa.manage'], PermissionCatalog::withDependencies(['tanah_di_desa.manage']));
         $this->get(route('village-lands.print'))->assertOk()->assertHeader('content-type', 'application/pdf');
 
@@ -90,7 +95,10 @@ class VillageLandsTest extends TestCase
         $this->assertFalse($head->hasPermission('tanah_di_desa.manage'));
         $permission = Permission::where('code', 'tanah_di_desa.view')->firstOrFail();
         $head->roles()->where('code', 'kepala_desa')->firstOrFail()->permissions()->detach($permission);
-        Livewire::test(Dashboard::class)->assertDontSee('Buku Tanah di Desa');
+        $head->flushPermissionCache();
+        Livewire::test(Dashboard::class)
+            ->call('showPage', 'village_books')
+            ->assertDontSee('Buku Tanah di Desa');
     }
 
     public function test_action_rejects_inconsistent_allocations_without_livewire(): void

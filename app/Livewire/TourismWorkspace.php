@@ -11,8 +11,10 @@ use App\Models\TourismDestination;
 use App\Models\TourismDestinationMedium;
 use App\Models\User;
 use App\Models\UserActivityLog;
+use App\Models\Village;
 use App\Support\FinanceScope;
 use App\Support\LocalTime;
+use App\Support\MapConfiguration;
 use App\Support\TourismScope;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
@@ -133,7 +135,28 @@ class TourismWorkspace extends Component
         $this->editingUid = null;
         $destinationId = $this->destinations()->orderBy('name')->value('id');
         $this->form = match ($type) {
-            'destination' => ['village_id' => $this->villageId, 'tourism_category_id' => null, 'code' => '', 'name' => '', 'description' => '', 'address' => '', 'latitude' => '', 'longitude' => '', 'operating_hours' => '', 'facilities' => [], 'operational_status' => 'ACTIVE', 'duplicate_reason' => ''],
+            'destination' => [
+                'village_id' => $this->villageId,
+                'tourism_category_id' => null,
+                'code' => '',
+                'name' => '',
+                'tagline' => '',
+                'description' => '',
+                'address' => '',
+                'latitude' => '',
+                'longitude' => '',
+                'operating_hours' => '',
+                'ticket_price' => 0,
+                'ticket_note' => '',
+                'manager_name' => '',
+                'whatsapp_number' => '',
+                'instagram_handle' => '',
+                'facilities' => [],
+                'operational_status' => 'ACTIVE',
+                'is_published' => true,
+                'is_featured' => false,
+                'duplicate_reason' => '',
+            ],
             'attraction' => ['tourism_destination_id' => $destinationId, 'code' => '', 'name' => '', 'type' => 'CULTURE', 'description' => '', 'is_active' => true],
             'visit' => ['tourism_destination_id' => $destinationId, 'visit_date' => LocalTime::now()->toDateString(), 'domestic_count' => 0, 'international_count' => 0, 'unclassified_count' => 0, 'source_type' => 'GUEST_BOOK', 'source_note' => '', 'notes' => '', 'lock_version' => 1, 'correction_reason' => ''],
             default => abort(404)
@@ -150,6 +173,9 @@ class TourismWorkspace extends Component
         $this->form = collect($record->getAttributes())->except(['id', 'uid', 'created_at', 'updated_at', 'deleted_at', 'created_by', 'recorded_by', 'updated_by', 'cancelled_by', 'cancelled_at', 'cancellation_reason', 'status'])->map(fn ($v) => $v ?? '')->all();
         if ($record instanceof TourismDestination) {
             $this->form['facilities'] = $record->facilities ?? [];
+            $this->form['is_published'] = (bool) $record->is_published;
+            $this->form['is_featured'] = (bool) $record->is_featured;
+            $this->form['ticket_price'] = (int) $record->ticket_price;
         } if ($record instanceof TourismDailyVisit) {
             $this->form['visit_date'] = $record->visit_date->toDateString();
             $this->form['correction_reason'] = '';
@@ -270,14 +296,56 @@ class TourismWorkspace extends Component
         }
         $detail = $this->detail();
 
-        return view('livewire.tourism-workspace', ['table' => $this->table(), 'stats' => $this->stats(), 'detail' => $detail, 'missingVisitDates' => $detail instanceof TourismDestination ? $this->missingVisitDates($detail) : [], 'categories' => TourismCategory::query()->where('is_active', true)->orderBy('name')->get(), 'destinationOptions' => $this->destinations()->orderBy('name')->get(), 'villageOptions' => $this->villageOptions($villages), 'canManage' => $this->user()->hasPermission('pariwisata.manage'), 'canExport' => $this->user()->hasPermission('pariwisata.export'), 'canAudit' => $this->user()->hasPermission('pariwisata.audit'), 'today' => LocalTime::now()->toDateString()]);
+        $isModal = $this->formOpen || $this->mutationOpen;
+
+        $village = $this->villageId ? Village::query()->with('district.regency')->find($this->villageId) : null;
+
+        return view('livewire.tourism-workspace', [
+            'village' => $village,
+            'table' => $this->table(),
+            'stats' => $this->stats(),
+            'detail' => $detail,
+            'missingVisitDates' => $detail instanceof TourismDestination ? $this->missingVisitDates($detail) : [],
+            'categories' => $isModal ? TourismCategory::query()->where('is_active', true)->orderBy('name')->get() : collect(),
+            'destinationOptions' => $isModal ? $this->destinations()->orderBy('name')->get() : collect(),
+            'villageOptions' => $isModal ? $this->villageOptions($villages) : [],
+            'mapPickerOptions' => ($this->formOpen && $this->formType === 'destination' && $village)
+                ? MapConfiguration::options($this->user(), $village, $this->form['address'] ?? null, ['editable' => true, 'selectionZoom' => 16])
+                : null,
+            'canManage' => $this->user()->hasPermission('pariwisata.manage'),
+            'canExport' => $this->user()->hasPermission('pariwisata.export'),
+            'canAudit' => $this->user()->hasPermission('pariwisata.audit'),
+            'today' => LocalTime::now()->toDateString(),
+        ]);
     }
 
     private function validateDestination(): array
     {
         $id = $this->editingUid ? $this->destinations(true)->where('uid', $this->editingUid)->value('id') : null;
 
-        return $this->validate(['form.village_id' => ['required', 'integer'], 'form.tourism_category_id' => ['required', 'integer'], 'form.code' => ['required', 'string', 'max:40', Rule::unique('tourism_destinations', 'code')->where('village_id', $this->villageId)->ignore($id)], 'form.name' => ['required', 'string', 'max:255'], 'form.description' => ['nullable', 'string', 'max:3000'], 'form.address' => ['required', 'string', 'max:2000'], 'form.latitude' => ['required', 'numeric', 'between:-90,90'], 'form.longitude' => ['required', 'numeric', 'between:-180,180'], 'form.operating_hours' => ['nullable', 'string', 'max:255'], 'form.facilities' => ['array'], 'form.facilities.*' => [Rule::in(['TOILET', 'PARKING', 'PRAYER_ROOM', 'FOOD', 'INFORMATION', 'ACCESSIBILITY'])], 'form.operational_status' => ['required', Rule::in(['ACTIVE', 'TEMPORARILY_CLOSED', 'INACTIVE'])], 'form.duplicate_reason' => ['nullable', 'string', 'max:2000']])['form'];
+        return $this->validate([
+            'form.village_id' => ['required', 'integer'],
+            'form.tourism_category_id' => ['required', 'integer'],
+            'form.code' => ['required', 'string', 'max:40', Rule::unique('tourism_destinations', 'code')->where('village_id', $this->villageId)->ignore($id)],
+            'form.name' => ['required', 'string', 'max:255'],
+            'form.tagline' => ['nullable', 'string', 'max:255'],
+            'form.description' => ['nullable', 'string', 'max:3000'],
+            'form.address' => ['required', 'string', 'max:2000'],
+            'form.latitude' => ['required', 'numeric', 'between:-90,90'],
+            'form.longitude' => ['required', 'numeric', 'between:-180,180'],
+            'form.operating_hours' => ['nullable', 'string', 'max:255'],
+            'form.ticket_price' => ['nullable', 'integer', 'min:0', 'max:10000000'],
+            'form.ticket_note' => ['nullable', 'string', 'max:255'],
+            'form.manager_name' => ['nullable', 'string', 'max:120'],
+            'form.whatsapp_number' => ['nullable', 'string', 'max:32'],
+            'form.instagram_handle' => ['nullable', 'string', 'max:100'],
+            'form.facilities' => ['array'],
+            'form.facilities.*' => [Rule::in(array_keys(TourismDestination::FACILITIES))],
+            'form.operational_status' => ['required', Rule::in(array_keys(TourismDestination::STATUSES))],
+            'form.is_published' => ['boolean'],
+            'form.is_featured' => ['boolean'],
+            'form.duplicate_reason' => ['nullable', 'string', 'max:2000'],
+        ])['form'];
     }
 
     private function validateAttraction(): array

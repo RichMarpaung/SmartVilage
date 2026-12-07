@@ -37,7 +37,7 @@ class SettingsWorkspaceTest extends TestCase
         $settings = $menus->firstWhere('key', 'settings');
         $this->assertNotNull($settings);
         $this->assertContains('public_service_numbers', array_column($settings['children'], 'key'));
-        $this->assertNotContains('public_service_numbers', array_column($menus->firstWhere('key', 'public_service')['children'], 'key'));
+        $this->assertNotContains('public_service_numbers', array_column($menus->firstWhere('key', 'public_service')['children'] ?? [], 'key'));
         $all = $menus->flatMap(fn ($menu) => $menu['children'] ?? [])->pluck('key');
         $this->assertSame(1, $all->filter(fn ($key) => $key === 'public_service_numbers')->count());
         $this->assertSame(1, $all->filter(fn ($key) => $key === 'public_service_workflows')->count());
@@ -160,7 +160,8 @@ class SettingsWorkspaceTest extends TestCase
         }
         $this->assertNotContains('user_roles', array_column($menus->firstWhere('key', 'user_management')['children'], 'key'));
         $this->assertNotContains('master_references', array_column($menus->firstWhere('key', 'master')['children'], 'key'));
-        $this->assertNotContains('complaint_settings', array_column($menus->firstWhere('key', 'complaints')['children'], 'key'));
+        $complaintsMenu = $menus->firstWhere('key', 'complaints');
+        $this->assertNotContains('complaint_settings', array_column($complaintsMenu['children'] ?? [], 'key'));
         $dashboard->call('showPage', 'user_roles')->assertSee('Role & Hak Akses')->assertSee('Semua Pengaturan');
     }
 

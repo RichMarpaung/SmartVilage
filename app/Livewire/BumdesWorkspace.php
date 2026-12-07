@@ -23,6 +23,7 @@ use App\Support\BumdesScope;
 use App\Support\FinanceScope;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -40,6 +41,8 @@ class BumdesWorkspace extends Component
 
     public int $page = 1;
 
+    public int $reportYear = 2026;
+
     public bool $formOpen = false;
 
     public string $formType = '';
@@ -47,6 +50,8 @@ class BumdesWorkspace extends Component
     public ?string $editingUid = null;
 
     public ?string $detailUid = null;
+
+    public ?string $stockCardUid = null;
 
     public array $form = [];
 
@@ -70,6 +75,7 @@ class BumdesWorkspace extends Component
         abort_unless(in_array($section, $this->sections(), true), 404);
         abort_unless($this->canViewSection($section), 403);
         $this->section = $section;
+        $this->reportYear = (int) now()->year;
         if ($this->user()->scope_type === 'village') {
             $this->villageId = (int) $this->user()->scope_id;
         }
@@ -281,6 +287,34 @@ class BumdesWorkspace extends Component
         $this->detailUid = $uid;
     }
 
+    public function showStockCard(string $uid): void
+    {
+        $this->bumdesOrFail()->products()->where('uid', $uid)->where('type', 'GOODS')->firstOrFail();
+        $this->stockCardUid = $uid;
+    }
+
+    public function closeStockCard(): void
+    {
+        $this->stockCardUid = null;
+    }
+
+    public function openStockAdjust(string $uid): void
+    {
+        $this->authorizeAction('bumdes.operate');
+        $product = $this->bumdesOrFail()->products()->where('uid', $uid)->where('type', 'GOODS')->firstOrFail();
+        $this->stockCardUid = null;
+        $this->formType = 'stock';
+        $this->editingUid = null;
+        $this->form = [
+            'bumdes_product_id' => $product->id,
+            'direction' => 'IN',
+            'quantity' => 1,
+            'movement_date' => now()->toDateString(),
+            'notes' => '',
+        ];
+        $this->formOpen = true;
+    }
+
     public function openPayment(string $uid): void
     {
         $this->authorizeAction('bumdes.finance');
@@ -308,18 +342,57 @@ class BumdesWorkspace extends Component
     {
         $bumdes = $this->bumdes();
         $table = $this->table();
+        $isForm = $this->formOpen;
+        $village = $this->villageId ? Village::query()->find($this->villageId) : null;
+
+        $cashAccountsSummary = ($this->section === 'bumdes_cash' && $bumdes)
+            ? $bumdes->cashAccounts()->orderBy('name')->get()->map(function (BumdesCashAccount $account) use ($bumdes): array {
+                $tx = $bumdes->transactions()
+                    ->where('bumdes_cash_account_id', $account->id)
+                    ->whereIn('status', ['POSTED', 'PARTIAL', 'PAID']);
+                $in = (float) (clone $tx)->whereIn('type', ['SALE', 'RECEIPT', 'CAPITAL'])->sum('paid_amount');
+                $out = (float) (clone $tx)->whereIn('type', ['PURCHASE', 'EXPENSE', 'PADES'])->sum('paid_amount');
+
+                return [
+                    'uid' => $account->uid,
+                    'name' => $account->name,
+                    'type' => $account->type,
+                    'bank_name' => $account->bank_name,
+                    'account_number' => $account->account_number,
+                    'is_active' => $account->is_active,
+                    'balance' => $in - $out,
+                ];
+            })->all()
+            : [];
+
+        $stockCardProduct = ($this->stockCardUid && $bumdes)
+            ? $bumdes->products()
+                ->with(['businessUnit', 'stockMovements' => fn ($q) => $q->with('transaction')->latest('movement_date')->latest('id')->limit(30)])
+                ->where('uid', $this->stockCardUid)
+                ->first()
+            : null;
 
         return view('livewire.bumdes-workspace', [
-            'bumdes' => $bumdes, 'stats' => $this->stats($bumdes), 'table' => $table,
+            'bumdes' => $bumdes,
+            'village' => $village,
+            'stats' => $this->stats($bumdes),
+            'table' => $table,
+            'cashAccountsSummary' => $cashAccountsSummary,
+            'stockCardProduct' => $stockCardProduct,
             'detail' => $this->detailUid ? $this->transaction($this->detailUid)->load(['lines.product', 'journalLines', 'party', 'cashAccount', 'businessUnit']) : null,
-            'units' => $bumdes?->units()->orderBy('name')->get() ?? collect(), 'parties' => $bumdes?->parties()->where('is_active', true)->orderBy('name')->get() ?? collect(),
-            'products' => $bumdes?->products()->with('businessUnit')->where('is_active', true)->orderBy('name')->get() ?? collect(),
-            'cashAccounts' => $bumdes?->cashAccounts()->where('is_active', true)->orderBy('name')->get() ?? collect(),
-            'villageOptions' => $scope->villages($this->user())->when($this->villageSearch, fn (Builder $q) => $q->where('name', 'like', '%'.trim($this->villageSearch).'%'))->orderBy('name')->limit(20)->get()->map(fn (Village $v) => ['value' => $v->id, 'label' => $v->name, 'description' => $v->code])->all(),
-            'residentOptions' => $this->referenceResidents(), 'institutionOptions' => $this->referenceInstitutions(),
-            'villageAssetOptions' => $this->referenceVillageAssets(),
-            'canManage' => $this->user()->hasPermission('bumdes.manage'), 'canOperate' => $this->user()->hasPermission('bumdes.operate'), 'canFinance' => $this->user()->hasPermission('bumdes.finance'),
-            'requiresVillage' => $this->user()->scope_type !== 'village', 'sectionTitle' => $this->sectionTitle(),
+            'units' => $isForm ? ($bumdes?->units()->orderBy('name')->get() ?? collect()) : collect(),
+            'parties' => $isForm ? ($bumdes?->parties()->where('is_active', true)->orderBy('name')->get() ?? collect()) : collect(),
+            'products' => $isForm ? ($bumdes?->products()->with('businessUnit')->where('is_active', true)->orderBy('name')->get() ?? collect()) : collect(),
+            'cashAccounts' => $isForm ? ($bumdes?->cashAccounts()->where('is_active', true)->orderBy('name')->get() ?? collect()) : collect(),
+            'villageOptions' => $isForm ? $scope->villages($this->user())->when($this->villageSearch, fn (Builder $q) => $q->where('name', 'like', '%'.trim($this->villageSearch).'%'))->orderBy('name')->limit(20)->get()->map(fn (Village $v) => ['value' => $v->id, 'label' => $v->name, 'description' => $v->code])->all() : [],
+            'residentOptions' => $isForm ? $this->referenceResidents() : [],
+            'institutionOptions' => $isForm ? $this->referenceInstitutions() : [],
+            'villageAssetOptions' => $isForm ? $this->referenceVillageAssets() : [],
+            'canManage' => $this->user()->hasPermission('bumdes.manage'),
+            'canOperate' => $this->user()->hasPermission('bumdes.operate'),
+            'canFinance' => $this->user()->hasPermission('bumdes.finance'),
+            'requiresVillage' => $this->user()->scope_type !== 'village',
+            'sectionTitle' => $this->sectionTitle(),
         ]);
     }
 
@@ -515,15 +588,26 @@ class BumdesWorkspace extends Component
         if (! $b) {
             return ['units' => 0, 'revenue' => 0, 'expense' => 0, 'profit' => 0, 'cash' => 0, 'receivable' => 0, 'payable' => 0, 'low_stock' => 0];
         }
-        $effective = $b->transactions()->whereIn('status', ['POSTED', 'PARTIAL', 'PAID']);
-        $sales = (float) (clone $effective)->where('type', 'SALE')->sum('total_amount');
-        $receipts = (float) (clone $effective)->where('type', 'RECEIPT')->whereNull('settlement_of_id')->sum('total_amount');
-        $purchases = (float) (clone $effective)->where('type', 'PURCHASE')->sum('total_amount');
-        $expenses = (float) (clone $effective)->where('type', 'EXPENSE')->whereNull('settlement_of_id')->sum('total_amount');
-        $cashIn = (float) (clone $effective)->whereIn('type', ['SALE', 'RECEIPT', 'CAPITAL'])->whereNull('settlement_of_id')->sum('paid_amount');
-        $cashOut = (float) (clone $effective)->whereIn('type', ['PURCHASE', 'EXPENSE', 'PADES'])->whereNull('settlement_of_id')->sum('paid_amount');
 
-        return ['units' => $b->units()->where('is_active', true)->count(), 'revenue' => $sales + $receipts, 'expense' => $expenses, 'profit' => $sales + $receipts - $expenses - (float) $b->transactions()->whereIn('status', ['POSTED', 'PARTIAL', 'PAID'])->where('type', 'SALE')->withSum('lines', 'cost_amount')->get()->sum('lines_sum_cost_amount'), 'cash' => $cashIn - $cashOut, 'receivable' => (float) $b->transactions()->where('type', 'SALE')->whereIn('status', ['POSTED', 'PARTIAL'])->selectRaw('SUM(total_amount - paid_amount) amount')->value('amount'), 'payable' => (float) $b->transactions()->where('type', 'PURCHASE')->whereIn('status', ['POSTED', 'PARTIAL'])->selectRaw('SUM(total_amount - paid_amount) amount')->value('amount'), 'low_stock' => $b->products()->where('type', 'GOODS')->whereColumn('current_stock', '<=', 'minimum_stock')->count()];
+        return Cache::remember("bumdes_stats_{$b->id}", 30, function () use ($b) {
+            $effective = $b->transactions()->whereIn('status', ['POSTED', 'PARTIAL', 'PAID']);
+            $sales = (float) (clone $effective)->where('type', 'SALE')->sum('total_amount');
+            $receipts = (float) (clone $effective)->where('type', 'RECEIPT')->whereNull('settlement_of_id')->sum('total_amount');
+            $expenses = (float) (clone $effective)->where('type', 'EXPENSE')->whereNull('settlement_of_id')->sum('total_amount');
+            $cashIn = (float) (clone $effective)->whereIn('type', ['SALE', 'RECEIPT', 'CAPITAL'])->whereNull('settlement_of_id')->sum('paid_amount');
+            $cashOut = (float) (clone $effective)->whereIn('type', ['PURCHASE', 'EXPENSE', 'PADES'])->whereNull('settlement_of_id')->sum('paid_amount');
+
+            return [
+                'units' => $b->units()->where('is_active', true)->count(),
+                'revenue' => $sales + $receipts,
+                'expense' => $expenses,
+                'profit' => $sales + $receipts - $expenses - (float) $b->transactions()->whereIn('status', ['POSTED', 'PARTIAL', 'PAID'])->where('type', 'SALE')->withSum('lines', 'cost_amount')->get()->sum('lines_sum_cost_amount'),
+                'cash' => $cashIn - $cashOut,
+                'receivable' => (float) $b->transactions()->where('type', 'SALE')->whereIn('status', ['POSTED', 'PARTIAL'])->selectRaw('SUM(total_amount - paid_amount) amount')->value('amount'),
+                'payable' => (float) $b->transactions()->where('type', 'PURCHASE')->whereIn('status', ['POSTED', 'PARTIAL'])->selectRaw('SUM(total_amount - paid_amount) amount')->value('amount'),
+                'low_stock' => $b->products()->where('type', 'GOODS')->whereColumn('current_stock', '<=', 'minimum_stock')->count(),
+            ];
+        });
     }
 
     private function bumdes(): ?Bumdes

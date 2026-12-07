@@ -162,4 +162,67 @@ class MovementRegistrationsTest extends TestCase
             'status' => 'PENDING',
         ]);
     }
+
+    public function test_movement_reporter_is_selected_from_residents_and_auto_fills_identity(): void
+    {
+        $operator = User::query()->where('username', 'operator_desa')->firstOrFail();
+        $resident = Resident::query()->firstOrFail();
+        $reporter = Resident::query()->create([
+            'nik' => '7312020202920004',
+            'family_card_number' => $resident->family_card_number,
+            'full_name' => 'Warga Pelapor Pindah',
+            'gender' => 'FEMALE',
+            'blood_type' => 'B',
+            'birth_place' => 'Topoyo',
+            'birth_date' => '1996-06-06',
+            'religion' => 'ISLAM',
+            'citizenship' => 'INDONESIAN_CITIZEN',
+            'marital_status' => 'SINGLE',
+            'family_relationship' => 'CHILD',
+            'occupation' => 'Karyawan',
+            'education' => 'BACHELOR',
+            'has_disability' => false,
+            'current_address' => 'Dusun Jampu',
+            'village_id' => $resident->village_id,
+            'hamlet_id' => $resident->hamlet_id,
+            'neighborhood_unit_id' => $resident->neighborhood_unit_id,
+            'resident_status' => 'PERMANENT',
+            'life_status' => 'ALIVE',
+            'father_name' => 'Bapak Contoh',
+            'mother_name' => 'Ibu Contoh',
+            'verification_status' => 'VERIFIED',
+            'verified_at' => now(),
+            'source_type' => 'MANUAL',
+        ]);
+        $destination = Village::query()->whereKeyNot($resident->village_id)->firstOrFail();
+        $this->actingAs($operator);
+
+        Livewire::test(MovementRegistrations::class)
+            ->call('openCreate', 'DEPARTURE')
+            ->set('residentSearch', substr($resident->nik, 0, 6))
+            ->call('selectResident', $resident->id)
+            ->set('destinationVillageSearch', $destination->name)
+            ->call('selectDestinationVillage', $destination->id)
+            ->set('movementForm.destination_address', 'Jalan Tujuan No. 5')
+            ->set('movementForm.movement_date', '2026-07-20')
+            ->set('movementForm.movement_reason', 'Pendidikan')
+            ->set('reporterSearch', substr($reporter->nik, 0, 6))
+            ->assertSee($reporter->full_name)
+            ->call('selectReporter', $reporter->id)
+            ->assertSet('movementForm.reporter_resident_id', (string) $reporter->id)
+            ->assertSet('movementForm.reporter_name', $reporter->full_name)
+            ->assertSet('movementForm.reporter_nik', $reporter->nik)
+            ->assertSet('movementForm.reporter_source', 'RESIDENT')
+            ->set('movementForm.reporter_relationship', 'FAMILY')
+            ->call('save')
+            ->assertHasNoErrors();
+
+        $this->assertDatabaseHas('movement_registrations', [
+            'resident_id' => $resident->id,
+            'reporter_resident_id' => $reporter->id,
+            'reporter_name' => $reporter->full_name,
+            'reporter_nik' => $reporter->nik,
+            'reporter_source' => 'RESIDENT',
+        ]);
+    }
 }

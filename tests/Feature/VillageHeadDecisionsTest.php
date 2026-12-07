@@ -155,8 +155,10 @@ class VillageHeadDecisionsTest extends TestCase
         $this->activateUser($head, 'kepala_desa');
         $this->assertFalse($head->hasPermission('keputusan_kepala_desa.manage'));
         Livewire::test(Dashboard::class)
+            ->assertSee('Buku Desa')
+            ->call('showPage', 'village_books')
             ->assertSee('Buku Peraturan di Desa')
-            ->assertSee('Keputusan Kepala Desa')
+            ->assertSee('Buku Keputusan Kepala Desa')
             ->call('showPage', 'administration_head_decisions')
             ->assertSee('Buku Keputusan Kepala Desa');
 
@@ -182,8 +184,7 @@ class VillageHeadDecisionsTest extends TestCase
         ]);
         $component = Livewire::test(VillageHeadDecisions::class)->assertDontSee('Keputusan dari Desa Lain');
 
-        $this->expectException(ModelNotFoundException::class);
-        $component->call('showDetail', $outside->uid);
+        $component->call('showDetail', $outside->uid)->assertNotFound();
     }
 
     private function activate(string $username): User

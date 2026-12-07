@@ -32,10 +32,25 @@ class ManageTourism
         }
         abort_unless(TourismCategory::query()->whereKey($data['tourism_category_id'] ?? null)->where('is_active', true)->exists(), 422, 'Kategori tidak valid.');
         $values = [
-            'village_id' => $villageId, 'tourism_category_id' => (int) $data['tourism_category_id'], 'code' => strtoupper(trim($data['code'])),
-            'name' => trim($data['name']), 'description' => trim($data['description'] ?? '') ?: null, 'address' => trim($data['address']),
-            'latitude' => $data['latitude'], 'longitude' => $data['longitude'], 'operating_hours' => trim($data['operating_hours'] ?? '') ?: null,
-            'facilities' => array_values(array_unique($data['facilities'] ?? [])), 'operational_status' => $data['operational_status'],
+            'village_id' => $villageId,
+            'tourism_category_id' => (int) $data['tourism_category_id'],
+            'code' => strtoupper(trim($data['code'])),
+            'name' => trim($data['name']),
+            'tagline' => trim($data['tagline'] ?? '') ?: null,
+            'description' => trim($data['description'] ?? '') ?: null,
+            'address' => trim($data['address']),
+            'latitude' => $data['latitude'],
+            'longitude' => $data['longitude'],
+            'operating_hours' => trim($data['operating_hours'] ?? '') ?: null,
+            'ticket_price' => max(0, (int) ($data['ticket_price'] ?? 0)),
+            'ticket_note' => trim($data['ticket_note'] ?? '') ?: null,
+            'manager_name' => trim($data['manager_name'] ?? '') ?: null,
+            'whatsapp_number' => trim($data['whatsapp_number'] ?? '') ?: null,
+            'instagram_handle' => ltrim(trim($data['instagram_handle'] ?? ''), '@') ?: null,
+            'facilities' => array_values(array_unique($data['facilities'] ?? [])),
+            'operational_status' => $data['operational_status'],
+            'is_published' => array_key_exists('is_published', $data) ? (bool) $data['is_published'] : true,
+            'is_featured' => (bool) ($data['is_featured'] ?? false),
             'duplicate_reason' => trim($data['duplicate_reason'] ?? '') ?: null,
         ];
         $duplicate = $this->duplicateCandidate($villageId, $values['name'], (float) $values['latitude'], (float) $values['longitude'], $destination?->id);

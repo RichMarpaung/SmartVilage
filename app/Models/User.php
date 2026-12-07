@@ -17,6 +17,7 @@ use Illuminate\Notifications\Notifiable;
 #[Fillable([
     'resident_id',
     'institution_id',
+    'institution_division_id',
     'name',
     'email',
     'email_verified_at',
@@ -38,6 +39,10 @@ class User extends Authenticatable
     use HasFactory, HasUid, Notifiable;
 
     private ?string $activeRoleOverride = null;
+
+    private ?array $cachedRoleCodes = null;
+
+    private array $cachedRolePermissions = [];
 
     /**
      * Get the attributes that should be cast.
@@ -67,6 +72,11 @@ class User extends Authenticatable
         return $this->belongsTo(Institution::class);
     }
 
+    public function division(): BelongsTo
+    {
+        return $this->belongsTo(InstitutionDivision::class, 'institution_division_id');
+    }
+
     public function masyarakat(): BelongsTo
     {
         return $this->belongsTo(Masyarakat::class, 'resident_id');
@@ -89,10 +99,19 @@ class User extends Authenticatable
             return false;
         }
 
-        return $this->roles()
-            ->where('roles.code', $activeRoleCode)
-            ->whereHas('permissions', fn ($query) => $query->where('code', $permissionCode))
-            ->exists();
+        if (! isset($this->cachedRolePermissions[$activeRoleCode])) {
+            $this->cachedRolePermissions[$activeRoleCode] = \Illuminate\Support\Facades\DB::table('permissions')
+                ->join('permission_role', 'permissions.id', '=', 'permission_role.permission_id')
+                ->join('roles', 'permission_role.role_id', '=', 'roles.id')
+                ->join('role_user', 'roles.id', '=', 'role_user.role_id')
+                ->where('role_user.user_id', $this->id)
+                ->where('roles.code', $activeRoleCode)
+                ->pluck('permissions.code')
+                ->flip()
+                ->all();
+        }
+
+        return isset($this->cachedRolePermissions[$activeRoleCode][$permissionCode]);
     }
 
     public function activeRoleCode(): ?string
@@ -109,14 +128,27 @@ class User extends Authenticatable
             return $sessionRoleCode;
         }
 
-        $roleCodes = $this->roles()->limit(2)->pluck('code');
+        if ($this->cachedRoleCodes === null) {
+            $this->cachedRoleCodes = $this->roles()->pluck('code')->all();
+        }
 
-        return $roleCodes->count() === 1 ? $roleCodes->first() : null;
+        return count($this->cachedRoleCodes) === 1 ? $this->cachedRoleCodes[0] : null;
+    }
+
+    public function activeRoleName(): string
+    {
+        $code = $this->activeRoleCode();
+        if ($code && ($role = $this->roles->firstWhere('code', $code))) {
+            return $role->name;
+        }
+
+        return $this->roles->first()?->name ?? 'Pengguna';
     }
 
     public function useActiveRole(string $roleCode): static
     {
         $this->activeRoleOverride = $roleCode;
+        $this->cachedRoleCodes = null;
 
         return $this;
     }
@@ -128,12 +160,41 @@ class User extends Authenticatable
 
     public function hasRole(string $roleCode): bool
     {
-        return $this->roles()->where('code', $roleCode)->exists();
+        if ($this->cachedRoleCodes === null) {
+            $this->cachedRoleCodes = $this->roles()->pluck('code')->all();
+        }
+
+        return in_array($roleCode, $this->cachedRoleCodes, true);
+    }
+
+    public function flushPermissionCache(): static
+    {
+        $this->cachedRoleCodes = null;
+        $this->cachedRolePermissions = [];
+
+        return $this;
     }
 
     public function isCitizen(): bool
     {
         return $this->hasActiveRole('masyarakat');
+    }
+
+    public function displayName(): string
+    {
+        if ($this->resident_id) {
+            if ($this->relationLoaded('resident')) {
+                if (! empty($this->resident?->full_name)) {
+                    return $this->resident->full_name;
+                }
+            } elseif ($resident = $this->resident) {
+                if (! empty($resident->full_name)) {
+                    return $resident->full_name;
+                }
+            }
+        }
+
+        return $this->name ?: ($this->username ?: 'Pengguna');
     }
 
     public function loginAudits(): HasMany

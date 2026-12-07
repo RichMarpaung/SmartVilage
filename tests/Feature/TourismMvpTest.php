@@ -149,4 +149,65 @@ class TourismMvpTest extends TestCase
         $this->expectException(HttpException::class);
         app(ManageTourism::class)->saveVisit($this->operator, $destination, $visit, ['visit_date' => '2026-09-02', 'domestic_count' => 1, 'international_count' => 0, 'unclassified_count' => 0, 'source_type' => 'GUEST_BOOK', 'source_note' => 'Buku', 'notes' => '', 'lock_version' => 1, 'correction_reason' => 'Mencoba pindah tanggal']);
     }
+
+    public function test_public_tourism_showcase_shows_published_active_destinations_and_protects_unpublished_media(): void
+    {
+        Storage::fake('local');
+
+        $published = app(ManageTourism::class)->saveDestination($this->operator, null, [
+            'village_id' => $this->village->id,
+            'tourism_category_id' => TourismCategory::first()->id,
+            'code' => 'DST-PUB',
+            'name' => 'Pantai Publik Uji',
+            'tagline' => 'Pasir putih desa',
+            'description' => 'Wisata pantai terbuka untuk umum.',
+            'address' => 'Dusun Pesisir',
+            'latitude' => -2.14,
+            'longitude' => 119.34,
+            'operating_hours' => '08.00-17.00',
+            'ticket_price' => 10000,
+            'manager_name' => 'Pokdarwis Uji',
+            'whatsapp_number' => '081234567890',
+            'facilities' => ['TOILET', 'PARKING'],
+            'operational_status' => 'ACTIVE',
+            'is_published' => true,
+            'is_featured' => true,
+            'duplicate_reason' => '',
+        ]);
+
+        $unpublished = app(ManageTourism::class)->saveDestination($this->operator, null, [
+            'village_id' => $this->village->id,
+            'tourism_category_id' => TourismCategory::first()->id,
+            'code' => 'DST-PRIV',
+            'name' => 'Lokasi Internal Rahasia',
+            'description' => '',
+            'address' => 'Dusun Dalam',
+            'latitude' => -2.19,
+            'longitude' => 119.39,
+            'facilities' => [],
+            'operational_status' => 'ACTIVE',
+            'is_published' => false,
+            'duplicate_reason' => '',
+        ]);
+
+        $pubMedia = app(ManageTourismMedia::class)->upload($this->operator, $published, UploadedFile::fake()->image('pub.jpg', 640, 480), 'Foto Publik');
+        $privMedia = app(ManageTourismMedia::class)->upload($this->operator, $unpublished, UploadedFile::fake()->image('priv.jpg', 640, 480), 'Foto Internal');
+
+        auth()->logout();
+        session()->flush();
+
+        $this->get(route('tourism.showcase'))
+            ->assertOk()
+            ->assertSee('Pantai Publik Uji')
+            ->assertSee('Rp 10.000')
+            ->assertSee('wa.me')
+            ->assertDontSee('Lokasi Internal Rahasia');
+
+        $this->get(route('tourism.public-media.show', $pubMedia->uid))
+            ->assertOk()
+            ->assertHeader('content-type', 'image/webp');
+
+        $this->get(route('tourism.public-media.show', $privMedia->uid))
+            ->assertNotFound();
+    }
 }

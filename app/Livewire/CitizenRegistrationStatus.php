@@ -47,7 +47,7 @@ class CitizenRegistrationStatus extends Component
             throw ValidationException::withMessages(['ktpPhoto' => 'NIK pada foto tidak sesuai dengan data pendaftaran.']);
         }
 
-        $path = $this->ktpPhoto->store('citizen-registrations/'.$registration->village_id, 'local');
+        $path = \App\Support\WebpConverter::storeAsWebp($this->ktpPhoto, 'citizen-registrations/'.$registration->village_id, 'local', maxDimension: 1200);
         $oldPath = $registration->ktp_path;
         try {
             DB::transaction(function () use ($registration, $path, $ocrNik): void {

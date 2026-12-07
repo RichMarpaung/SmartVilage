@@ -166,8 +166,9 @@ class VillageInventoriesTest extends TestCase
         $this->activateUser($head, 'kepala_desa');
         $this->assertFalse($head->hasPermission('inventaris_desa.manage'));
         Livewire::test(Dashboard::class)
-            ->assertSee('Keuangan Desa')
-            ->assertSee('Inventaris &amp; Kekayaan Desa', false)
+            ->assertSee('Buku Desa')
+            ->call('showPage', 'village_books')
+            ->assertSee('Buku Inventaris &amp; Kekayaan Desa', false)
             ->assertDontSee('administration_inventory')
             ->call('showPage', 'finance_inventory')
             ->assertSee('Buku Inventaris dan Kekayaan Desa');
@@ -180,7 +181,10 @@ class VillageInventoriesTest extends TestCase
 
         $head->roles()->where('code', 'kepala_desa')->firstOrFail()->permissions()
             ->detach(Permission::query()->where('code', 'inventaris_desa.view')->value('id'));
-        Livewire::test(Dashboard::class)->assertDontSee('Inventaris &amp; Kekayaan Desa', false);
+        $head->flushPermissionCache();
+        Livewire::test(Dashboard::class)
+            ->call('showPage', 'village_books')
+            ->assertDontSee('Buku Inventaris &amp; Kekayaan Desa', false);
 
         $operator = $this->activate('operator_desa');
         $outsideVillage = Village::query()->whereKeyNot($operator->scope_id)->firstOrFail();

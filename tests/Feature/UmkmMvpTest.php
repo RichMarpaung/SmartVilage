@@ -13,10 +13,14 @@ use App\Models\UmkmBusiness;
 use App\Models\UmkmLegality;
 use App\Models\UmkmMonthlyMetric;
 use App\Models\UmkmProduct;
+use App\Models\UmkmTraining;
+use App\Models\UmkmTrainingParticipant;
 use App\Models\User;
 use App\Models\Village;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 use Symfony\Component\HttpKernel\Exception\HttpException;
@@ -124,6 +128,134 @@ class UmkmMvpTest extends TestCase
 
         $this->assertPdfResponse($this->get(route('umkm.report.print', ['village_id' => $business->village_id, 'year' => 2026])));
         $this->get(route('umkm.report.download', ['village_id' => $business->village_id, 'year' => 2026]))->assertOk()->assertHeader('content-type', 'text/csv; charset=UTF-8');
+    }
+
+    public function test_operator_can_manage_umkm_trainings_participants_and_certificates(): void
+    {
+        $operator = $this->activate('operator_desa');
+        $business = $this->business($operator);
+
+        Livewire::test(UmkmWorkspace::class, ['section' => 'umkm_trainings'])
+            ->call('openCreate')
+            ->set('form.title', 'Pelatihan Kemasan & Pemasaran Digital')
+            ->set('form.category', 'DIGITAL_MARKETING')
+            ->set('form.location', 'Balai Desa')
+            ->set('form.training_date', '2026-12-20')
+            ->set('form.start_time', '08:30')
+            ->set('form.end_time', '12:00')
+            ->set('form.quota', 25)
+            ->set('form.status', 'OPEN')
+            ->call('save')
+            ->assertHasNoErrors();
+
+        $training = UmkmTraining::query()->sole();
+        $this->assertSame('Pelatihan Kemasan & Pemasaran Digital', $training->title);
+
+        Livewire::test(UmkmWorkspace::class, ['section' => 'umkm_trainings'])
+            ->call('openTrainingRoster', $training->uid)
+            ->set('rosterBusinessId', (string) $business->id)
+            ->call('addTrainingParticipant')
+            ->assertHasNoErrors();
+
+        $participant = UmkmTrainingParticipant::query()->sole();
+        Livewire::test(UmkmWorkspace::class, ['section' => 'umkm_trainings'])
+            ->call('updateParticipantStatus', $participant->uid, 'COMPLETED');
+
+        $participant->refresh();
+        $this->assertSame('COMPLETED', $participant->attendance_status);
+        $this->assertStringStartsWith('SERT-UMKM/', (string) $participant->certificate_number);
+    }
+
+    public function test_public_storefront_only_exposes_approved_active_published_products_without_private_data(): void
+    {
+        $operator = $this->activate('operator_desa');
+        $business = $this->business($operator);
+        $business->update([
+            'verification_status' => 'APPROVED',
+            'operational_status' => 'ACTIVE',
+            'is_published_in_storefront' => true,
+            'whatsapp_number' => '081234567890',
+            'latitude' => -2.1475000,
+            'longitude' => 119.3398000,
+        ]);
+
+        $catId = ProductCategory::query()->value('id');
+        UmkmProduct::query()->create([
+            'umkm_business_id' => $business->id,
+            'product_category_id' => $catId,
+            'code' => 'PUB-01',
+            'name' => 'Abon Cakalang Publik',
+            'type' => 'GOODS',
+            'unit' => 'pack',
+            'price' => 35000,
+            'stock_status' => 'AVAILABLE',
+            'is_active' => true,
+            'is_featured' => true,
+        ]);
+
+        // Draft business product must NOT appear in public storefront
+        $draft = app(ManageUmkmBusiness::class)->save($operator, null, [
+            'village_id' => $operator->scope_id, 'owner_resident_id' => $business->owner_resident_id,
+            'business_category_id' => BusinessCategory::query()->where('code', 'FOOD')->value('id'), 'hamlet_id' => null, 'neighborhood_unit_id' => null,
+            'code' => 'UMK-DRAFT', 'name' => 'Usaha Masih Draf', 'business_type' => 'GOODS', 'established_year' => 2025,
+            'scale' => 'MICRO', 'scale_effective_on' => '2026-01-01', 'scale_basis' => 'Manual', 'address' => 'Draf',
+            'operating_hours' => null, 'phone' => null, 'email' => null, 'operational_status' => 'ACTIVE', 'notes' => null,
+        ]);
+        UmkmProduct::query()->create([
+            'umkm_business_id' => $draft->id,
+            'product_category_id' => $catId,
+            'code' => 'DRF-01',
+            'name' => 'Produk Rahasia Draf',
+            'type' => 'GOODS',
+            'unit' => 'pack',
+            'price' => 10000,
+            'is_active' => true,
+        ]);
+
+        auth()->logout();
+        session()->flush();
+
+        $this->get(route('umkm.storefront'))
+            ->assertOk()
+            ->assertSee('Abon Cakalang Publik')
+            ->assertSee('wa.me', false)
+            ->assertSee('6281234567890', false)
+            ->assertDontSee('Produk Rahasia Draf')
+            ->assertDontSee($business->owner->nik);
+    }
+
+    public function test_product_photo_is_uploaded_and_respects_publication_access(): void
+    {
+        Storage::fake('local');
+        $operator = $this->activate('operator_desa');
+        $business = $this->business($operator);
+        $catId = ProductCategory::query()->value('id');
+
+        Livewire::test(UmkmWorkspace::class, ['section' => 'umkm_products'])
+            ->call('openCreate')
+            ->set('form.umkm_business_id', $business->id)
+            ->set('form.product_category_id', $catId)
+            ->set('form.code', 'IMG-01')
+            ->set('form.name', 'Keripik Foto')
+            ->set('form.unit', 'pack')
+            ->set('form.price', 20000)
+            ->set('form.stock_status', 'AVAILABLE')
+            ->set('productPhoto', UploadedFile::fake()->image('keripik.jpg', 400, 400))
+            ->call('save')
+            ->assertHasNoErrors();
+
+        $product = UmkmProduct::query()->sole();
+        $this->assertNotNull($product->photo_path);
+        Storage::disk('local')->assertExists($product->photo_path);
+
+        // Guest cannot access media while business is still DRAFT
+        auth()->logout();
+        session()->flush();
+        $this->get(route('umkm.media.show', ['type' => 'product', 'uid' => $product->uid]))->assertForbidden();
+
+        // Once APPROVED & ACTIVE & published, public storefront can view product photo
+        $business->update(['verification_status' => 'APPROVED', 'operational_status' => 'ACTIVE', 'is_published_in_storefront' => true]);
+        $this->get(route('umkm.media.show', ['type' => 'product', 'uid' => $product->uid]))->assertOk();
     }
 
     private function business(User $operator): UmkmBusiness

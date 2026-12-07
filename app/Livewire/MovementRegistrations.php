@@ -45,6 +45,12 @@ class MovementRegistrations extends Component
 
     public string $selectedDestinationLabel = '';
 
+    public string $reporterSearch = '';
+
+    public string $selectedReporterLabel = '';
+
+    public bool $reporterManual = false;
+
     public ?string $detailUid = null;
 
     public ?string $reviewUid = null;
@@ -59,6 +65,8 @@ class MovementRegistrations extends Component
 
     public int $flash = 0;
 
+    public bool $openedFromCatalog = false;
+
     public function updatedMovementFormLocalHamletId(): void
     {
         $this->movementForm['local_neighborhood_unit_id'] = '';
@@ -68,6 +76,17 @@ class MovementRegistrations extends Component
     {
         $this->authorizeServiceView();
         $this->movementForm = $this->defaultForm('DEPARTURE');
+
+        if (request()->boolean('create') && $this->canServiceWrite()) {
+            $this->openedFromCatalog = $this->user()->isCitizen();
+            $this->openCreate('DEPARTURE');
+        } elseif (request()->filled('detail')) {
+            $record = $this->scopedRegistrations()->where('uid', (string) request()->query('detail'))->first();
+            if ($record) {
+                $this->openedFromCatalog = $this->user()->isCitizen();
+                $this->detailUid = $record->uid;
+            }
+        }
     }
 
     public function updatedSearch(): void
@@ -109,6 +128,53 @@ class MovementRegistrations extends Component
         }
     }
 
+    public function updatedReporterSearch(string $value): void
+    {
+        if ($value !== $this->selectedReporterLabel) {
+            $this->movementForm['reporter_resident_id'] = '';
+            $this->movementForm['reporter_name'] = '';
+            $this->movementForm['reporter_nik'] = '';
+            $this->selectedReporterLabel = '';
+        }
+    }
+
+    public function updatedReporterManual(bool $value): void
+    {
+        $this->movementForm['reporter_source'] = $value ? 'MANUAL' : 'RESIDENT';
+        if ($value) {
+            $this->movementForm['reporter_resident_id'] = '';
+            $this->selectedReporterLabel = '';
+            $this->reporterSearch = '';
+        } else {
+            $this->movementForm['reporter_manual_reason'] = '';
+        }
+    }
+
+    public function selectReporter(int $id): void
+    {
+        $resident = $this->scopedResidents()->where('life_status', 'ALIVE')->findOrFail($id);
+        $this->movementForm['reporter_resident_id'] = (string) $resident->id;
+        $this->movementForm['reporter_name'] = $resident->full_name;
+        $this->movementForm['reporter_nik'] = $resident->nik;
+        $this->movementForm['reporter_source'] = 'RESIDENT';
+        $this->movementForm['reporter_manual_reason'] = '';
+        $this->reporterManual = false;
+        $this->syncReporterSearch($resident);
+        $this->resetValidation([
+            'movementForm.reporter_resident_id',
+            'movementForm.reporter_name',
+            'movementForm.reporter_nik',
+        ]);
+    }
+
+    public function selectApplicantAsReporter(): void
+    {
+        if (! empty($this->movementForm['resident_id'])) {
+            $this->selectReporter((int) $this->movementForm['resident_id']);
+            $this->movementForm['reporter_relationship'] = 'SELF';
+        }
+    }
+
     public function openCreate(string $type = 'DEPARTURE'): void
     {
         $this->authorizeServiceWrite();
@@ -118,6 +184,9 @@ class MovementRegistrations extends Component
         $this->movementForm = $this->defaultForm($type);
         $this->clearSearchSelections();
         $this->prefillLocalVillage($type);
+        if ($this->isCitizen() && ($resident = $this->user()->resident)) {
+            $this->syncReporterSearch($resident);
+        }
         $this->formOpen = true;
         $this->notice = null;
         $this->error = null;
@@ -152,9 +221,12 @@ class MovementRegistrations extends Component
             'movement_reason' => $registration->movement_reason,
             'movement_classification' => $registration->movement_classification,
             'family_members_count' => $registration->family_members_count,
+            'reporter_resident_id' => (string) ($registration->reporter_resident_id ?? ''),
             'reporter_name' => $registration->reporter_name,
             'reporter_nik' => $registration->reporter_nik ?? '',
             'reporter_relationship' => $registration->reporter_relationship,
+            'reporter_source' => $registration->reporter_source ?? 'RESIDENT',
+            'reporter_manual_reason' => $registration->reporter_manual_reason ?? '',
         ];
         $this->clearSearchSelections();
         if ($registration->resident) {
@@ -162,6 +234,15 @@ class MovementRegistrations extends Component
         }
         $this->syncVillageSearch('origin', $registration->originVillage);
         $this->syncVillageSearch('destination', $registration->destinationVillage);
+        $this->reporterManual = ($registration->reporter_source === 'MANUAL');
+        if ($registration->reporterResident) {
+            $this->syncReporterSearch($registration->reporterResident);
+        } elseif ($registration->reporter_name) {
+            $this->reporterSearch = $registration->reporter_name;
+        } else {
+            $this->reporterSearch = '';
+            $this->selectedReporterLabel = '';
+        }
         $this->formOpen = true;
         $this->resetValidation();
     }
@@ -173,6 +254,10 @@ class MovementRegistrations extends Component
         $this->movementForm = $this->defaultForm('DEPARTURE');
         $this->clearSearchSelections();
         $this->resetValidation();
+
+        if ($this->openedFromCatalog) {
+            $this->redirect(\App\Support\PortalPages::url('citizen_services'), navigate: true);
+        }
     }
 
     public function selectResident(int $id): void
@@ -197,6 +282,15 @@ class MovementRegistrations extends Component
         ];
         $this->syncResidentSearch($resident);
         $this->syncVillageSearch('origin', $resident->village);
+
+        if (empty($this->movementForm['reporter_resident_id']) && empty($this->movementForm['reporter_name'])) {
+            $this->movementForm['reporter_resident_id'] = (string) $resident->id;
+            $this->movementForm['reporter_name'] = $resident->full_name;
+            $this->movementForm['reporter_nik'] = $resident->nik;
+            $this->movementForm['reporter_relationship'] = 'SELF';
+            $this->movementForm['reporter_source'] = 'RESIDENT';
+            $this->syncReporterSearch($resident);
+        }
     }
 
     public function selectOriginVillage(int $id): void
@@ -225,6 +319,17 @@ class MovementRegistrations extends Component
     {
         $this->authorizeServiceWrite();
         $registration = $this->editingUid ? $this->findRegistration($this->editingUid) : null;
+
+        if ($this->movementForm['movement_type'] === 'DEPARTURE' && empty($this->movementForm['reporter_resident_id']) && empty($this->movementForm['reporter_name']) && ! empty($this->movementForm['resident_id'])) {
+            $this->selectApplicantAsReporter();
+        } elseif ($this->movementForm['movement_type'] === 'ARRIVAL' && empty($this->movementForm['reporter_resident_id']) && empty($this->movementForm['reporter_name'])) {
+            $this->movementForm['reporter_name'] = $this->movementForm['full_name'] ?: ($this->isCitizen() ? $this->user()->name : '');
+            $this->movementForm['reporter_nik'] = $this->movementForm['nik'];
+            $this->movementForm['reporter_source'] = 'MANUAL';
+            $this->movementForm['reporter_manual_reason'] = 'Pemohon pindah datang dari luar desa';
+            $this->reporterManual = true;
+        }
+
         $validated = $this->validate($this->rules(), [], $this->friendlyValidationAttributes());
         $payload = $this->normalize($validated['movementForm']);
         if ($payload['resident_id']) {
@@ -232,8 +337,17 @@ class MovementRegistrations extends Component
         }
         $this->validateLocalEndpoint($payload);
         $workflow->submit($this->user(), $payload, $registration);
+        $message = $registration ? 'Perbaikan pengajuan pindah dikirim kembali.' : 'Pengajuan Surat Keterangan Pindah berhasil dikirim.';
+
+        if ($this->openedFromCatalog) {
+            session()->flash('citizen_service_notice', $message);
+            $this->redirect(\App\Support\PortalPages::url('citizen_services'), navigate: true);
+
+            return;
+        }
+
         $this->closeForm();
-        $this->notice = $registration ? 'Perbaikan pengajuan pindah dikirim kembali.' : 'Pengajuan Surat Keterangan Pindah berhasil dikirim.';
+        $this->notice = $message;
         $this->flash++;
     }
 
@@ -245,6 +359,10 @@ class MovementRegistrations extends Component
     public function closeDetail(): void
     {
         $this->detailUid = null;
+
+        if ($this->openedFromCatalog) {
+            $this->redirect(\App\Support\PortalPages::url('citizen_services'), navigate: true);
+        }
     }
 
     public function openReview(string $uid): void
@@ -323,6 +441,7 @@ class MovementRegistrations extends Component
         return view('livewire.movement-registrations', [
             'table' => $this->tableData(), 'stats' => $this->stats(),
             'residentOptions' => $this->lazyResidentOptions(),
+            'reporterOptions' => $this->lazyReporterOptions(),
             'originVillageOptions' => $this->lazyVillageOptions('origin'),
             'destinationVillageOptions' => $this->lazyVillageOptions('destination'),
             'detail' => $this->detailRegistration(),
@@ -340,7 +459,9 @@ class MovementRegistrations extends Component
 
     private function rules(): array
     {
-        return [
+        $isManual = $this->reporterManual || (($this->movementForm['reporter_source'] ?? '') === 'MANUAL');
+
+        $rules = [
             'movementForm' => ['required', 'array'],
             'movementForm.movement_type' => ['required', Rule::in(['ARRIVAL', 'DEPARTURE'])],
             'movementForm.resident_id' => ['nullable', 'required_if:movementForm.movement_type,DEPARTURE', 'integer', 'exists:residents,id'],
@@ -360,17 +481,63 @@ class MovementRegistrations extends Component
             'movementForm.movement_date' => ['required', 'date'], 'movementForm.movement_reason' => ['required', 'string', 'max:255'],
             'movementForm.movement_classification' => ['required', Rule::in(['INDIVIDUAL', 'FAMILY'])],
             'movementForm.family_members_count' => ['required', 'integer', 'min:1', 'max:99'],
-            'movementForm.reporter_name' => ['required', 'string', 'max:255'], 'movementForm.reporter_nik' => ['nullable', 'digits:16'],
             'movementForm.reporter_relationship' => ['required', Rule::in(['SELF', 'SPOUSE', 'CHILD', 'PARENT', 'FAMILY', 'OTHER'])],
+            'movementForm.reporter_source' => ['required', Rule::in(['RESIDENT', 'MANUAL'])],
         ];
+
+        if ($isManual) {
+            $rules['movementForm.reporter_name'] = ['required', 'string', 'max:255'];
+            $rules['movementForm.reporter_nik'] = ['nullable', 'digits:16'];
+            $rules['movementForm.reporter_manual_reason'] = ['nullable', 'string', 'max:255'];
+        } else {
+            $rules['movementForm.reporter_resident_id'] = [
+                Rule::requiredIf(fn () => empty($this->movementForm['reporter_name'])),
+                'nullable',
+                'integer',
+                'exists:residents,id',
+            ];
+            $rules['movementForm.reporter_name'] = ['required', 'string', 'max:255'];
+            $rules['movementForm.reporter_nik'] = ['nullable', 'digits:16'];
+            $rules['movementForm.reporter_manual_reason'] = ['nullable'];
+        }
+
+        return $rules;
     }
 
     private function defaultForm(string $type): array
     {
-        return ['movement_type' => $type, 'resident_id' => '', 'nik' => '', 'family_card_number' => '', 'full_name' => '', 'nickname' => '', 'gender' => '', 'citizenship' => 'INDONESIAN_CITIZEN', 'family_relationship' => 'OTHER',
-            'birth_place' => '', 'birth_date' => '', 'origin_village_id' => '', 'destination_village_id' => '', 'local_hamlet_id' => '', 'local_neighborhood_unit_id' => '', 'origin_address' => '',
-            'destination_address' => '', 'movement_date' => now()->format('Y-m-d'), 'movement_reason' => '', 'movement_classification' => 'INDIVIDUAL',
-            'family_members_count' => 1, 'reporter_name' => $this->user()->name, 'reporter_nik' => '', 'reporter_relationship' => 'SELF'];
+        $isCitizen = $this->isCitizen();
+        $resident = $isCitizen ? $this->user()->resident : null;
+
+        return [
+            'movement_type' => $type,
+            'resident_id' => '',
+            'nik' => '',
+            'family_card_number' => '',
+            'full_name' => '',
+            'nickname' => '',
+            'gender' => '',
+            'citizenship' => 'INDONESIAN_CITIZEN',
+            'family_relationship' => 'OTHER',
+            'birth_place' => '',
+            'birth_date' => '',
+            'origin_village_id' => '',
+            'destination_village_id' => '',
+            'local_hamlet_id' => '',
+            'local_neighborhood_unit_id' => '',
+            'origin_address' => '',
+            'destination_address' => '',
+            'movement_date' => now()->format('Y-m-d'),
+            'movement_reason' => '',
+            'movement_classification' => 'INDIVIDUAL',
+            'family_members_count' => 1,
+            'reporter_resident_id' => $resident ? (string) $resident->id : '',
+            'reporter_name' => $resident ? $resident->full_name : ($isCitizen ? $this->user()->name : ''),
+            'reporter_nik' => $resident ? $resident->nik : '',
+            'reporter_relationship' => 'SELF',
+            'reporter_source' => ($resident || ! $isCitizen) ? 'RESIDENT' : 'MANUAL',
+            'reporter_manual_reason' => '',
+        ];
     }
 
     private function prefillLocalVillage(string $type): void
@@ -552,6 +719,37 @@ class MovementRegistrations extends Component
         $this->residentSearch = $this->selectedResidentLabel;
     }
 
+    private function syncReporterSearch(Resident $resident): void
+    {
+        $this->selectedReporterLabel = $resident->full_name.' · '.$resident->nik;
+        $this->reporterSearch = $this->selectedReporterLabel;
+    }
+
+    private function lazyReporterOptions(): array
+    {
+        $search = trim($this->reporterSearch);
+        if (! $this->formOpen || mb_strlen($search) < 2) {
+            return [];
+        }
+        if ($search === $this->selectedReporterLabel && ! empty($this->movementForm['reporter_resident_id'])) {
+            return [['value' => (int) $this->movementForm['reporter_resident_id'], 'label' => $search, 'description' => 'Penduduk pelapor terpilih']];
+        }
+
+        return $this->scopedResidents()
+            ->where('verification_status', 'VERIFIED')
+            ->where('life_status', 'ALIVE')
+            ->where(fn (Builder $query) => $query->where('full_name', 'like', '%'.$search.'%')->orWhere('nik', 'like', '%'.$search.'%')->orWhere('family_card_number', 'like', '%'.$search.'%'))
+            ->orderBy('full_name')
+            ->limit(20)
+            ->get()
+            ->map(fn (Resident $resident) => [
+                'value' => $resident->id,
+                'label' => $resident->full_name.' · '.$resident->nik,
+                'description' => 'KK '.$resident->family_card_number.' · '.$resident->current_address,
+            ])
+            ->all();
+    }
+
     private function syncVillageSearch(string $endpoint, Village $village): void
     {
         $label = $village->name.' · '.collect([$village->district?->name, $village->district?->regency?->name])->filter()->implode(' · ');
@@ -564,6 +762,8 @@ class MovementRegistrations extends Component
         $this->residentSearch = $this->selectedResidentLabel = '';
         $this->originVillageSearch = $this->selectedOriginLabel = '';
         $this->destinationVillageSearch = $this->selectedDestinationLabel = '';
+        $this->reporterSearch = $this->selectedReporterLabel = '';
+        $this->reporterManual = false;
     }
 
     private function normalize(array $payload): array
@@ -579,10 +779,23 @@ class MovementRegistrations extends Component
 
     private function friendlyValidationAttributes(): array
     {
-        return ['movementForm.resident_id' => 'penduduk', 'movementForm.nik' => 'NIK', 'movementForm.family_card_number' => 'nomor KK', 'movementForm.full_name' => 'nama lengkap',
-            'movementForm.gender' => 'jenis kelamin', 'movementForm.origin_village_id' => 'wilayah asal', 'movementForm.destination_village_id' => 'wilayah tujuan',
-            'movementForm.origin_address' => 'alamat asal', 'movementForm.destination_address' => 'alamat tujuan', 'movementForm.movement_date' => 'tanggal pindah',
-            'movementForm.movement_reason' => 'alasan pindah', 'movementForm.reporter_name' => 'nama pelapor'];
+        return [
+            'movementForm.resident_id' => 'penduduk',
+            'movementForm.nik' => 'NIK',
+            'movementForm.family_card_number' => 'nomor KK',
+            'movementForm.full_name' => 'nama lengkap',
+            'movementForm.gender' => 'jenis kelamin',
+            'movementForm.origin_village_id' => 'wilayah asal',
+            'movementForm.destination_village_id' => 'wilayah tujuan',
+            'movementForm.origin_address' => 'alamat asal',
+            'movementForm.destination_address' => 'alamat tujuan',
+            'movementForm.movement_date' => 'tanggal pindah',
+            'movementForm.movement_reason' => 'alasan pindah',
+            'movementForm.reporter_resident_id' => 'penduduk pelapor',
+            'movementForm.reporter_name' => 'nama pelapor',
+            'movementForm.reporter_nik' => 'NIK pelapor',
+            'movementForm.reporter_manual_reason' => 'alasan pelapor manual',
+        ];
     }
 
     private function canReview(): bool

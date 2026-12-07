@@ -6,6 +6,10 @@ use App\Actions\RecordAdministrativeAreaGeometry;
 use App\Livewire\Concerns\InteractsWithAdministrationVillage;
 use App\Models\AdministrativeAddressArea;
 use App\Models\AdministrativeAreaGeometry;
+use App\Models\CommunityUnit;
+use App\Models\Hamlet;
+use App\Models\NeighborhoodUnit;
+use App\Models\RegionalAreaGeometry;
 use App\Models\User;
 use App\Models\Village;
 use App\Support\AdministrationScope;
@@ -119,9 +123,12 @@ class VillageAreaMaps extends Component
         $this->resetValidation();
     }
 
-    public function save(RecordAdministrativeAreaGeometry $recorder): void
+    public function save(RecordAdministrativeAreaGeometry $recorder, ?string $clientGeoJson = null): void
     {
         abort_unless($this->editingAreaKey, 404);
+        if ($clientGeoJson !== null && trim($clientGeoJson) !== '') {
+            $this->geometryGeoJson = $clientGeoJson;
+        }
         $row = $this->areaRows()->firstWhere('key', $this->editingAreaKey) ?? abort(404);
         $validated = $this->validate([
             'geometryGeoJson' => ['required', 'json', 'max:1000000'],
@@ -150,15 +157,317 @@ class VillageAreaMaps extends Component
         $table = $this->tableData();
         $detailRow = $this->detailAreaKey ? $this->areaRows()->firstWhere('key', $this->detailAreaKey) : null;
         $detail = $detailRow ? $this->currentGeometry($detailRow['level'], $detailRow['id']) : null;
+        $detailParentInfo = $detailRow ? $this->parentGeometryAndLabel($detailRow['level'], $detailRow['id']) : null;
+        $detailSiblingList = $detailRow ? $this->siblingGeometries($detailRow['level'], $detailRow['id']) : [];
+
+        $editorRow = ($this->editorOpen && $this->editingAreaKey) ? $this->areaRows()->firstWhere('key', $this->editingAreaKey) : null;
+        $editorParentInfo = $editorRow ? $this->parentGeometryAndLabel($editorRow['level'], $editorRow['id']) : null;
+        $editorSiblingList = $editorRow ? $this->siblingGeometries($editorRow['level'], $editorRow['id']) : [];
 
         return view('livewire.village-area-maps', [
-            'table' => $table, 'levels' => AdministrativeAreaGeometry::LEVELS,
-            'detailRow' => $detailRow, 'detail' => $detail,
+            'table' => $table,
+            'levels' => AdministrativeAreaGeometry::LEVELS,
+            'detailRow' => $detailRow,
+            'detail' => $detail,
+            'detailParentInfo' => $detailParentInfo,
+            'detailSiblingList' => $detailSiblingList,
+            'editorRow' => $editorRow,
+            'editorParentInfo' => $editorParentInfo,
+            'editorSiblingList' => $editorSiblingList,
             'history' => $detailRow ? $this->geometryQuery($detailRow['level'], $detailRow['id'])->with('creator')->orderByDesc('version')->get() : collect(),
             'canManage' => $this->user()->hasPermission('gis_wilayah.manage'),
             'requiresVillageSelection' => $this->requiresAdministrationVillageSelection(),
             'registerVillageOptions' => $this->registerVillageOptions($scope),
         ]);
+    }
+
+    public function parentGeometryAndLabel(string $level, int $id): ?array
+    {
+        if (! $this->registerVillageId) {
+            return null;
+        }
+
+        $village = Village::query()->with('district.regency')->find($this->registerVillageId);
+        if (! $village) {
+            return null;
+        }
+
+        if ($level === 'VILLAGE') {
+            $districtGeom = RegionalAreaGeometry::query()
+                ->where('district_id', $village->district_id)
+                ->where('is_current', true)
+                ->first();
+
+            if ($districtGeom && ! empty($districtGeom->geojson)) {
+                return [
+                    'geojson' => $districtGeom->geojson,
+                    'label' => 'Kecamatan ' . ($village->district?->name ?? 'Kecamatan'),
+                ];
+            }
+
+            $regencyGeom = RegionalAreaGeometry::query()
+                ->where('regency_id', $village->district?->regency_id)
+                ->where('is_current', true)
+                ->first();
+
+            if ($regencyGeom && ! empty($regencyGeom->geojson)) {
+                return [
+                    'geojson' => $regencyGeom->geojson,
+                    'label' => 'Kabupaten ' . ($village->district?->regency?->name ?? 'Kabupaten'),
+                ];
+            }
+
+            return null;
+        }
+
+        if ($level === 'HAMLET') {
+            $villageGeom = AdministrativeAreaGeometry::query()
+                ->where('village_id', $village->id)
+                ->where('area_level', 'VILLAGE')
+                ->where('is_current', true)
+                ->first();
+
+            if ($villageGeom && ! empty($villageGeom->geojson)) {
+                return [
+                    'geojson' => $villageGeom->geojson,
+                    'label' => 'Desa ' . $village->name,
+                ];
+            }
+
+            return null;
+        }
+
+        if ($level === 'COMMUNITY') {
+            $rw = CommunityUnit::query()->with('hamlet')->find($id);
+            if ($rw?->hamlet_id) {
+                $hamletGeom = AdministrativeAreaGeometry::query()
+                    ->where('village_id', $village->id)
+                    ->where('area_level', 'HAMLET')
+                    ->where('hamlet_id', $rw->hamlet_id)
+                    ->where('is_current', true)
+                    ->first();
+
+                if ($hamletGeom && ! empty($hamletGeom->geojson)) {
+                    return [
+                        'geojson' => $hamletGeom->geojson,
+                        'label' => 'Dusun ' . ($rw->hamlet?->name ?? 'Dusun'),
+                    ];
+                }
+            }
+
+            $villageGeom = AdministrativeAreaGeometry::query()
+                ->where('village_id', $village->id)
+                ->where('area_level', 'VILLAGE')
+                ->where('is_current', true)
+                ->first();
+
+            if ($villageGeom && ! empty($villageGeom->geojson)) {
+                return [
+                    'geojson' => $villageGeom->geojson,
+                    'label' => 'Desa ' . $village->name,
+                ];
+            }
+
+            return null;
+        }
+
+        if ($level === 'NEIGHBORHOOD') {
+            $rt = NeighborhoodUnit::query()->with(['communityUnit', 'hamlet'])->find($id);
+            if ($rt?->community_unit_id) {
+                $rwGeom = AdministrativeAreaGeometry::query()
+                    ->where('village_id', $village->id)
+                    ->where('area_level', 'COMMUNITY')
+                    ->where('community_unit_id', $rt->community_unit_id)
+                    ->where('is_current', true)
+                    ->first();
+
+                if ($rwGeom && ! empty($rwGeom->geojson)) {
+                    return [
+                        'geojson' => $rwGeom->geojson,
+                        'label' => 'RW ' . ($rt->communityUnit?->number ?? $rt->rw),
+                    ];
+                }
+            }
+
+            if ($rt?->hamlet_id) {
+                $hamletGeom = AdministrativeAreaGeometry::query()
+                    ->where('village_id', $village->id)
+                    ->where('area_level', 'HAMLET')
+                    ->where('hamlet_id', $rt->hamlet_id)
+                    ->where('is_current', true)
+                    ->first();
+
+                if ($hamletGeom && ! empty($hamletGeom->geojson)) {
+                    return [
+                        'geojson' => $hamletGeom->geojson,
+                        'label' => 'Dusun ' . ($rt->hamlet?->name ?? 'Dusun'),
+                    ];
+                }
+            }
+
+            $villageGeom = AdministrativeAreaGeometry::query()
+                ->where('village_id', $village->id)
+                ->where('area_level', 'VILLAGE')
+                ->where('is_current', true)
+                ->first();
+
+            if ($villageGeom && ! empty($villageGeom->geojson)) {
+                return [
+                    'geojson' => $villageGeom->geojson,
+                    'label' => 'Desa ' . $village->name,
+                ];
+            }
+
+            return null;
+        }
+
+        if ($level === 'ADDRESS_AREA') {
+            $area = AdministrativeAddressArea::query()->with(['neighborhoodUnit', 'communityUnit', 'hamlet'])->find($id);
+            if ($area?->neighborhood_unit_id) {
+                $rtGeom = AdministrativeAreaGeometry::query()
+                    ->where('village_id', $village->id)
+                    ->where('area_level', 'NEIGHBORHOOD')
+                    ->where('neighborhood_unit_id', $area->neighborhood_unit_id)
+                    ->where('is_current', true)
+                    ->first();
+
+                if ($rtGeom && ! empty($rtGeom->geojson)) {
+                    return [
+                        'geojson' => $rtGeom->geojson,
+                        'label' => 'RT ' . ($area->neighborhoodUnit?->rt ?? ''),
+                    ];
+                }
+            }
+
+            if ($area?->community_unit_id) {
+                $rwGeom = AdministrativeAreaGeometry::query()
+                    ->where('village_id', $village->id)
+                    ->where('area_level', 'COMMUNITY')
+                    ->where('community_unit_id', $area->community_unit_id)
+                    ->where('is_current', true)
+                    ->first();
+
+                if ($rwGeom && ! empty($rwGeom->geojson)) {
+                    return [
+                        'geojson' => $rwGeom->geojson,
+                        'label' => 'RW ' . ($area->communityUnit?->number ?? ''),
+                    ];
+                }
+            }
+
+            if ($area?->hamlet_id) {
+                $hamletGeom = AdministrativeAreaGeometry::query()
+                    ->where('village_id', $village->id)
+                    ->where('area_level', 'HAMLET')
+                    ->where('hamlet_id', $area->hamlet_id)
+                    ->where('is_current', true)
+                    ->first();
+
+                if ($hamletGeom && ! empty($hamletGeom->geojson)) {
+                    return [
+                        'geojson' => $hamletGeom->geojson,
+                        'label' => 'Dusun ' . ($area->hamlet?->name ?? ''),
+                    ];
+                }
+            }
+
+            $villageGeom = AdministrativeAreaGeometry::query()
+                ->where('village_id', $village->id)
+                ->where('area_level', 'VILLAGE')
+                ->where('is_current', true)
+                ->first();
+
+            if ($villageGeom && ! empty($villageGeom->geojson)) {
+                return [
+                    'geojson' => $villageGeom->geojson,
+                    'label' => 'Desa ' . $village->name,
+                ];
+            }
+
+            return null;
+        }
+
+        return null;
+    }
+
+    public function siblingGeometries(string $level, int $id): array
+    {
+        if (! $this->registerVillageId) {
+            return [];
+        }
+
+        if ($level === 'HAMLET') {
+            return AdministrativeAreaGeometry::query()
+                ->where('village_id', $this->registerVillageId)
+                ->where('area_level', 'HAMLET')
+                ->where('hamlet_id', '!=', $id)
+                ->where('is_current', true)
+                ->with('hamlet')
+                ->get()
+                ->map(fn (AdministrativeAreaGeometry $g) => [
+                    'label' => 'Dusun ' . ($g->hamlet?->name ?? 'Dusun'),
+                    'geojson' => $g->geojson,
+                ])
+                ->all();
+        }
+
+        if ($level === 'COMMUNITY') {
+            $rw = CommunityUnit::query()->find($id);
+
+            return AdministrativeAreaGeometry::query()
+                ->where('village_id', $this->registerVillageId)
+                ->where('area_level', 'COMMUNITY')
+                ->where('community_unit_id', '!=', $id)
+                ->where('is_current', true)
+                ->when($rw?->hamlet_id, fn ($q) => $q->whereHas('communityUnit', fn ($sub) => $sub->where('hamlet_id', $rw->hamlet_id)))
+                ->with('communityUnit')
+                ->get()
+                ->map(fn (AdministrativeAreaGeometry $g) => [
+                    'label' => 'RW ' . ($g->communityUnit?->number ?? ''),
+                    'geojson' => $g->geojson,
+                ])
+                ->all();
+        }
+
+        if ($level === 'NEIGHBORHOOD') {
+            $rt = NeighborhoodUnit::query()->find($id);
+
+            return AdministrativeAreaGeometry::query()
+                ->where('village_id', $this->registerVillageId)
+                ->where('area_level', 'NEIGHBORHOOD')
+                ->where('neighborhood_unit_id', '!=', $id)
+                ->where('is_current', true)
+                ->when($rt?->hamlet_id, fn ($q) => $q->whereHas('neighborhoodUnit', fn ($sub) => $sub->where('hamlet_id', $rt->hamlet_id)))
+                ->with('neighborhoodUnit')
+                ->get()
+                ->map(fn (AdministrativeAreaGeometry $g) => [
+                    'label' => 'RT ' . ($g->neighborhoodUnit?->rt ?? '') . ' / RW ' . ($g->neighborhoodUnit?->rw ?? ''),
+                    'geojson' => $g->geojson,
+                ])
+                ->all();
+        }
+
+        if ($level === 'VILLAGE') {
+            $village = Village::query()->find($this->registerVillageId);
+            if (! $village?->district_id) {
+                return [];
+            }
+
+            return AdministrativeAreaGeometry::query()
+                ->where('area_level', 'VILLAGE')
+                ->where('village_id', '!=', $this->registerVillageId)
+                ->where('is_current', true)
+                ->whereHas('village', fn ($q) => $q->where('district_id', $village->district_id))
+                ->with('village')
+                ->get()
+                ->map(fn (AdministrativeAreaGeometry $g) => [
+                    'label' => 'Desa Tetangga: ' . ($g->village?->name ?? 'Desa'),
+                    'geojson' => $g->geojson,
+                ])
+                ->all();
+        }
+
+        return [];
     }
 
     private function areaRows(): Collection

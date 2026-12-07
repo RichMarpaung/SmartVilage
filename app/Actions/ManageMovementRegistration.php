@@ -93,8 +93,10 @@ class ManageMovementRegistration
             throw ValidationException::withMessages(['movementForm' => 'Anda hanya dapat memperbaiki pengajuan milik sendiri.']);
         }
 
+        $payload['reporter_resident_id'] = $resident->id;
         $payload['reporter_name'] = $user->name;
         $payload['reporter_nik'] = $resident->nik;
+        $payload['reporter_source'] = 'RESIDENT';
         $payload['reporter_relationship'] = $selected->is($resident) ? 'SELF' : 'FAMILY';
     }
 

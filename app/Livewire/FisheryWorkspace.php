@@ -24,13 +24,16 @@ use App\Models\FishSpecies;
 use App\Models\Hamlet;
 use App\Models\Resident;
 use App\Models\User;
+use App\Models\Village;
 use App\Models\VillageAsset;
 use App\Models\VillageLandParcel;
 use App\Models\VillageOrganization;
 use App\Support\FisheryScope;
+use App\Support\MapConfiguration;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -48,6 +51,8 @@ class FisheryWorkspace extends Component
     public string $search = '';
 
     public int $page = 1;
+
+    public int $reportYear = 2026;
 
     public bool $formOpen = false;
 
@@ -89,6 +94,7 @@ class FisheryWorkspace extends Component
         abort_unless($this->user()->hasPermission('perikanan.view'), 403);
         abort_unless(in_array($section, $this->sections(), true), 404);
         $this->section = $section;
+        $this->reportYear = (int) now()->year;
         if ($this->user()->scope_type === 'village') {
             $this->villageId = (int) $this->user()->scope_id;
         }
@@ -488,7 +494,37 @@ class FisheryWorkspace extends Component
 
     public function render(): View
     {
-        return view('livewire.fishery-workspace', ['table' => $this->table(), 'stats' => $this->stats(), 'detail' => $this->detail(), 'sectionTitle' => $this->sectionTitle(), 'villageOptions' => $this->villageOptions(), 'residentOptions' => $this->residentOptions(), 'actors' => $this->actors()->with('resident')->get(), 'groups' => $this->groups()->with('organization')->get(), 'vessels' => $this->vessels()->get(), 'facilities' => $this->facilities()->get(), 'species' => FishSpecies::where('is_active', true)->orderBy('name')->get(), 'units' => FisheryUnit::where('is_active', true)->get(), 'gearTypes' => FisheryGearType::where('is_active', true)->get(), 'hamlets' => $this->villageId ? Hamlet::where('village_id', $this->villageId)->orderBy('name')->get() : collect(), 'landParcels' => $this->villageId && $this->user()->hasPermission('tanah_di_desa.view') ? VillageLandParcel::where('village_id', $this->villageId)->get() : collect(), 'villageAssets' => $this->villageId && $this->user()->hasPermission('aset_desa.view') ? VillageAsset::where('village_id', $this->villageId)->get() : collect(), 'programs' => $this->programs()->get(), 'canManage' => $this->user()->hasPermission('perikanan.manage'), 'canManageGroup' => $this->user()->hasPermission('perikanan.manage_group'), 'canSubmit' => $this->user()->hasPermission('perikanan.submit'), 'canVerify' => $this->user()->hasPermission('perikanan.verify'), 'canApprove' => $this->user()->hasPermission('perikanan.approve'), 'canDistribute' => $this->user()->hasPermission('perikanan.distribute')]);
+        $isForm = $this->formOpen;
+        $village = $this->villageId ? Village::query()->with('district.regency')->find($this->villageId) : null;
+
+        return view('livewire.fishery-workspace', [
+            'table' => $this->table(),
+            'stats' => in_array($this->section, ['fishery_dashboard', 'fishery_reports'], true) ? $this->stats() : array_fill_keys(['fishers', 'farmers', 'groups', 'vessels', 'pond', 'tank', 'cage', 'capture', 'culture', 'assistance'], 0),
+            'detail' => $this->detail(),
+            'sectionTitle' => $this->sectionTitle(),
+            'villageOptions' => $this->villageOptions(),
+            'residentOptions' => $this->residentOptions(),
+            'actors' => $isForm ? $this->actors()->with('resident')->get() : collect(),
+            'groups' => $isForm ? $this->groups()->with('organization')->get() : collect(),
+            'vessels' => $isForm ? $this->vessels()->get() : collect(),
+            'facilities' => $isForm ? $this->facilities()->get() : collect(),
+            'species' => $isForm ? FishSpecies::where('is_active', true)->orderBy('name')->get() : collect(),
+            'units' => $isForm ? FisheryUnit::where('is_active', true)->get() : collect(),
+            'gearTypes' => $isForm ? FisheryGearType::where('is_active', true)->get() : collect(),
+            'hamlets' => $isForm && $this->villageId ? Hamlet::where('village_id', $this->villageId)->orderBy('name')->get() : collect(),
+            'landParcels' => $isForm && $this->villageId && $this->user()->hasPermission('tanah_di_desa.view') ? VillageLandParcel::where('village_id', $this->villageId)->get() : collect(),
+            'villageAssets' => $isForm && $this->villageId && $this->user()->hasPermission('aset_desa.view') ? VillageAsset::where('village_id', $this->villageId)->get() : collect(),
+            'programs' => $isForm ? $this->programs()->get() : collect(),
+            'mapPickerOptions' => ($isForm && $this->formType === 'facility' && $village)
+                ? MapConfiguration::options($this->user(), $village, null, ['editable' => true, 'selectionZoom' => 16])
+                : null,
+            'canManage' => $this->user()->hasPermission('perikanan.manage'),
+            'canManageGroup' => $this->user()->hasPermission('perikanan.manage_group'),
+            'canSubmit' => $this->user()->hasPermission('perikanan.submit'),
+            'canVerify' => $this->user()->hasPermission('perikanan.verify'),
+            'canApprove' => $this->user()->hasPermission('perikanan.approve'),
+            'canDistribute' => $this->user()->hasPermission('perikanan.distribute'),
+        ]);
     }
 
     private function table(): array
@@ -520,7 +556,25 @@ class FisheryWorkspace extends Component
             return array_fill_keys(['fishers', 'farmers', 'groups', 'vessels', 'pond', 'tank', 'cage', 'capture', 'culture', 'assistance'], 0);
         }
 
-        return ['fishers' => $this->actors()->whereHas('activities', fn ($q) => $q->where('type', 'CAPTURE_FISHER')->where('is_active', true))->count(), 'farmers' => $this->actors()->whereHas('activities', fn ($q) => $q->where('type', 'AQUACULTURE_OPERATOR')->where('is_active', true))->count(), 'groups' => $this->groups()->whereHas('organization', fn ($q) => $q->where('is_active', true))->count(), 'vessels' => $this->vessels()->where('status', 'ACTIVE')->count(), 'pond' => (float) $this->facilities()->where('type', 'POND')->where('status', 'ACTIVE')->sum('area_sqm'), 'tank' => (float) $this->facilities()->where('type', 'TANK')->where('status', 'ACTIVE')->sum('area_sqm'), 'cage' => $this->facilities()->where('type', 'CAGE')->where('status', 'ACTIVE')->count(), 'capture' => (float) $this->captureRecords()->whereHas('trip', fn ($q) => $q->where('status', 'VERIFIED'))->sum('quantity_kg'), 'culture' => (float) $this->harvests()->where('status', 'VERIFIED')->sum('quantity_kg'), 'assistance' => $this->applications()->whereIn('status', ['APPROVED', 'PARTIALLY_DISTRIBUTED', 'DISTRIBUTED'])->count()];
+        $facilityAgg = $this->facilities()->where('status', 'ACTIVE')
+            ->selectRaw("
+                COALESCE(SUM(CASE WHEN type = 'POND' THEN area_sqm ELSE 0 END), 0) as pond,
+                COALESCE(SUM(CASE WHEN type = 'TANK' THEN area_sqm ELSE 0 END), 0) as tank,
+                COUNT(CASE WHEN type = 'CAGE' THEN 1 END) as cage
+            ")->first();
+
+        return [
+            'fishers' => $this->actors()->whereHas('activities', fn ($q) => $q->where('type', 'CAPTURE_FISHER')->where('is_active', true))->count(),
+            'farmers' => $this->actors()->whereHas('activities', fn ($q) => $q->where('type', 'AQUACULTURE_OPERATOR')->where('is_active', true))->count(),
+            'groups' => $this->groups()->whereHas('organization', fn ($q) => $q->where('is_active', true))->count(),
+            'vessels' => $this->vessels()->where('status', 'ACTIVE')->count(),
+            'pond' => (float) ($facilityAgg->pond ?? 0),
+            'tank' => (float) ($facilityAgg->tank ?? 0),
+            'cage' => (int) ($facilityAgg->cage ?? 0),
+            'capture' => (float) $this->captureRecords()->whereHas('trip', fn ($q) => $q->where('status', 'VERIFIED'))->sum('quantity_kg'),
+            'culture' => (float) $this->harvests()->where('status', 'VERIFIED')->sum('quantity_kg'),
+            'assistance' => $this->applications()->whereIn('status', ['APPROVED', 'PARTIALLY_DISTRIBUTED', 'DISTRIBUTED'])->count(),
+        ];
     }
 
     private function detail(): mixed

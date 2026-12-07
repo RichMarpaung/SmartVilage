@@ -2,6 +2,7 @@
 
 namespace App\Livewire;
 
+use App\Actions\ImportVillageOfficials;
 use App\Actions\ManageOfficialAccess;
 use App\Actions\ManageVillageOfficialAssignment;
 use App\Livewire\Concerns\InteractsWithAdministrationVillage;
@@ -19,10 +20,12 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Livewire\Component;
+use Livewire\WithFileUploads;
 
 class VillageOfficials extends Component
 {
     use InteractsWithAdministrationVillage;
+    use WithFileUploads;
 
     public string $mode = 'organization';
 
@@ -51,6 +54,10 @@ class VillageOfficials extends Component
     public array $form = [];
 
     public ?string $notice = null;
+
+    public bool $importModalOpen = false;
+
+    public $importFile = null;
 
     public function mount(string $mode = 'organization'): void
     {
@@ -244,6 +251,46 @@ class VillageOfficials extends Component
     {
         $access->revoke($this->user(), $this->scopedAssignments()->where('uid', $uid)->firstOrFail());
         $this->notice = 'Akses yang berasal dari jabatan ini berhasil dicabut.';
+    }
+
+    public function openImportModal(): void
+    {
+        abort_unless($this->canManageOfficials(), 403);
+        $this->importFile = null;
+        $this->importModalOpen = true;
+        $this->resetValidation('importFile');
+    }
+
+    public function closeImportModal(): void
+    {
+        $this->importModalOpen = false;
+        $this->importFile = null;
+        $this->resetValidation('importFile');
+    }
+
+    public function executeImport(ImportVillageOfficials $importer): void
+    {
+        abort_unless($this->canManageOfficials(), 403);
+        $villageId = $this->registerVillageId ?: ($this->user()->scope_type === 'village' ? (int) $this->user()->scope_id : null);
+        if (! $villageId && $this->requiresAdministrationVillageSelection()) {
+            throw ValidationException::withMessages(['importFile' => 'Silakan pilih desa terlebih dahulu pada filter sebelum melakukan impor.']);
+        }
+
+        $this->validate([
+            'importFile' => 'required|file|mimes:xlsx,xls|max:10240',
+        ], [
+            'importFile.required' => 'Silakan pilih berkas Excel terlebih dahulu.',
+            'importFile.mimes' => 'Berkas harus berupa file spreadsheet Excel (.xlsx atau .xls).',
+            'importFile.max' => 'Ukuran berkas tidak boleh melebihi 10 MB.',
+        ]);
+
+        $result = $importer->handle($this->user(), $this->importFile, $villageId);
+        $this->notice = "Berhasil mengimpor aparatur: {$result['imported']} data baru, {$result['updated']} diperbarui dari {$result['rows_processed']} baris.";
+        if (! empty($result['errors'])) {
+            $this->notice .= ' Catatan: '.implode(' ', array_slice($result['errors'], 0, 3));
+        }
+        $this->closeImportModal();
+        $this->page = 1;
     }
 
     public function render(AdministrationScope $scope): View

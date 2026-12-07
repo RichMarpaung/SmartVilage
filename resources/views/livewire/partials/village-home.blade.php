@@ -35,16 +35,17 @@
     <section class="rounded-[1.7rem] border border-rose-100 bg-rose-50 p-6 text-rose-800"><h2 class="text-xl font-bold">Cakupan desa belum ditentukan</h2><p class="mt-2 text-sm">Hubungi administrator untuk menghubungkan akun operator dengan desa.</p></section>
 @else
     <div class="space-y-6">
-        <section class="relative overflow-hidden rounded-[2rem] bg-emerald-950 p-6 text-white shadow-2xl shadow-emerald-950/20 sm:p-8 lg:p-10">
-            <img src="{{ asset('images/village-hero.png') }}" alt="Pemandangan {{ $village->name }}" class="absolute inset-0 h-full w-full object-cover" fetchpriority="high">
-            <div class="absolute inset-0 bg-gradient-to-r from-emerald-950/95 via-emerald-950/75 to-emerald-900/30"></div>
-            <div class="absolute inset-0 bg-gradient-to-t from-emerald-950/60 via-transparent to-transparent"></div>
-            <div class="relative max-w-3xl">
-                <span class="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1.5 text-xs font-bold text-emerald-50 backdrop-blur"><span class="h-2 w-2 rounded-full bg-emerald-300"></span>{{ ($verificationWorkspace || $approvalWorkspace) ? 'Ruang Kerja '.$villageData['roleName'] : 'Dashboard Operasional Desa' }}</span>
-                <p class="mt-5 text-sm font-semibold text-emerald-100/75">Selamat bertugas, {{ $userName }}</p>
-                <h2 class="mt-1 text-3xl font-bold tracking-tight sm:text-5xl">{{ str($village->type)->headline() }} {{ $village->name }}</h2>
-                <p class="mt-3 max-w-2xl text-sm leading-7 text-emerald-50/75 sm:text-base">Pantau data kependudukan dan pengajuan administrasi yang berada dalam cakupan desa Anda.</p>
-                <div class="mt-5 flex flex-wrap gap-2 text-xs font-semibold text-emerald-50/80"><span class="rounded-full bg-white/10 px-3 py-1.5">Kode {{ $village->code }}</span><span class="rounded-full bg-white/10 px-3 py-1.5">Kecamatan {{ $village->district?->name }}</span></div>
+        <section class="relative overflow-hidden rounded-[1.75rem] bg-gradient-to-r from-emerald-950 via-emerald-900 to-teal-900 p-5 text-white shadow-lg shadow-emerald-950/15 sm:p-6">
+            <div class="relative flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
+                <div>
+                    <span class="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-xs font-bold text-emerald-50 backdrop-blur"><span class="h-2 w-2 rounded-full bg-emerald-300"></span>{{ ($verificationWorkspace || $approvalWorkspace) ? 'Ruang Kerja '.$villageData['roleName'] : 'Dashboard Operasional Desa' }}</span>
+                    <h2 class="mt-2 text-2xl font-bold tracking-tight sm:text-3xl">{{ str($village->type)->headline() }} {{ $village->name }} · <span class="text-base font-semibold text-emerald-200">Selamat bertugas, {{ $userName }}</span></h2>
+                    <p class="mt-1 text-xs text-emerald-100/80 sm:text-sm">Pantau antrean operasional harian, agenda terdekat, dan pengajuan warga dalam cakupan desa Anda.</p>
+                </div>
+                <div class="flex flex-wrap gap-2 text-xs font-semibold text-emerald-50/90">
+                    <span class="rounded-full bg-white/10 px-3 py-1.5 ring-1 ring-white/15">Kode {{ $village->code }}</span>
+                    <span class="rounded-full bg-white/10 px-3 py-1.5 ring-1 ring-white/15">Kecamatan {{ $village->district?->name }}</span>
+                </div>
             </div>
         </section>
 

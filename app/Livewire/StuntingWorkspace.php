@@ -13,6 +13,7 @@ use App\Models\BirthRegistration;
 use App\Models\FamilyCardLocation;
 use App\Models\FamilySocioeconomicProfile;
 use App\Models\Hamlet;
+use App\Models\HealthFacility;
 use App\Models\Resident;
 use App\Models\StuntingEducationMaterial;
 use App\Models\StuntingEnrollment;
@@ -29,6 +30,7 @@ use App\Models\VillageFinanceTransaction;
 use App\Models\VillageOrganization;
 use App\Support\ChildGrowthCalculator;
 use App\Support\LocalTime;
+use App\Support\MapConfiguration;
 use App\Support\StuntingCatalog;
 use App\Support\StuntingReport;
 use App\Support\StuntingScope;
@@ -413,12 +415,27 @@ class StuntingWorkspace extends Component
         }
         $history = $detail instanceof StuntingEnrollment ? $detail->records()->orderBy('recorded_at')->orderBy('id')->get() : collect();
 
+        $villageTerm = trim($this->villageSearch);
+        $mapData = $this->section === 'map' ? $this->mapData($report) : null;
+        $mapOptions = $this->section === 'map' ? $this->mapOptions($report) : null;
+
         return view('livewire.stunting-workspace', [
             'title' => self::SECTIONS[$this->section][0], 'table' => $table, 'detail' => $detail, 'report' => $report,
             'references' => $references, 'fields' => $this->formOpen ? $this->formFields() : [], 'history' => $history,
-            'villageOptions' => mb_strlen(trim($this->villageSearch)) < 2 ? [] : app(StuntingScope::class)->villages($this->user())->where('name', 'like', '%'.$this->villageSearch.'%')->orderBy('name')->limit(15)->get()->map(fn ($v) => ['value' => $v->id, 'label' => $v->name])->all(),
-            'reportReferenceOptions' => collect(['posyandu', 'hamlet'])->mapWithKeys(fn ($type) => [$type => mb_strlen($this->{$type.'Search'}) < 2 ? [] : $this->reportReferenceQuery($type)->where('name', 'like', '%'.$this->{$type.'Search'}.'%')->limit(15)->get()->map(fn ($r) => ['value' => $type.':'.$r->id, 'label' => $r->name])->all()])->all(),
-            'createType' => $this->createType(), 'user' => $this->user(), 'mapData' => $this->section === 'map' ? $this->mapData($report) : null,
+            'hasMultipleVillages' => app(StuntingScope::class)->villages($this->user())->limit(2)->count() > 1,
+            'villageOptions' => app(StuntingScope::class)->villages($this->user())
+                ->when($villageTerm !== '', fn (Builder $q) => $q->where('name', 'like', '%'.$villageTerm.'%'))
+                ->orderBy('name')->limit(15)->get()
+                ->map(fn ($v) => ['value' => $v->id, 'label' => $v->name])->all(),
+            'reportReferenceOptions' => collect(['posyandu', 'hamlet'])->mapWithKeys(function ($type) {
+                $term = trim((string) $this->{$type.'Search'});
+
+                return [$type => $this->reportReferenceQuery($type)
+                    ->when($term !== '', fn (Builder $q) => $q->where('name', 'like', '%'.$term.'%'))
+                    ->orderBy('name')->limit(15)->get()
+                    ->map(fn ($r) => ['value' => $type.':'.$r->id, 'label' => $r->name])->all()];
+            })->all(),
+            'createType' => $this->createType(), 'user' => $this->user(), 'mapData' => $mapData, 'mapOptions' => $mapOptions,
             'growth' => $detail instanceof StuntingEnrollment && $detail->subject->kind === 'CHILD' ? $this->growth($history) : [],
             'sharedHistory' => $detail instanceof StuntingEnrollment ? app(ManageStuntingTransfer::class)->sharedRecords($this->user(), $detail)->get() : collect(),
             'savedReports' => $this->section === 'reports' ? StuntingReportSnapshot::where('created_by', $this->user()->id)->latest('id')->limit(25)->get()
@@ -429,17 +446,18 @@ class StuntingWorkspace extends Component
     private function query(): Builder
     {
         $this->authorizeSection();
+        $individual = ! in_array($this->section, ['education', 'assignments', 'audit'], true) && ! ($this->section === 'interventions' && ! $this->user()->hasPermission('stunting.individual'));
         $q = match ($this->section) {
             'children', 'pregnancies' => StuntingEnrollment::with(['subject.resident', 'subject.birth', 'posyandu'])->whereHas('subject', fn ($q) => $q->where('kind', $this->section === 'children' ? 'CHILD' : 'PREGNANCY')),
             'sessions' => StuntingSession::with('posyandu'),
-            'records', 'validation', 'risks' => StuntingRecord::with(['enrollment.subject.resident', 'enrollment.subject.birth', 'replacement'])->when($this->section === 'validation', fn ($q) => $q->where('status', 'SUBMITTED')->whereDoesntHave('replacement'))->when($this->section === 'risks', fn ($q) => $q->where('kind', 'RISK')),
-            'interventions' => StuntingIntervention::query(), 'visits' => StuntingVisit::with('enrollment.subject'),
+            'records', 'validation', 'risks' => StuntingRecord::with(['enrollment.subject.resident', 'enrollment.subject.birth', 'enrollment.posyandu', 'replacement'])->when($this->section === 'validation', fn ($q) => $q->where('status', 'SUBMITTED')->whereDoesntHave('replacement'))->when($this->section === 'risks', fn ($q) => $q->where('kind', 'RISK')),
+            'interventions' => StuntingIntervention::with($individual ? ['enrollment.subject.resident', 'enrollment.subject.birth', 'responsibleUser'] : ['responsibleUser']),
+            'visits' => StuntingVisit::with(['enrollment.subject.resident', 'enrollment.subject.birth', 'responsibleUser']),
             'education' => StuntingEducationMaterial::query(), 'assignments' => StuntingStaffAssignment::with(['user', 'posyandu']),
             'audit' => UserActivityLog::where('action', 'like', 'STUNTING_%'),
             'transfers' => app(ManageStuntingTransfer::class)->visible($this->user()),
             default => abort(404),
         };
-        $individual = ! in_array($this->section, ['education', 'assignments', 'audit'], true) && ! ($this->section === 'interventions' && ! $this->user()->hasPermission('stunting.individual'));
         if ($this->section === 'audit') {
             $q->where(function ($visible) {
                 app(StuntingScope::class)->apply($this->user(), $visible, false)
@@ -568,7 +586,7 @@ class StuntingWorkspace extends Component
         return collect(StuntingCatalog::KINDS)->filter(fn ($label, $kind) => match ($this->user()->activeRoleCode()) {
             'pendamping_keluarga' => in_array($kind, ['RISK', 'VISIT'], true),
             'tpps_desa' => in_array($kind, ['RISK', 'VISIT', 'EVALUATION'], true),
-            'bidan' => true,
+            'bidan', 'operator_puskesmas' => true,
             default => $kind !== 'ANC',
         })->all();
     }
@@ -646,5 +664,155 @@ class StuntingWorkspace extends Component
         }
 
         return ['type' => 'FeatureCollection', 'features' => $features];
+    }
+
+    /**
+     * Opsi peta stunting yang disesuaikan dengan cakupan desa operator atau wilayah kerja Puskesmas.
+     *
+     * @return array<string, mixed>
+     */
+    private function mapOptions(array $report): array
+    {
+        $user = $this->user();
+        $scope = app(StuntingScope::class);
+
+        $scopedVillages = $scope->villages($user)
+            ->with('district.regency')
+            ->when($this->villageId, fn (Builder $q, int $id) => $q->whereKey($id))
+            ->orderBy('name')
+            ->get();
+
+        $villageIds = $scopedVillages->pluck('id')->all();
+        $singleVillage = $scopedVillages->count() === 1 ? $scopedVillages->first() : null;
+        $districtNames = $scopedVillages->pluck('district.name')->filter()->unique()->values();
+        $singleDistrictName = $districtNames->count() === 1 ? (string) $districtNames->first() : null;
+
+        $baseOptions = MapConfiguration::options($user, $singleVillage ?? $scopedVillages->first());
+
+        $presets = [];
+        $scopeSummary = 'Seluruh Wilayah Cakupan';
+        $searchPlaceholder = 'Cari alamat, dusun, jalan...';
+
+        if ($singleVillage) {
+            $scopeSummary = 'Desa '.$singleVillage->name.($singleVillage->district ? ' · Kec. '.$singleVillage->district->name : '');
+            $searchPlaceholder = "Cari alamat, dusun, Posyandu di Desa {$singleVillage->name}...";
+
+            $presets[] = [
+                'name' => 'Desa '.$singleVillage->name,
+                'latitude' => (float) $baseOptions['defaultLatitude'],
+                'longitude' => (float) $baseOptions['defaultLongitude'],
+                'zoom' => 15,
+            ];
+
+            // Tambahkan fokus cepat Dusun yang memiliki geometri di desa ini
+            $hamletGeos = AdministrativeAreaGeometry::query()
+                ->with('hamlet:id,name')
+                ->where('village_id', $singleVillage->id)
+                ->where('area_level', 'HAMLET')
+                ->where('is_current', true)
+                ->whereNotNull('center_latitude')
+                ->whereNotNull('center_longitude')
+                ->limit(4)
+                ->get();
+
+            foreach ($hamletGeos as $geo) {
+                $label = $geo->hamlet?->name ?: $geo->area_name;
+                if ($label) {
+                    $presets[] = [
+                        'name' => $label,
+                        'latitude' => (float) $geo->center_latitude,
+                        'longitude' => (float) $geo->center_longitude,
+                        'zoom' => 16,
+                    ];
+                }
+            }
+
+            // Tambahkan fokus cepat Faskes/Posyandu di desa ini
+            $facilities = HealthFacility::query()
+                ->where('village_id', $singleVillage->id)
+                ->where('is_active', true)
+                ->whereNotNull('latitude')
+                ->whereNotNull('longitude')
+                ->orderByRaw("CASE WHEN facility_type = 'PUSKESMAS' THEN 0 WHEN facility_type = 'POSYANDU' THEN 1 ELSE 2 END")
+                ->limit(max(0, 6 - count($presets)))
+                ->get(['name', 'latitude', 'longitude']);
+
+            foreach ($facilities as $fac) {
+                $presets[] = [
+                    'name' => $fac->name,
+                    'latitude' => (float) $fac->latitude,
+                    'longitude' => (float) $fac->longitude,
+                    'zoom' => 16,
+                ];
+            }
+        } elseif ($scopedVillages->isNotEmpty() && ($singleDistrictName !== null || $user->activeRoleCode() === 'operator_puskesmas')) {
+            $scopeSummary = $user->activeRoleCode() === 'operator_puskesmas'
+                ? 'Wilayah Kerja Puskesmas'.($singleDistrictName ? " Kec. {$singleDistrictName}" : '')." ({$scopedVillages->count()} desa)"
+                : "Kecamatan {$singleDistrictName} ({$scopedVillages->count()} desa)";
+            $searchPlaceholder = $singleDistrictName
+                ? "Cari alamat, desa, Posyandu di Kec. {$singleDistrictName}..."
+                : 'Cari alamat, desa, atau Posyandu dalam wilayah kerja...';
+
+            // Fokus utama Puskesmas jika sudah dititik di peta
+            $puskesmas = HealthFacility::query()
+                ->whereIn('village_id', $villageIds)
+                ->where('facility_type', 'PUSKESMAS')
+                ->where('is_active', true)
+                ->whereNotNull('latitude')
+                ->whereNotNull('longitude')
+                ->first(['name', 'latitude', 'longitude']);
+
+            if ($puskesmas) {
+                $baseOptions['defaultLatitude'] = (float) $puskesmas->latitude;
+                $baseOptions['defaultLongitude'] = (float) $puskesmas->longitude;
+                $baseOptions['defaultZoom'] = 13;
+                $presets[] = [
+                    'name' => $puskesmas->name,
+                    'latitude' => (float) $puskesmas->latitude,
+                    'longitude' => (float) $puskesmas->longitude,
+                    'zoom' => 15,
+                ];
+            }
+
+            $priorityVillageIds = collect($report['rows'] ?? [])
+                ->sortByDesc(fn (array $row): int => ((int) ($row['stunted'] ?? 0) * 100) + (int) ($row['children'] ?? 0))
+                ->pluck('village_id')
+                ->values()
+                ->all();
+
+            $orderedVillages = $scopedVillages
+                ->sortBy(function ($v) use ($priorityVillageIds): array {
+                    $idx = array_search($v->id, $priorityVillageIds, true);
+
+                    return [$idx === false ? 9999 : $idx, $v->name];
+                })
+                ->take(6);
+
+            foreach ($orderedVillages as $v) {
+                $vOpt = MapConfiguration::options($user, $v);
+                $presets[] = [
+                    'name' => 'Desa '.$v->name,
+                    'latitude' => (float) $vOpt['defaultLatitude'],
+                    'longitude' => (float) $vOpt['defaultLongitude'],
+                    'zoom' => 15,
+                ];
+            }
+        } else {
+            $presets = $baseOptions['presets'] ?? MapConfiguration::presets();
+            $scopeSummary = $scopedVillages->count().' desa dalam cakupan';
+            $searchPlaceholder = 'Cari alamat, desa, dusun di Mamuju Tengah...';
+        }
+
+        return [
+            'tileUrl' => $baseOptions['tileUrl'],
+            'attribution' => $baseOptions['attribution'],
+            'defaultLatitude' => (float) $baseOptions['defaultLatitude'],
+            'defaultLongitude' => (float) $baseOptions['defaultLongitude'],
+            'defaultZoom' => (int) $baseOptions['defaultZoom'],
+            'defaultAddress' => $baseOptions['defaultAddress'],
+            'searchPlaceholder' => $searchPlaceholder,
+            'scopeSummary' => $scopeSummary,
+            'presets' => $presets,
+        ];
     }
 }

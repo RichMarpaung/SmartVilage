@@ -47,7 +47,8 @@ class VillageFinanceMvpTest extends TestCase
     {
         $this->activate($this->treasurer, 'kaur_keuangan');
         Livewire::test(Dashboard::class)
-            ->assertSee('APBDes & Ringkasan')->assertSee('Penerimaan')->assertSee('Pengeluaran')->assertSee('Buku Kas Umum')->assertSee('Laporan')
+            ->assertSee('APBDes & Ringkasan')->assertSee('Penerimaan')->assertSee('Pengeluaran')->assertSee('Laporan')->assertSee('Buku Desa')
+            ->call('showPage', 'village_books')->assertSee('Buku Kas Umum')
             ->call('showPage', 'finance_budget')->assertSet('activePage', 'finance_budget');
 
         $budget = app(ManageVillageBudget::class)->create($this->treasurer, $this->village->id, 2026, 'APBDes uji');

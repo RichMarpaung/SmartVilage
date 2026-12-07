@@ -185,6 +185,43 @@ class BirthRegistrationsTest extends TestCase
         ]);
     }
 
+    public function test_birth_reporter_is_selected_from_residents_and_auto_fills_identity(): void
+    {
+        $operator = User::query()->where('username', 'operator_desa')->firstOrFail();
+        $card = FamilyCard::query()->firstOrFail();
+        $mother = $this->createMother($card);
+        $reporter = Resident::query()->whereKeyNot($mother->id)->firstOrFail();
+        $this->actingAs($operator);
+
+        Livewire::test(BirthRegistrations::class)
+            ->call('openCreate')
+            ->set('familyCardSearch', substr($card->number, 0, 6))
+            ->call('selectFamilyCard', $card->id)
+            ->set('birthForm.mother_resident_id', $mother->id)
+            ->set('birthForm.child_name', 'Bayi Sejahtera')
+            ->set('birthForm.gender', 'MALE')
+            ->set('birthForm.birth_place', 'Topoyo')
+            ->set('birthForm.birth_date', '2026-07-16')
+            ->set('reporterSearch', substr($reporter->nik, 0, 6))
+            ->assertSee($reporter->full_name)
+            ->call('selectReporter', $reporter->id)
+            ->assertSet('birthForm.reporter_resident_id', (string) $reporter->id)
+            ->assertSet('birthForm.reporter_name', $reporter->full_name)
+            ->assertSet('birthForm.reporter_nik', $reporter->nik)
+            ->assertSet('birthForm.reporter_source', 'RESIDENT')
+            ->set('birthForm.reporter_relationship', 'FAMILY')
+            ->call('save')
+            ->assertHasNoErrors();
+
+        $this->assertDatabaseHas('birth_registrations', [
+            'child_name' => 'Bayi Sejahtera',
+            'reporter_resident_id' => $reporter->id,
+            'reporter_name' => $reporter->full_name,
+            'reporter_nik' => $reporter->nik,
+            'reporter_source' => 'RESIDENT',
+        ]);
+    }
+
     private function createMother(FamilyCard $card): Resident
     {
         return Resident::query()->create([

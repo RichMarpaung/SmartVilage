@@ -99,7 +99,7 @@ class RegisterCitizen
                     'is_active' => false,
                 ]);
                 $token = Str::random(64);
-                $path = $photo->store('citizen-registrations/'.$resident->village_id, 'local');
+                $path = \App\Support\WebpConverter::storeAsWebp($photo, 'citizen-registrations/'.$resident->village_id, 'local', maxDimension: 1200);
                 $registration = CitizenRegistration::query()->create([
                     'resident_id' => $resident->id,
                     'user_id' => $user->id,

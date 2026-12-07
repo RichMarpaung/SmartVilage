@@ -52,7 +52,9 @@ class ApplicationBranding
 
         $path = VillageProfileVersion::where('village_id', $village->id)->where('is_current', true)->where('status', 'APPROVED')->value('logo_path');
         if ($path && Storage::disk('public')->exists($path)) {
-            return ['src' => Storage::disk('public')->url($path), 'alt' => 'Logo '.ucfirst(strtolower($village->type)).' '.$village->name];
+            $image = VillageLetterPresentation::image($path, 'public') ?: Storage::disk('public')->url($path);
+
+            return ['src' => $image, 'alt' => 'Logo '.ucfirst(strtolower($village->type)).' '.$village->name];
         }
 
         return $this->regency($village->district?->regency);

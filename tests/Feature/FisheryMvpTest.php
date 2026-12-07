@@ -142,6 +142,10 @@ class FisheryMvpTest extends TestCase
     public function test_report_exports_only_verified_production(): void
     {
         $operator = $this->activate('operator_desa');
+        Livewire::test(FisheryWorkspace::class, ['section' => 'fishery_facilities'])
+            ->call('openCreate')
+            ->assertViewHas('mapPickerOptions', fn ($opts) => is_array($opts) && isset($opts['defaultLatitude'], $opts['defaultLongitude']));
+
         $this->get(route('fishery.report.download', ['village_id' => $operator->scope_id, 'year' => 2026]))->assertOk()->assertHeader('content-type', 'text/csv; charset=UTF-8');
         $this->get(route('fishery.report.print', ['village_id' => $operator->scope_id, 'year' => 2026]))->assertOk()->assertHeader('content-type', 'application/pdf');
     }

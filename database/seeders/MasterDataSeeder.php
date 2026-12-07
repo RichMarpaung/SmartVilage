@@ -54,7 +54,7 @@ class MasterDataSeeder extends Seeder
         }
 
         foreach ([
-            ['key' => 'app_name', 'value' => 'DesaHub', 'description' => 'Nama aplikasi'],
+            ['key' => 'app_name', 'value' => 'Mata KUAAT', 'description' => 'Nama aplikasi'],
             ['key' => 'default_timezone', 'value' => 'Asia/Makassar', 'description' => 'Zona waktu default'],
         ] as $reference) {
             $reference['uid'] = $this->uidFor(SystemReference::class, 'key', $reference['key']);

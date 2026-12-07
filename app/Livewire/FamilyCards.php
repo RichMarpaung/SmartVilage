@@ -2,12 +2,15 @@
 
 namespace App\Livewire;
 
+use App\Actions\ImportFamilyData;
 use App\Actions\ManageFamilyDecileRecord;
 use App\Actions\ManagePopulationChange;
 use App\Actions\RecordFamilyCardLocation;
 use App\Models\FamilyCard;
 use App\Models\FamilyCardDocument;
 use App\Models\FamilyDecileRecord;
+use App\Models\FamilyPlanningRecord;
+use App\Models\FamilyResilienceRecord;
 use App\Models\FamilySocioeconomicProfile;
 use App\Models\Hamlet;
 use App\Models\NeighborhoodUnit;
@@ -106,10 +109,26 @@ class FamilyCards extends Component
 
     public array $locationForm = ['latitude' => '', 'longitude' => '', 'notes' => ''];
 
+    public bool $importModalOpen = false;
+
+    public $importFile = null;
+
+    public array $importResult = [];
+
+    public bool $kbModalOpen = false;
+
+    public array $kbForm = [];
+
+    public bool $resilienceModalOpen = false;
+
+    public array $resilienceForm = [];
+
+    public ?string $viewingMemberUid = null;
+
     public function mount(): void
     {
         abort_unless($this->user()->hasPermission('population.view'), 403);
-        if (! $this->detailUid || ! in_array($this->detailTab, ['summary', 'identity', 'members', 'socioeconomic', 'documents', 'history'], true)) {
+        if (! $this->detailUid || ! in_array($this->detailTab, ['summary', 'identity', 'members', 'housing', 'kb', 'resilience', 'socioeconomic', 'documents', 'history'], true)) {
             $this->detailTab = 'summary';
         }
         $this->familyCardForm = $this->defaultForm();
@@ -221,7 +240,7 @@ class FamilyCards extends Component
 
     public function selectDetailTab(string $tab): void
     {
-        abort_unless($this->detailUid && in_array($tab, ['summary', 'identity', 'members', 'socioeconomic', 'documents', 'history'], true), 404);
+        abort_unless($this->detailUid && in_array($tab, ['summary', 'identity', 'members', 'housing', 'kb', 'resilience', 'socioeconomic', 'documents', 'history'], true), 404);
         $this->detailTab = $tab;
     }
 
@@ -240,6 +259,10 @@ class FamilyCards extends Component
         $this->closeSplitModal();
         $this->closeSocioeconomicProfile();
         $this->closeDecileModal();
+        $this->closeKbModal();
+        $this->closeResilienceModal();
+        $this->closeMemberDetail();
+        $this->closeImportModal();
         $this->decileDetailUid = null;
         $this->decileReviewUid = null;
         $this->closeLocationForm();
@@ -290,6 +313,10 @@ class FamilyCards extends Component
         $card = $this->findCard($this->detailUid);
         $latest = $card->socioeconomicProfiles()->latest('assessed_at')->latest('version')->first();
         $this->socioeconomicForm = $this->defaultSocioeconomicForm($latest);
+        $aggregatedIncome = (int) $card->members->sum('monthly_income');
+        if (empty($this->socioeconomicForm['monthly_income']) && $aggregatedIncome > 0) {
+            $this->socioeconomicForm['monthly_income'] = (string) $aggregatedIncome;
+        }
         $this->socioeconomicModalOpen = true;
         $this->resetValidation();
     }
@@ -313,12 +340,24 @@ class FamilyCards extends Component
             $nullable = [
                 'valid_until', 'enumerator_name', 'monthly_income', 'monthly_expense',
                 'floor_material', 'wall_material', 'roof_material', 'cooking_fuel',
+                'house_type', 'building_area_sqm', 'land_area_sqm', 'room_count', 'occupant_count',
+                'latrine_type', 'electricity_power_va', 'waste_disposal_type', 'drainage_condition',
+                'flood_risk', 'landslide_risk', 'welfare_category',
                 'asset_notes', 'social_assistance_notes', 'health_notes', 'notes',
             ];
 
             foreach ($nullable as $field) {
                 $validated[$field] = ($validated[$field] ?? '') === '' ? null : $validated[$field];
             }
+
+            $booleans = [
+                'has_internet', 'has_house_asset', 'has_land_asset',
+                'has_vehicle_asset', 'has_business_asset', 'has_bank_account', 'has_npwp',
+            ];
+            foreach ($booleans as $bField) {
+                $validated[$bField] = (bool) ($validated[$bField] ?? false);
+            }
+            $validated['business_count'] = (int) ($validated['business_count'] ?? 0);
 
             $card->socioeconomicProfiles()->create([
                 ...$validated,
@@ -333,6 +372,174 @@ class FamilyCards extends Component
         $this->flash++;
         $this->closeSocioeconomicProfile();
         $this->detailTab = 'socioeconomic';
+    }
+
+    public function openKbModal(): void
+    {
+        abort_unless($this->detailUid && ($this->user()->hasPermission('population.create') || $this->user()->hasPermission('population.update')), 403);
+        $card = $this->findCard($this->detailUid);
+        $latest = $card->planningRecords()->first();
+        $this->kbForm = [
+            'is_pus' => $latest ? (bool) $latest->is_pus : true,
+            'is_acceptor' => $latest ? (bool) $latest->is_acceptor : false,
+            'contraceptive_type' => $latest?->contraceptive_type ?? 'SUNTIK',
+            'service_date' => $latest?->service_date?->format('Y-m-d') ?? now()->format('Y-m-d'),
+            'service_place' => $latest?->service_place ?? 'Puskesmas',
+            'living_children_count' => $latest?->living_children_count ?? $card->members()->where('family_relationship', 'CHILD')->count(),
+            'deceased_children_count' => $latest?->deceased_children_count ?? 0,
+            'first_marriage_age' => $latest?->first_marriage_age ?? '',
+            'notes' => $latest?->notes ?? '',
+            'assessed_at' => now()->format('Y-m-d'),
+        ];
+        $this->kbModalOpen = true;
+        $this->resetValidation();
+    }
+
+    public function closeKbModal(): void
+    {
+        $this->kbModalOpen = false;
+        $this->kbForm = [];
+        $this->resetValidation();
+    }
+
+    public function saveKb(): void
+    {
+        abort_unless($this->detailUid && ($this->user()->hasPermission('population.create') || $this->user()->hasPermission('population.update')), 403);
+        $card = $this->findCard($this->detailUid);
+        $validated = $this->validate([
+            'kbForm.is_pus' => ['required', 'boolean'],
+            'kbForm.is_acceptor' => ['required', 'boolean'],
+            'kbForm.contraceptive_type' => ['nullable', 'string', 'max:50'],
+            'kbForm.service_date' => ['nullable', 'date', 'before_or_equal:today'],
+            'kbForm.service_place' => ['nullable', 'string', 'max:100'],
+            'kbForm.living_children_count' => ['required', 'integer', 'min:0', 'max:30'],
+            'kbForm.deceased_children_count' => ['required', 'integer', 'min:0', 'max:30'],
+            'kbForm.first_marriage_age' => ['nullable', 'integer', 'min:10', 'max:70'],
+            'kbForm.notes' => ['nullable', 'string', 'max:2000'],
+            'kbForm.assessed_at' => ['required', 'date', 'before_or_equal:today'],
+        ])['kbForm'];
+
+        $validated['first_marriage_age'] = ($validated['first_marriage_age'] ?? '') === '' ? null : (int) $validated['first_marriage_age'];
+        $validated['contraceptive_type'] = $validated['is_acceptor'] ? ($validated['contraceptive_type'] ?: 'SUNTIK') : null;
+
+        $card->planningRecords()->create([
+            ...$validated,
+            'created_by' => $this->user()->id,
+        ]);
+
+        $this->notice = 'Data Keluarga Berencana (KB) berhasil disimpan.';
+        $this->error = null;
+        $this->flash++;
+        $this->closeKbModal();
+        $this->detailTab = 'kb';
+    }
+
+    public function openResilienceModal(): void
+    {
+        abort_unless($this->detailUid && ($this->user()->hasPermission('population.create') || $this->user()->hasPermission('population.update')), 403);
+        $card = $this->findCard($this->detailUid);
+        $latest = $card->resilienceRecords()->first();
+        $this->resilienceForm = [
+            'welfare_category' => $latest?->welfare_category ?? 'SEJAHTERA_I',
+            'joins_bkb' => $latest ? (bool) $latest->joins_bkb : false,
+            'joins_bkr' => $latest ? (bool) $latest->joins_bkr : false,
+            'joins_bkl' => $latest ? (bool) $latest->joins_bkl : false,
+            'joins_uppka' => $latest ? (bool) $latest->joins_uppka : false,
+            'joins_pik_r' => $latest ? (bool) $latest->joins_pik_r : false,
+            'economic_resilience_status' => $latest?->economic_resilience_status ?? 'BAIK',
+            'social_resilience_status' => $latest?->social_resilience_status ?? 'BAIK',
+            'psychological_resilience_status' => $latest?->psychological_resilience_status ?? 'BAIK',
+            'environmental_resilience_status' => $latest?->environmental_resilience_status ?? 'BAIK',
+            'resilience_notes' => $latest?->resilience_notes ?? '',
+            'assessed_at' => now()->format('Y-m-d'),
+        ];
+        $this->resilienceModalOpen = true;
+        $this->resetValidation();
+    }
+
+    public function closeResilienceModal(): void
+    {
+        $this->resilienceModalOpen = false;
+        $this->resilienceForm = [];
+        $this->resetValidation();
+    }
+
+    public function saveResilience(): void
+    {
+        abort_unless($this->detailUid && ($this->user()->hasPermission('population.create') || $this->user()->hasPermission('population.update')), 403);
+        $card = $this->findCard($this->detailUid);
+        $validated = $this->validate([
+            'resilienceForm.welfare_category' => ['required', 'string', 'max:50'],
+            'resilienceForm.joins_bkb' => ['required', 'boolean'],
+            'resilienceForm.joins_bkr' => ['required', 'boolean'],
+            'resilienceForm.joins_bkl' => ['required', 'boolean'],
+            'resilienceForm.joins_uppka' => ['required', 'boolean'],
+            'resilienceForm.joins_pik_r' => ['required', 'boolean'],
+            'resilienceForm.economic_resilience_status' => ['required', 'string', 'max:50'],
+            'resilienceForm.social_resilience_status' => ['required', 'string', 'max:50'],
+            'resilienceForm.psychological_resilience_status' => ['required', 'string', 'max:50'],
+            'resilienceForm.environmental_resilience_status' => ['required', 'string', 'max:50'],
+            'resilienceForm.resilience_notes' => ['nullable', 'string', 'max:2000'],
+            'resilienceForm.assessed_at' => ['required', 'date', 'before_or_equal:today'],
+        ])['resilienceForm'];
+
+        $card->resilienceRecords()->create([
+            ...$validated,
+            'created_by' => $this->user()->id,
+        ]);
+
+        $this->notice = 'Data Ketahanan Keluarga berhasil disimpan.';
+        $this->error = null;
+        $this->flash++;
+        $this->closeResilienceModal();
+        $this->detailTab = 'resilience';
+    }
+
+    public function openMemberDetail(string $uid): mixed
+    {
+        return redirect()->to(PortalPages::url('population_residents', ['resident' => $uid]));
+    }
+
+    public function closeMemberDetail(): void
+    {
+        $this->viewingMemberUid = null;
+    }
+
+    public function openImportModal(): void
+    {
+        abort_unless($this->user()->hasPermission('population.create'), 403);
+        $this->importModalOpen = true;
+        $this->importFile = null;
+        $this->importResult = [];
+        $this->resetValidation();
+    }
+
+    public function closeImportModal(): void
+    {
+        $this->importModalOpen = false;
+        $this->importFile = null;
+        $this->importResult = [];
+        $this->resetValidation();
+    }
+
+    public function executeImport(ImportFamilyData $importer): void
+    {
+        abort_unless($this->user()->hasPermission('population.create'), 403);
+        $this->validate([
+            'importFile' => ['required', 'file', 'mimes:xlsx,xls', 'max:10240'],
+        ], [
+            'importFile.required' => 'Pilih berkas Excel yang akan diimpor.',
+            'importFile.file' => 'Berkas harus berupa file yang valid.',
+            'importFile.mimes' => 'Format berkas harus .xlsx atau .xls.',
+            'importFile.max' => 'Ukuran berkas maksimal 10 MB.',
+        ]);
+
+        $this->importResult = $importer->handle($this->user(), $this->importFile);
+        $this->notice = "Impor data berhasil: {$this->importResult['imported_families']} KK baru, {$this->importResult['updated_families']} KK diperbarui, {$this->importResult['imported_residents']} penduduk baru, {$this->importResult['updated_residents']} penduduk diperbarui.";
+        $this->error = null;
+        $this->flash++;
+        $this->page = 1;
+        $this->importModalOpen = false;
     }
 
     public function openDecileModal(): void
@@ -845,6 +1052,7 @@ class FamilyCards extends Component
             'canManageLocation' => $this->user()->hasPermission('gis_penduduk.manage'),
             'decileDetail' => $this->decileDetailUid ? $this->findDecileRecord($this->decileDetailUid) : null,
             'decileReview' => $this->decileReviewUid ? $this->findDecileRecord($this->decileReviewUid) : null,
+            'viewingMember' => $this->viewingMemberUid ? Resident::query()->where('uid', $this->viewingMemberUid)->first() : null,
         ]);
     }
 
@@ -874,14 +1082,34 @@ class FamilyCards extends Component
             'socioeconomicForm.enumerator_name' => ['nullable', 'string', 'max:255'],
             'socioeconomicForm.monthly_income' => ['nullable', 'integer', 'min:0', 'max:999999999999'],
             'socioeconomicForm.monthly_expense' => ['nullable', 'integer', 'min:0', 'max:999999999999'],
-            'socioeconomicForm.dwelling_status' => ['required', Rule::in(array_keys($options['dwelling']))],
+            'socioeconomicForm.dwelling_status' => ['required', 'string', 'max:50'],
+            'socioeconomicForm.house_type' => ['nullable', 'string', 'max:50'],
+            'socioeconomicForm.building_area_sqm' => ['nullable', 'numeric', 'min:0', 'max:99999'],
+            'socioeconomicForm.land_area_sqm' => ['nullable', 'numeric', 'min:0', 'max:99999'],
+            'socioeconomicForm.room_count' => ['nullable', 'integer', 'min:0', 'max:99'],
+            'socioeconomicForm.occupant_count' => ['nullable', 'integer', 'min:0', 'max:99'],
             'socioeconomicForm.floor_material' => ['nullable', 'string', 'max:64'],
             'socioeconomicForm.wall_material' => ['nullable', 'string', 'max:64'],
             'socioeconomicForm.roof_material' => ['nullable', 'string', 'max:64'],
-            'socioeconomicForm.drinking_water_source' => ['required', Rule::in(array_keys($options['water']))],
-            'socioeconomicForm.sanitation' => ['required', Rule::in(array_keys($options['sanitation']))],
-            'socioeconomicForm.electricity_source' => ['required', Rule::in(array_keys($options['electricity']))],
+            'socioeconomicForm.drinking_water_source' => ['required', 'string', 'max:64'],
+            'socioeconomicForm.sanitation' => ['required', 'string', 'max:64'],
+            'socioeconomicForm.latrine_type' => ['nullable', 'string', 'max:50'],
+            'socioeconomicForm.electricity_source' => ['required', 'string', 'max:64'],
+            'socioeconomicForm.electricity_power_va' => ['nullable', 'string', 'max:30'],
+            'socioeconomicForm.has_internet' => ['nullable', 'boolean'],
             'socioeconomicForm.cooking_fuel' => ['nullable', 'string', 'max:64'],
+            'socioeconomicForm.waste_disposal_type' => ['nullable', 'string', 'max:50'],
+            'socioeconomicForm.drainage_condition' => ['nullable', 'string', 'max:50'],
+            'socioeconomicForm.flood_risk' => ['nullable', 'string', 'max:50'],
+            'socioeconomicForm.landslide_risk' => ['nullable', 'string', 'max:50'],
+            'socioeconomicForm.has_house_asset' => ['nullable', 'boolean'],
+            'socioeconomicForm.has_land_asset' => ['nullable', 'boolean'],
+            'socioeconomicForm.has_vehicle_asset' => ['nullable', 'boolean'],
+            'socioeconomicForm.has_business_asset' => ['nullable', 'boolean'],
+            'socioeconomicForm.business_count' => ['nullable', 'integer', 'min:0', 'max:50'],
+            'socioeconomicForm.has_bank_account' => ['nullable', 'boolean'],
+            'socioeconomicForm.has_npwp' => ['nullable', 'boolean'],
+            'socioeconomicForm.welfare_category' => ['nullable', 'string', 'max:50'],
             'socioeconomicForm.asset_notes' => ['nullable', 'string', 'max:2000'],
             'socioeconomicForm.social_assistance_notes' => ['nullable', 'string', 'max:2000'],
             'socioeconomicForm.health_notes' => ['nullable', 'string', 'max:2000'],
@@ -984,7 +1212,19 @@ class FamilyCards extends Component
     private function detailCard(): ?FamilyCard
     {
         return $this->detailUid
-            ? $this->scopedCards()->with(['head', 'members' => fn ($query) => $query->with(['changeRequests' => fn ($query) => $query->where('status', 'PENDING')])->orderByRaw("case when family_relationship = 'HEAD' then 0 else 1 end")->orderBy('full_name'), 'village.district.regency.province', 'hamlet', 'neighborhoodUnit', 'documents' => fn ($query) => $query->with(['uploader', 'verifier'])->latest('issued_date')->latest('id'), 'socioeconomicProfiles' => fn ($query) => $query->with('creator')->latest('assessed_at')->latest('version'), 'decileRecords' => fn ($query) => $query->with(['recorder', 'reviewer', 'voider'])->orderByDesc('source_date')->orderByDesc('id'), 'locations' => fn ($query) => $query->with('recorder')->latest('recorded_at')->latest('id')])->where('uid', $this->detailUid)->firstOrFail()
+            ? $this->scopedCards()->with([
+                'head',
+                'members' => fn ($query) => $query->with(['changeRequests' => fn ($query) => $query->where('status', 'PENDING')])->orderByRaw("case when family_relationship = 'HEAD' then 0 else 1 end")->orderBy('full_name'),
+                'village.district.regency.province',
+                'hamlet',
+                'neighborhoodUnit',
+                'documents' => fn ($query) => $query->with(['uploader', 'verifier'])->latest('issued_date')->latest('id'),
+                'socioeconomicProfiles' => fn ($query) => $query->with('creator')->latest('assessed_at')->latest('version'),
+                'decileRecords' => fn ($query) => $query->with(['recorder', 'reviewer', 'voider'])->orderByDesc('source_date')->orderByDesc('id'),
+                'locations' => fn ($query) => $query->with('recorder')->latest('recorded_at')->latest('id'),
+                'planningRecords' => fn ($query) => $query->with('creator')->orderByDesc('assessed_at')->orderByDesc('id'),
+                'resilienceRecords' => fn ($query) => $query->with('creator')->orderByDesc('assessed_at')->orderByDesc('id'),
+            ])->where('uid', $this->detailUid)->firstOrFail()
             : null;
     }
 
@@ -1081,9 +1321,16 @@ class FamilyCards extends Component
     {
         return [
             'dwelling' => ['OWNED' => 'Milik sendiri', 'RENTED' => 'Sewa/kontrak', 'FAMILY' => 'Milik keluarga', 'OFFICIAL' => 'Rumah dinas', 'OTHER' => 'Lainnya'],
+            'house_type' => ['RUMAH_TAPAK' => 'Rumah Tapak', 'RUMAH_PANGGUNG' => 'Rumah Panggung', 'RUKO' => 'Ruko / Tempat Usaha', 'APARTEMEN' => 'Apartemen / Rusun', 'GUBUG' => 'Gubug / Darurat', 'OTHER' => 'Lainnya'],
             'water' => ['PIPED' => 'Air perpipaan/PDAM', 'PROTECTED_WELL' => 'Sumur terlindung', 'UNPROTECTED_WELL' => 'Sumur tidak terlindung', 'SPRING' => 'Mata air', 'RAIN' => 'Air hujan', 'SURFACE' => 'Sungai/danau', 'PACKAGED' => 'Air kemasan/isi ulang', 'OTHER' => 'Lainnya'],
             'sanitation' => ['PRIVATE' => 'Jamban sendiri dengan septic tank', 'SHARED' => 'Jamban bersama', 'PUBLIC' => 'Jamban umum', 'UNSAFE' => 'Tanpa sanitasi layak'],
+            'latrine' => ['SENDIRI' => 'Jamban Sendiri', 'BERSAMA' => 'Jamban Bersama', 'UMUM' => 'MCK Umum', 'TIDAK_ADA' => 'Tidak Ada Jamban'],
             'electricity' => ['PLN_METER' => 'PLN meter sendiri', 'PLN_SHARED' => 'PLN menumpang', 'NON_PLN' => 'Listrik non-PLN', 'NONE' => 'Tanpa listrik'],
+            'power' => ['450 VA' => '450 VA', '900 VA' => '900 VA', '1300 VA' => '1300 VA', '2200 VA' => '2200 VA', '3500 VA' => '3500 VA', '>3500 VA' => 'Diatas 3500 VA', 'TANPA_METERAN' => 'Tanpa Meteran'],
+            'waste' => ['DIANGKUT' => 'Diangkut Petugas', 'DIBAKAR' => 'Dibakar', 'DITIMBUN' => 'Ditimbun/Kompos', 'SUNGAI' => 'Dibuang ke Sungai/Laut', 'LAINNYA' => 'Lainnya'],
+            'drainage' => ['BAIK' => 'Baik / Berfungsi Lancar', 'CUKUP' => 'Cukup', 'BURUK' => 'Buruk / Tersumbat', 'TIDAK_ADA' => 'Tidak Ada Selokan/Drainase'],
+            'risk' => ['TIDAK_RAWAN' => 'Tidak Rawan', 'JARANG' => 'Jarang / Rendah', 'RAWAN' => 'Rawan Sedang', 'SANGAT_RAWAN' => 'Sangat Rawan / Tinggi'],
+            'welfare' => ['PRA_SEJAHTERA' => 'Keluarga Pra Sejahtera', 'SEJAHTERA_I' => 'Keluarga Sejahtera I', 'SEJAHTERA_II' => 'Keluarga Sejahtera II', 'SEJAHTERA_III' => 'Keluarga Sejahtera III', 'SEJAHTERA_III_PLUS' => 'Keluarga Sejahtera III Plus'],
         ];
     }
 
@@ -1091,9 +1338,13 @@ class FamilyCards extends Component
     {
         $fields = [
             'source', 'enumerator_name', 'monthly_income', 'monthly_expense', 'dwelling_status',
+            'house_type', 'building_area_sqm', 'land_area_sqm', 'room_count', 'occupant_count',
             'floor_material', 'wall_material', 'roof_material', 'drinking_water_source',
-            'sanitation', 'electricity_source', 'cooking_fuel', 'asset_notes',
-            'social_assistance_notes', 'health_notes', 'notes',
+            'sanitation', 'latrine_type', 'electricity_source', 'electricity_power_va', 'has_internet',
+            'cooking_fuel', 'waste_disposal_type', 'drainage_condition', 'flood_risk', 'landslide_risk',
+            'has_house_asset', 'has_land_asset', 'has_vehicle_asset', 'has_business_asset', 'business_count',
+            'has_bank_account', 'has_npwp', 'welfare_category',
+            'asset_notes', 'social_assistance_notes', 'health_notes', 'notes',
         ];
         $previous = $latest ? $latest->only($fields) : [];
 
@@ -1104,14 +1355,34 @@ class FamilyCards extends Component
             'enumerator_name' => $this->user()->name,
             'monthly_income' => '',
             'monthly_expense' => '',
-            'dwelling_status' => '',
+            'dwelling_status' => 'OWNED',
+            'house_type' => 'RUMAH_TAPAK',
+            'building_area_sqm' => '',
+            'land_area_sqm' => '',
+            'room_count' => '',
+            'occupant_count' => '',
             'floor_material' => '',
             'wall_material' => '',
             'roof_material' => '',
-            'drinking_water_source' => '',
-            'sanitation' => '',
-            'electricity_source' => '',
+            'drinking_water_source' => 'PROTECTED_WELL',
+            'sanitation' => 'PRIVATE',
+            'latrine_type' => 'SENDIRI',
+            'electricity_source' => 'PLN_METER',
+            'electricity_power_va' => '900 VA',
+            'has_internet' => false,
             'cooking_fuel' => '',
+            'waste_disposal_type' => 'DIANGKUT',
+            'drainage_condition' => 'BAIK',
+            'flood_risk' => 'TIDAK_RAWAN',
+            'landslide_risk' => 'TIDAK_RAWAN',
+            'has_house_asset' => true,
+            'has_land_asset' => false,
+            'has_vehicle_asset' => false,
+            'has_business_asset' => false,
+            'business_count' => 0,
+            'has_bank_account' => false,
+            'has_npwp' => false,
+            'welfare_category' => 'SEJAHTERA_I',
             'asset_notes' => '',
             'social_assistance_notes' => '',
             'health_notes' => '',

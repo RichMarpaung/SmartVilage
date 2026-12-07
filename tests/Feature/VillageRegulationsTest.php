@@ -230,8 +230,12 @@ class VillageRegulationsTest extends TestCase
         $head = User::query()->where('username', 'kepala_desa')->firstOrFail();
         $this->activateUser($head, 'kepala_desa');
         $this->assertFalse($head->hasPermission('peraturan_desa.manage'));
-        Livewire::test(Dashboard::class)->assertSee('Buku Peraturan di Desa')
-            ->call('showPage', 'administration_regulations')->assertSee('Buku Peraturan di Desa');
+        Livewire::test(Dashboard::class)
+            ->assertSee('Buku Desa')
+            ->call('showPage', 'village_books')
+            ->assertSee('Buku Peraturan di Desa')
+            ->call('showPage', 'administration_regulations')
+            ->assertSee('Buku Peraturan di Desa');
 
         $serviceOperator = User::query()->where('username', 'operator_pelayanan')->firstOrFail();
         $this->activateUser($serviceOperator, 'operator_pelayanan');
@@ -262,8 +266,7 @@ class VillageRegulationsTest extends TestCase
         $component = Livewire::test(VillageRegulations::class)
             ->assertDontSee('Peraturan dari Desa Lain');
 
-        $this->expectException(ModelNotFoundException::class);
-        $component->call('showDetail', $regulation->uid);
+        $component->call('showDetail', $regulation->uid)->assertNotFound();
     }
 
     private function activate(string $username): User

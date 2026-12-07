@@ -112,7 +112,10 @@ class VillageCashLandsTest extends TestCase
         $this->createLand($operator, 'LETTER-C-10', 'Tanah Pasar');
 
         Livewire::test(Dashboard::class)
-            ->assertSee('Keuangan Desa')->assertSee('Tanah Kas Desa')
+            ->assertSee('Keuangan Desa')
+            ->assertSee('Buku Desa')
+            ->call('showPage', 'village_books')
+            ->assertSee('Buku Tanah Kas Desa')
             ->call('showPage', 'finance_village_land')->assertSee('Cetak Buku');
 
         $this->assertDatabaseHas('permissions', ['code' => 'tanah_kas_desa.view', 'module' => 'tanah_kas_desa']);

@@ -16,10 +16,13 @@ use App\Support\FinanceScope;
 use App\Support\Money;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Validation\Rule;
 use Livewire\Component;
+use Livewire\Features\SupportFileUploads\WithFileUploads;
 
 class VillageFinance extends Component
 {
+    use WithFileUploads;
     public string $section = 'finance_budget';
 
     public string $search = '';
@@ -61,6 +64,8 @@ class VillageFinance extends Component
     public array $lineForm = [];
 
     public array $transactionForm = [];
+
+    public $spjFile = null;
 
     public ?string $notice = null;
 
@@ -229,11 +234,17 @@ class VillageFinance extends Component
             'party_type' => $transaction->payee_type === Resident::class ? 'RESIDENT' : ($transaction->payee_type === Institution::class ? 'INSTITUTION' : 'MANUAL'),
             'party_id' => $transaction->payee_id, 'party_name' => $transaction->payee_name_snapshot,
             'manual_payee_reason' => $transaction->manual_payee_reason, 'description' => $transaction->description, 'notes' => $transaction->notes,
+            'tax_type' => $transaction->tax_type ?? '',
+            'tax_amount' => (float) $transaction->tax_amount > 0 ? $transaction->tax_amount : '',
+            'tax_billing_code' => $transaction->tax_billing_code ?? '',
+            'tax_remitted_at' => $transaction->tax_remitted_at?->format('Y-m-d') ?? '',
         ] : [
             'budget_line_id' => '', 'cash_account_id' => '', 'transaction_date' => now()->format('Y-m-d'),
             'amount' => '', 'party_type' => 'MANUAL', 'party_id' => '', 'party_name' => '',
             'manual_payee_reason' => '', 'description' => '', 'notes' => '', 'transaction_type' => $type,
+            'tax_type' => '', 'tax_amount' => '', 'tax_billing_code' => '', 'tax_remitted_at' => '',
         ];
+        $this->spjFile = null;
         $this->partySearch = $transaction?->payee_name_snapshot ?? '';
         $this->selectedPartyLabel = $this->partySearch;
         $this->transactionFormOpen = true;
@@ -248,16 +259,31 @@ class VillageFinance extends Component
             'transactionForm.party_type' => ['required', 'in:MANUAL,RESIDENT,INSTITUTION'], 'transactionForm.party_id' => ['nullable'],
             'transactionForm.party_name' => ['nullable', 'string', 'max:255'], 'transactionForm.manual_payee_reason' => ['nullable', 'string', 'max:1000'],
             'transactionForm.description' => ['required', 'string', 'max:5000'], 'transactionForm.notes' => ['nullable', 'string', 'max:5000'],
+            'transactionForm.tax_type' => ['nullable', Rule::in(array_keys(VillageFinanceTransaction::TAX_TYPES))],
+            'transactionForm.tax_amount' => ['nullable', 'numeric', 'min:0'],
+            'transactionForm.tax_billing_code' => ['nullable', 'string', 'max:64'],
+            'transactionForm.tax_remitted_at' => ['nullable', 'date'],
+            'spjFile' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png,webp', 'max:5120'],
         ])['transactionForm'];
         $payload['village_id'] = $this->villageId;
+        if ($this->spjFile) {
+            $payload['spj_document_path'] = $this->spjFile->store('finance-spj/'.$this->villageId, 'local');
+        }
         if ($this->editingTransactionUid) {
             $transaction = $this->scopedTransactions()->where('uid', $this->editingTransactionUid)->firstOrFail();
             $manager->update($this->user(), $transaction, $payload);
         } else {
             $manager->create($this->user(), $this->transactionType(), $payload);
         }
+        $this->spjFile = null;
         $this->transactionFormOpen = false;
         $this->notice = 'Transaksi berhasil disimpan sebagai draf.';
+    }
+
+    public function verifySpj(string $uid, ManageVillageFinanceTransaction $manager): void
+    {
+        $manager->verifySpj($this->user(), $this->transaction($uid));
+        $this->notice = 'Bukti SPJ/kwitansi berhasil diverifikasi.';
     }
 
     public function submitExpense(string $uid, ManageVillageFinanceTransaction $manager): void
@@ -322,7 +348,7 @@ class VillageFinance extends Component
     public function render(FinanceScope $scope): View
     {
         $budget = $this->budget();
-        $transaction = $this->detailUid ? $this->scopedTransactions()->with(['lines.budgetLine.accountCode', 'cashAccount', 'workflowEvents.actor'])->where('uid', $this->detailUid)->firstOrFail() : null;
+        $transaction = $this->detailUid ? $this->scopedTransactions()->with(['lines.budgetLine.accountCode', 'cashAccount', 'workflowEvents.actor', 'spjVerifier'])->where('uid', $this->detailUid)->firstOrFail() : null;
 
         return view('livewire.village-finance', [
             'title' => $this->title(), 'budget' => $budget?->load(['fiscalYear', 'lines.accountCode']),
@@ -335,7 +361,7 @@ class VillageFinance extends Component
             'canApproveBudget' => $this->user()->hasPermission('apbdes.approve'), 'canApproveExpense' => $this->user()->hasPermission('pengeluaran_keuangan.approve'),
             'canPost' => in_array($this->section, ['finance_receipts', 'finance_expenses'], true) && $this->user()->hasPermission($this->transactionModule().'.post'),
             'canExport' => $this->user()->hasPermission('laporan_keuangan.export'),
-            'reportLinks' => ['apbdes' => 'APBDes', 'realisasi' => 'Realisasi APBDes', 'bku' => 'Buku Kas Umum', 'penerimaan' => 'Daftar Penerimaan', 'pengeluaran' => 'Daftar Pengeluaran'],
+            'reportLinks' => ['apbdes' => 'APBDes', 'realisasi' => 'Realisasi APBDes', 'bku' => 'Buku Kas Umum', 'penerimaan' => 'Daftar Penerimaan', 'pengeluaran' => 'Daftar Pengeluaran', 'buku_pajak' => 'Buku Pembantu Pajak'],
         ]);
     }
 

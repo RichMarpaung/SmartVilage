@@ -27,7 +27,10 @@ class ManageBirthRegistration
             $this->ensureNikAvailable($payload['child_nik'], $registration);
 
             if ($user->isCitizen()) {
+                $payload['reporter_resident_id'] = $user->resident_id;
                 $payload['reporter_name'] = $user->name;
+                $payload['reporter_nik'] = $user->resident?->nik;
+                $payload['reporter_source'] = 'RESIDENT';
                 $payload['birth_certificate_number'] = null;
                 $payload['birth_certificate_date'] = null;
             }

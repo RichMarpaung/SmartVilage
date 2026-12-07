@@ -14,7 +14,7 @@ class SystemHealthCheck extends Command
 {
     protected $signature = 'smart-village:health {--json : Keluarkan hasil dalam JSON}';
 
-    protected $description = 'Memeriksa layanan minimum yang dibutuhkan DesaHub';
+    protected $description = 'Memeriksa layanan minimum yang dibutuhkan Mata KUAAT';
 
     public function handle(): int
     {

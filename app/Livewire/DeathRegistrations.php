@@ -32,6 +32,12 @@ class DeathRegistrations extends Component
 
     public string $selectedResidentLabel = '';
 
+    public string $reporterSearch = '';
+
+    public string $selectedReporterLabel = '';
+
+    public bool $reporterManual = false;
+
     public ?string $detailUid = null;
 
     public ?string $reviewUid = null;
@@ -46,10 +52,23 @@ class DeathRegistrations extends Component
 
     public int $flash = 0;
 
+    public bool $openedFromCatalog = false;
+
     public function mount(): void
     {
         $this->authorizeServiceView();
         $this->deathForm = $this->defaultForm();
+
+        if (request()->boolean('create') && $this->canServiceWrite()) {
+            $this->openedFromCatalog = $this->user()->isCitizen();
+            $this->openCreate();
+        } elseif (request()->filled('detail')) {
+            $record = $this->scopedRegistrations()->where('uid', (string) request()->query('detail'))->first();
+            if ($record) {
+                $this->openedFromCatalog = $this->user()->isCitizen();
+                $this->detailUid = $record->uid;
+            }
+        }
     }
 
     public function updatedSearch(): void
@@ -70,6 +89,50 @@ class DeathRegistrations extends Component
         }
     }
 
+    public function updatedReporterSearch(string $value): void
+    {
+        if ($value !== $this->selectedReporterLabel) {
+            $this->deathForm['reporter_resident_id'] = '';
+            $this->deathForm['reporter_name'] = '';
+            $this->deathForm['reporter_nik'] = '';
+            $this->selectedReporterLabel = '';
+        }
+    }
+
+    public function updatedReporterManual(bool $value): void
+    {
+        $this->deathForm['reporter_source'] = $value ? 'MANUAL' : 'RESIDENT';
+        if ($value) {
+            $this->deathForm['reporter_resident_id'] = '';
+            $this->selectedReporterLabel = '';
+            $this->reporterSearch = '';
+        } else {
+            $this->deathForm['reporter_manual_reason'] = '';
+        }
+    }
+
+    public function selectReporter(int $id): void
+    {
+        $resident = $this->scopedResidents()->where('life_status', 'ALIVE')->findOrFail($id);
+        $this->deathForm['reporter_resident_id'] = (string) $resident->id;
+        $this->deathForm['reporter_name'] = $resident->full_name;
+        $this->deathForm['reporter_nik'] = $resident->nik;
+        $this->deathForm['reporter_source'] = 'RESIDENT';
+        $this->deathForm['reporter_manual_reason'] = '';
+        $this->reporterManual = false;
+        $this->syncReporterSearch($resident);
+        $this->resetValidation([
+            'deathForm.reporter_resident_id',
+            'deathForm.reporter_name',
+            'deathForm.reporter_nik',
+        ]);
+    }
+
+    public function selectFamilyMemberAsReporter(int $id): void
+    {
+        $this->selectReporter($id);
+    }
+
     public function openCreate(): void
     {
         $this->authorizeServiceWrite();
@@ -77,6 +140,12 @@ class DeathRegistrations extends Component
         $this->deathForm = $this->defaultForm();
         $this->residentSearch = '';
         $this->selectedResidentLabel = '';
+        $this->reporterSearch = '';
+        $this->selectedReporterLabel = '';
+        $this->reporterManual = false;
+        if ($this->isCitizen() && ($resident = $this->user()->resident)) {
+            $this->syncReporterSearch($resident);
+        }
         $this->formOpen = true;
         $this->notice = null;
         $this->error = null;
@@ -98,13 +167,25 @@ class DeathRegistrations extends Component
             'death_cause' => $registration->death_cause,
             'certifier_name' => $registration->certifier_name ?? '',
             'medical_certificate_number' => $registration->medical_certificate_number ?? '',
+            'reporter_resident_id' => (string) ($registration->reporter_resident_id ?? ''),
             'reporter_name' => $registration->reporter_name,
             'reporter_nik' => $registration->reporter_nik ?? '',
             'reporter_relationship' => $registration->reporter_relationship,
+            'reporter_source' => $registration->reporter_source ?? 'RESIDENT',
+            'reporter_manual_reason' => $registration->reporter_manual_reason ?? '',
             'death_certificate_number' => $registration->death_certificate_number ?? '',
             'death_certificate_date' => $registration->death_certificate_date?->format('Y-m-d') ?? '',
         ];
         $this->syncResidentSearch($registration->resident);
+        $this->reporterManual = ($registration->reporter_source === 'MANUAL');
+        if ($registration->reporterResident) {
+            $this->syncReporterSearch($registration->reporterResident);
+        } elseif ($registration->reporter_name) {
+            $this->reporterSearch = $registration->reporter_name;
+        } else {
+            $this->reporterSearch = '';
+            $this->selectedReporterLabel = '';
+        }
         $this->formOpen = true;
         $this->notice = null;
         $this->error = null;
@@ -118,7 +199,14 @@ class DeathRegistrations extends Component
         $this->deathForm = $this->defaultForm();
         $this->residentSearch = '';
         $this->selectedResidentLabel = '';
+        $this->reporterSearch = '';
+        $this->selectedReporterLabel = '';
+        $this->reporterManual = false;
         $this->resetValidation();
+
+        if ($this->openedFromCatalog) {
+            $this->redirect(\App\Support\PortalPages::url('citizen_services'), navigate: true);
+        }
     }
 
     public function selectResident(int $id): void
@@ -141,8 +229,17 @@ class DeathRegistrations extends Component
         }
 
         $workflow->submit($this->user(), $this->normalize($validated['deathForm']), $registration);
+        $message = $registration ? 'Perbaikan pengajuan kematian dikirim kembali.' : 'Pengajuan Surat Keterangan Kematian berhasil dikirim.';
+
+        if ($this->openedFromCatalog) {
+            session()->flash('citizen_service_notice', $message);
+            $this->redirect(\App\Support\PortalPages::url('citizen_services'), navigate: true);
+
+            return;
+        }
+
         $this->closeForm();
-        $this->notice = $registration ? 'Perbaikan pengajuan kematian dikirim kembali.' : 'Pengajuan Surat Keterangan Kematian berhasil dikirim.';
+        $this->notice = $message;
         $this->flash++;
     }
 
@@ -154,6 +251,10 @@ class DeathRegistrations extends Component
     public function closeDetail(): void
     {
         $this->detailUid = null;
+
+        if ($this->openedFromCatalog) {
+            $this->redirect(\App\Support\PortalPages::url('citizen_services'), navigate: true);
+        }
     }
 
     public function openReview(string $uid): void
@@ -233,6 +334,8 @@ class DeathRegistrations extends Component
             'table' => $this->tableData(),
             'stats' => $this->stats(),
             'residentOptions' => $this->lazyResidentOptions(),
+            'reporterOptions' => $this->lazyReporterOptions(),
+            'familySuggestions' => $this->familyMemberSuggestions(),
             'detail' => $this->detailRegistration(),
             'review' => $this->reviewUid ? $this->reviewRegistration() : null,
             'canCreate' => $this->canServiceWrite(),
@@ -247,7 +350,9 @@ class DeathRegistrations extends Component
 
     private function rules(): array
     {
-        return [
+        $isManual = $this->reporterManual || (($this->deathForm['reporter_source'] ?? '') === 'MANUAL');
+
+        $rules = [
             'deathForm' => ['required', 'array'],
             'deathForm.resident_id' => ['required', 'integer', 'exists:residents,id'],
             'deathForm.death_date' => ['required', 'date', 'before_or_equal:today'],
@@ -257,22 +362,53 @@ class DeathRegistrations extends Component
             'deathForm.death_cause' => ['required', 'string', 'min:3', 'max:1000'],
             'deathForm.certifier_name' => ['nullable', 'string', 'max:255'],
             'deathForm.medical_certificate_number' => ['nullable', 'string', 'max:255'],
-            'deathForm.reporter_name' => ['required', 'string', 'max:255'],
-            'deathForm.reporter_nik' => ['nullable', 'digits:16'],
             'deathForm.reporter_relationship' => ['required', Rule::in(['SPOUSE', 'CHILD', 'PARENT', 'FAMILY', 'OTHER'])],
+            'deathForm.reporter_source' => ['required', Rule::in(['RESIDENT', 'MANUAL'])],
             'deathForm.death_certificate_number' => ['nullable', 'string', 'max:255'],
             'deathForm.death_certificate_date' => ['nullable', 'date', 'after_or_equal:deathForm.death_date', 'before_or_equal:today'],
         ];
+
+        if ($isManual) {
+            $rules['deathForm.reporter_name'] = ['required', 'string', 'max:255'];
+            $rules['deathForm.reporter_nik'] = ['nullable', 'digits:16'];
+            $rules['deathForm.reporter_manual_reason'] = ['nullable', 'string', 'max:255'];
+        } else {
+            $rules['deathForm.reporter_resident_id'] = [
+                Rule::requiredIf(fn () => empty($this->deathForm['reporter_name'])),
+                'nullable',
+                'integer',
+                'exists:residents,id',
+            ];
+            $rules['deathForm.reporter_name'] = ['required', 'string', 'max:255'];
+            $rules['deathForm.reporter_nik'] = ['nullable', 'digits:16'];
+            $rules['deathForm.reporter_manual_reason'] = ['nullable'];
+        }
+
+        return $rules;
     }
 
     private function defaultForm(): array
     {
+        $isCitizen = $this->isCitizen();
+        $resident = $isCitizen ? $this->user()->resident : null;
+
         return [
-            'resident_id' => '', 'death_date' => '', 'death_time' => '', 'death_place' => '',
-            'cause_category' => 'ILLNESS', 'death_cause' => '', 'certifier_name' => '',
-            'medical_certificate_number' => '', 'reporter_name' => $this->user()->name,
-            'reporter_nik' => '', 'reporter_relationship' => 'FAMILY',
-            'death_certificate_number' => '', 'death_certificate_date' => '',
+            'resident_id' => '',
+            'death_date' => '',
+            'death_time' => '',
+            'death_place' => '',
+            'cause_category' => 'ILLNESS',
+            'death_cause' => '',
+            'certifier_name' => '',
+            'medical_certificate_number' => '',
+            'reporter_resident_id' => $resident ? (string) $resident->id : '',
+            'reporter_name' => $resident ? $resident->full_name : ($isCitizen ? $this->user()->name : ''),
+            'reporter_nik' => $resident ? $resident->nik : '',
+            'reporter_relationship' => 'FAMILY',
+            'reporter_source' => ($resident || ! $isCitizen) ? 'RESIDENT' : 'MANUAL',
+            'reporter_manual_reason' => '',
+            'death_certificate_number' => '',
+            'death_certificate_date' => '',
         ];
     }
 
@@ -405,6 +541,71 @@ class DeathRegistrations extends Component
         $this->residentSearch = $this->selectedResidentLabel;
     }
 
+    private function syncReporterSearch(Resident $resident): void
+    {
+        $this->selectedReporterLabel = $resident->full_name.' · '.$resident->nik;
+        $this->reporterSearch = $this->selectedReporterLabel;
+    }
+
+    private function lazyReporterOptions(): array
+    {
+        $search = trim($this->reporterSearch);
+        if (! $this->formOpen || mb_strlen($search) < 2) {
+            return [];
+        }
+        if ($search === $this->selectedReporterLabel && ! empty($this->deathForm['reporter_resident_id'])) {
+            return [['value' => (int) $this->deathForm['reporter_resident_id'], 'label' => $search, 'description' => 'Penduduk pelapor terpilih']];
+        }
+
+        return $this->scopedResidents()
+            ->where('verification_status', 'VERIFIED')
+            ->where('life_status', 'ALIVE')
+            ->where(fn (Builder $query) => $query->where('full_name', 'like', '%'.$search.'%')->orWhere('nik', 'like', '%'.$search.'%')->orWhere('family_card_number', 'like', '%'.$search.'%'))
+            ->orderBy('full_name')
+            ->limit(20)
+            ->get()
+            ->map(fn (Resident $resident) => [
+                'value' => $resident->id,
+                'label' => $resident->full_name.' · '.$resident->nik,
+                'description' => 'KK '.$resident->family_card_number.' · '.$resident->current_address,
+            ])
+            ->all();
+    }
+
+    private function familyMemberSuggestions(): array
+    {
+        $deceasedId = $this->deathForm['resident_id'] ?? null;
+        if (! $deceasedId) {
+            return [];
+        }
+        $deceased = Resident::find($deceasedId);
+        if (! $deceased || empty($deceased->family_card_number)) {
+            return [];
+        }
+
+        return Resident::query()
+            ->where('family_card_number', $deceased->family_card_number)
+            ->where('id', '!=', $deceased->id)
+            ->where('life_status', 'ALIVE')
+            ->where('verification_status', 'VERIFIED')
+            ->orderBy('full_name')
+            ->get(['id', 'full_name', 'nik', 'family_relationship'])
+            ->map(fn (Resident $r) => [
+                'id' => $r->id,
+                'name' => $r->full_name,
+                'nik' => $r->nik,
+                'relationship' => match ($r->family_relationship) {
+                    'HEAD' => 'Kepala Keluarga',
+                    'HUSBAND' => 'Suami',
+                    'WIFE' => 'Istri',
+                    'CHILD' => 'Anak',
+                    'PARENT' => 'Orang Tua',
+                    default => 'Keluarga',
+                },
+            ])
+            ->all();
+    }
+
     private function causeOptions(): array
     {
         return ['ILLNESS' => 'Sakit', 'ACCIDENT' => 'Kecelakaan', 'OLD_AGE' => 'Usia Lanjut', 'MATERNAL' => 'Kematian Ibu', 'OTHER' => 'Lainnya'];
@@ -413,10 +614,16 @@ class DeathRegistrations extends Component
     private function friendlyValidationAttributes(): array
     {
         return [
-            'deathForm.resident_id' => 'penduduk', 'deathForm.death_date' => 'tanggal meninggal',
-            'deathForm.death_time' => 'waktu meninggal', 'deathForm.death_place' => 'tempat meninggal',
-            'deathForm.cause_category' => 'kategori penyebab', 'deathForm.death_cause' => 'penyebab kematian',
-            'deathForm.reporter_name' => 'nama pelapor', 'deathForm.reporter_nik' => 'NIK pelapor',
+            'deathForm.resident_id' => 'penduduk',
+            'deathForm.death_date' => 'tanggal meninggal',
+            'deathForm.death_time' => 'waktu meninggal',
+            'deathForm.death_place' => 'tempat meninggal',
+            'deathForm.cause_category' => 'kategori penyebab',
+            'deathForm.death_cause' => 'penyebab kematian',
+            'deathForm.reporter_resident_id' => 'penduduk pelapor',
+            'deathForm.reporter_name' => 'nama pelapor',
+            'deathForm.reporter_nik' => 'NIK pelapor',
+            'deathForm.reporter_manual_reason' => 'alasan pelapor manual',
         ];
     }
 

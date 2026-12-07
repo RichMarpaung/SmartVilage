@@ -7,6 +7,14 @@ use Illuminate\Testing\TestResponse;
 
 abstract class TestCase extends BaseTestCase
 {
+    protected function setUp(): void
+    {
+        parent::setUp();
+        \Livewire\Livewire::listen('flush-state', function () {
+            \Livewire\Features\SupportLazyLoading\SupportLazyLoading::disableWhileTesting();
+        });
+        \Livewire\Features\SupportLazyLoading\SupportLazyLoading::disableWhileTesting();
+    }
     protected function assertPdfResponse(TestResponse $response, ?string $filename = null): void
     {
         $response->assertOk()->assertHeader('content-type', 'application/pdf');

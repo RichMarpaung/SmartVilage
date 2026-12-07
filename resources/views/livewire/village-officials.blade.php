@@ -8,7 +8,10 @@
             </div>
             <div class="flex flex-wrap gap-2">
                 @if($mode === 'register' && $printVillageId)<x-button variant="secondary" :href="route('village-officials.print', ['village_id' => $printVillageId, 'search' => $search, 'status' => $status])" target="_blank"><x-icon name="file" class="h-4 w-4" /> Cetak Buku</x-button>@endif
-                @if($canManage && $mode === 'register')<x-button wire:click="openCreate"><x-icon name="file-plus" class="h-4 w-4" /> Tambah Catatan SK</x-button>@endif
+                @if($canManage && $mode === 'register')
+                    <x-button variant="soft" wire:click="openImportModal"><x-icon name="document-arrow-up" class="h-4 w-4" /> Impor Aparat</x-button>
+                    <x-button wire:click="openCreate"><x-icon name="file-plus" class="h-4 w-4" /> Tambah Catatan SK</x-button>
+                @endif
             </div>
         </div>
 
@@ -114,5 +117,55 @@
             </div>
             <footer class="flex flex-col gap-3 border-t border-stone-100 p-5 sm:flex-row sm:items-center sm:px-6"><div class="min-w-0 flex-1">@if($errors->any())<p class="text-sm font-semibold text-rose-600">Data belum tersimpan: {{ $errors->first() }}</p><p class="mt-1 text-xs text-stone-400">Periksa kolom bertanda merah, lalu coba kembali.</p>@else<p class="text-xs text-stone-400">Identitas penduduk disalin sebagai snapshot register dan perubahan dicatat dalam Audit Trail.</p>@endif</div><div class="flex shrink-0 justify-end gap-2"><x-button variant="secondary" wire:click="$set('formOpen', false)">Batal</x-button><x-button type="submit" wire:loading.attr="disabled" wire:target="save"><span wire:loading.remove wire:target="save" class="inline-flex items-center gap-2"><x-icon name="check" class="h-4 w-4" /> Simpan</span><span wire:loading wire:target="save">Menyimpan...</span></x-button></div></footer>
         </form></x-modal>
+    @endif
+
+    @if($importModalOpen)
+        <x-modal maxWidth="max-w-2xl">
+            <form wire:submit="executeImport">
+                <div class="flex items-start justify-between border-b border-stone-100 p-5 sm:p-6">
+                    <div>
+                        <p class="text-xs font-bold uppercase tracking-[0.15em] text-emerald-700">Impor Massal Aparatur</p>
+                        <h3 class="mt-1 text-xl font-bold text-stone-900">Unggah Berkas Spreadsheet Aparatur Desa</h3>
+                        <p class="mt-1 text-sm text-stone-500">Unggah berkas Excel data aparatur pemerintah desa atau anggota BPD untuk diproses secara massal.</p>
+                    </div>
+                    <button type="button" wire:click="closeImportModal" class="grid h-9 w-9 place-items-center rounded-xl text-stone-400 hover:bg-stone-100">
+                        <x-icon name="close" />
+                    </button>
+                </div>
+                <div class="space-y-4 p-5 sm:p-6">
+                    <div class="rounded-2xl border border-emerald-100 bg-emerald-50/70 p-4 text-sm text-emerald-900">
+                        <p class="font-bold">Panduan Berkas Impor:</p>
+                        <ul class="mt-1.5 list-inside list-disc space-y-1 text-xs text-emerald-800">
+                            <li>Format yang didukung: <strong>.xlsx</strong> atau <strong>.xls</strong>.</li>
+                            <li>Kolom wajib: <strong>Jabatan</strong> dan <strong>Nama Lengkap Pejabat</strong> (atau NIK penduduk).</li>
+                            <li>Jika <strong>NIK</strong> penduduk desa diisi, data jenis kelamin, tanggal lahir, dan pendidikan diambil otomatis dari database penduduk.</li>
+                            <li>Kolom SK: Nomor SK, Tanggal SK, dan Tanggal Mulai Tugas.</li>
+                        </ul>
+                        <div class="mt-3">
+                            <a href="{{ route('village-officials.import-template') }}" class="inline-flex items-center gap-1.5 font-bold text-emerald-700 underline hover:text-emerald-800 text-xs">
+                                <x-icon name="file" class="h-3.5 w-3.5" /> Unduh Template Excel Aparatur
+                            </a>
+                        </div>
+                    </div>
+                    <div>
+                        <label class="mb-1.5 block text-xs font-bold uppercase text-stone-500">Pilih Berkas Excel</label>
+                        <input type="file" wire:model="importFile" accept=".xlsx,.xls" class="block w-full text-sm text-stone-600 file:mr-4 file:rounded-xl file:border-0 file:bg-emerald-600 file:px-4 file:py-2.5 file:text-xs file:font-bold file:text-white hover:file:bg-emerald-700 focus:outline-none" />
+                        @error('importFile')
+                            <p class="mt-1.5 text-xs font-bold text-rose-600">{{ $message }}</p>
+                        @enderror
+                    </div>
+                    <div wire:loading wire:target="importFile" class="text-xs font-semibold text-emerald-600">
+                        Mengunggah berkas ke server...
+                    </div>
+                </div>
+                <div class="flex justify-end gap-2 border-t border-stone-100 p-5 sm:p-6">
+                    <x-button type="button" variant="secondary" wire:click="closeImportModal">Batal</x-button>
+                    <x-button type="submit" wire:loading.attr="disabled" wire:target="executeImport">
+                        <span wire:loading.remove wire:target="executeImport">Mulai Impor</span>
+                        <span wire:loading wire:target="executeImport">Memproses...</span>
+                    </x-button>
+                </div>
+            </form>
+        </x-modal>
     @endif
 </div>

@@ -90,6 +90,8 @@ class GeneralAdministrationBooksTest extends TestCase
         $entry = GeneralAgendaEntry::where('incoming_letter_id', $letter->id)->sole();
 
         Livewire::test(Dashboard::class)
+            ->assertSee('Buku Desa')
+            ->call('showPage', 'village_books')
             ->assertSee('Buku Administrasi Umum')
             ->call('showPage', 'administration_general_books')
             ->assertSet('activePage', 'administration_general_books')

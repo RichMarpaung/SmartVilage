@@ -137,9 +137,9 @@ class SktmLettersTest extends TestCase
             $this->assertArrayHasKey('resident_id', $e->errors());
         }
         $actor->update(['scope_id' => $otherVillage->id]);
+        $this->actingAs($actor->fresh());
         $this->get(route('outgoing-letters.print', $letter->uid))->assertForbidden();
-        $this->expectException(ModelNotFoundException::class);
-        Livewire::test(OutgoingLetters::class, ['serviceType' => 'SKTM'])->call('showDetail', $letter->uid);
+        Livewire::test(OutgoingLetters::class, ['serviceType' => 'SKTM'])->call('showDetail', $letter->uid)->assertNotFound();
     }
 
     public function test_sktm_workflow_is_configurable_and_cannot_be_skipped_or_edited_after_submission(): void

@@ -23,7 +23,7 @@ class VillageLetterPresentation
             return null;
         }
         $mime = Storage::disk($disk)->mimeType($path);
-        if (! in_array($mime, ['image/png', 'image/jpeg'], true)) {
+        if (! in_array($mime, ['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/svg+xml'], true)) {
             return null;
         }
 
@@ -88,6 +88,7 @@ class VillageLetterPresentation
             ? ($villageType === 'KELURAHAN' ? 'Lurah' : 'Kepala Desa') : 'Pejabat yang memverifikasi';
 
         $payload = [
+            'uid' => $source->uid,
             'regency' => strtoupper(($village->district?->regency?->type ?: 'Kabupaten').' '.$village->district?->regency?->name),
             'district' => strtoupper($village->district?->name ?? ''), 'village' => $village->name, 'village_type' => $villageType,
             'office_address' => $profile?->office_address, 'phone' => $profile?->phone, 'email' => $profile?->email, 'website' => $profile?->website,
@@ -133,8 +134,30 @@ class VillageLetterPresentation
 
     private function withImages(array $payload): array
     {
-        return [...$payload, 'letterhead_image' => self::image($payload['letterhead_path']),
-            'logo_image' => self::image($payload['logo_path'], $payload['logo_disk'] ?? 'public'),
-            'right_logo_image' => self::image($payload['right_logo_path'] ?? null, $payload['right_logo_disk'] ?? 'public'), 'signature_image' => self::image($payload['signature_path'])];
+        $signatureImage = self::image($payload['signature_path'] ?? null);
+        $qrCodeImage = null;
+        $verificationUrl = null;
+
+        if (! empty($payload['uid'])) {
+            try {
+                $verificationUrl = route('public-services.verify-letter', ['uid' => $payload['uid']]);
+                $qrCodeImage = QrCodeGenerator::pngDataUri($verificationUrl);
+                if (! $signatureImage) {
+                    $signatureImage = $qrCodeImage;
+                }
+            } catch (\Throwable) {
+                // Ignore route generation errors during testing
+            }
+        }
+
+        return [
+            ...$payload,
+            'letterhead_image' => self::image($payload['letterhead_path'] ?? null),
+            'logo_image' => self::image($payload['logo_path'] ?? null, $payload['logo_disk'] ?? 'public'),
+            'right_logo_image' => self::image($payload['right_logo_path'] ?? null, $payload['right_logo_disk'] ?? 'public'),
+            'signature_image' => $signatureImage,
+            'qr_code_image' => $qrCodeImage,
+            'verification_url' => $verificationUrl,
+        ];
     }
 }

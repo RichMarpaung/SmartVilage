@@ -21,7 +21,12 @@ class RolePermissionSeeder extends Seeder
             'sekretaris_desa' => ['Sekretaris Desa', 'Mereview administrasi serta mengelola arsip, agenda, pengumuman, pajak, retribusi, dan laporan desa.'],
             'kaur_tata_usaha' => ['Kaur Tata Usaha', 'Petugas utama surat, disposisi, arsip digital, konfirmasi OCR, retensi, agenda, pajak, retribusi, dan laporan administrasi.'],
             'kaur_keuangan' => ['Kaur Keuangan', 'Mengelola APBDes, transaksi kas, dan laporan keuangan desa.'],
+            'kaur_perencanaan' => ['Kaur Perencanaan', 'Mengkoordinasikan urusan perencanaan desa, data spasial/GIS wilayah, inventaris, dan administrasi pembangunan.'],
             'kasi_pemerintahan' => ['Kasi Pemerintahan', 'Memverifikasi perubahan data penduduk, kartu keluarga, data khusus, dan layanan kependudukan.'],
+            'kasi_kesejahteraan' => ['Kasi Kesejahteraan', 'Melaksanakan pembangunan sarana prasarana desa, kesehatan, pendidikan, dan pendataan sosial budaya.'],
+            'kasi_pelayanan' => ['Kasi Pelayanan', 'Melaksanakan penyuluhan, pelayanan kependudukan, permohonan surat keterangan, dan pencatatan sipil.'],
+            'kepala_dusun' => ['Kepala Dusun', 'Membantu Kepala Desa dalam pelaksanaan tugas di wilayah dusun: ketentraman, pendataan, dan peta wilayah dusun.'],
+            'inspektorat' => ['Inspektorat Kabupaten', 'Melakukan pengawasan, pemeriksaan, dan audit kepatuhan administrasi dan keuangan desa se-kabupaten.'],
             'operator_desa' => ['Operator Desa', 'Mencatat data penduduk, KK, kesehatan, layanan, tagihan, pembayaran, dan administrasi harian.'],
             'petugas_survei_persil' => ['Petugas Survei Persil', 'Melaksanakan pendataan dan pengukuran persil berdasarkan penugasan aktif.'],
             'auditor_persil' => ['Auditor Persil', 'Membaca data dan histori Persil tanpa kewenangan perubahan.'],
@@ -146,6 +151,7 @@ class RolePermissionSeeder extends Seeder
             'kaur_tata_usaha' => [
                 'master_data.view',
                 'dokumen_penduduk.view', 'dokumen_penduduk.create', 'dokumen_penduduk.process', 'dokumen_penduduk.upload', 'dokumen_penduduk.download',
+                'pelayanan_publik.view', 'pelayanan_publik.verify',
                 'administrasi_desa.view', 'administrasi_dashboard.view', 'keuangan_desa.view',
                 'peraturan_desa.view', 'peraturan_desa.manage',
                 'keputusan_kepala_desa.view', 'keputusan_kepala_desa.manage',
@@ -170,6 +176,16 @@ class RolePermissionSeeder extends Seeder
                 'pajak_retribusi.payment', 'pajak_retribusi.export',
             ],
             'kaur_keuangan' => [],
+            'kaur_perencanaan' => [
+                'master_data.view', 'population.view',
+                'administrasi_desa.view', 'administrasi_dashboard.view',
+                'peraturan_desa.view', 'keputusan_kepala_desa.view', 'aparatur_pemerintah_desa.view',
+                'tanah_di_desa.view', 'tanah_di_desa.view_identity',
+                'gis_wilayah.view', 'gis_wilayah.manage',
+                'inventaris_desa.view', 'tanah_kas_desa.view',
+                'laporan_administrasi.view', 'laporan_administrasi.export',
+                'laporan.view', 'laporan.export',
+            ],
             'kasi_pemerintahan' => [
                 'population.view', 'population.verify',
                 'administrasi_penduduk.view', 'administrasi_penduduk.manage', 'administrasi_penduduk.export',
@@ -178,13 +194,48 @@ class RolePermissionSeeder extends Seeder
                 'pelayanan_publik.view', 'pelayanan_publik.verify',
                 'laporan.view', 'laporan.export',
             ],
+            'kasi_kesejahteraan' => [
+                'master_data.view', 'population.view',
+                'kesehatan_penduduk.view', 'kesehatan_penduduk.manage',
+                'pelayanan_publik.view', 'pelayanan_publik.verify',
+                'administrasi_desa.view', 'peraturan_desa.view', 'keputusan_kepala_desa.view',
+                'aparatur_pemerintah_desa.view', 'laporan_administrasi.view', 'laporan.view',
+            ],
+            'kasi_pelayanan' => [
+                'master_data.view', 'population.view',
+                'administrasi_penduduk.view', 'administrasi_penduduk.manage', 'administrasi_penduduk.export',
+                'dokumen_penduduk.view', 'dokumen_penduduk.create', 'dokumen_penduduk.process', 'dokumen_penduduk.download',
+                'pelayanan_publik.view', 'pelayanan_publik.create', 'pelayanan_publik.update', 'pelayanan_publik.verify',
+                'administrasi_desa.view', 'peraturan_desa.view', 'keputusan_kepala_desa.view', 'laporan.view',
+            ],
+            'kepala_dusun' => [
+                'master_data.view', 'population.view',
+                'administrasi_penduduk.view',
+                'gis_penduduk.view', 'gis_penduduk.manage',
+                'pelayanan_publik.view', 'pelayanan_publik.create',
+                'administrasi_desa.view', 'peraturan_desa.view', 'keputusan_kepala_desa.view',
+                'gis_wilayah.view', 'pengumuman.view', 'laporan.view',
+            ],
+            'inspektorat' => [
+                'master_data.view', 'population.view',
+                'administrasi_penduduk.view', 'administrasi_penduduk.export',
+                'pelayanan_publik.view', 'administrasi_desa.view', 'keuangan_desa.view',
+                'administrasi_dashboard.view', 'peraturan_desa.view', 'keputusan_kepala_desa.view',
+                'aparatur_pemerintah_desa.view', 'tanah_di_desa.view', 'tanah_di_desa.view_identity',
+                'gis_wilayah.view', 'inventaris_desa.view', 'tanah_kas_desa.view',
+                'surat_masuk.view', 'surat_keluar.view',
+                'arsip_digital.view', 'arsip_digital.download',
+                'laporan_administrasi.view', 'laporan_administrasi.export',
+                'audit_administrasi.view', 'pajak_retribusi.view', 'pajak_retribusi.export',
+                'laporan.view', 'laporan.export',
+            ],
             'operator_desa' => [
                 'population.view', 'population.create', 'population.update', 'population.delete',
                 'kesehatan_penduduk.view', 'kesehatan_penduduk.manage',
                 'administrasi_penduduk.view', 'administrasi_penduduk.manage', 'administrasi_penduduk.export',
                 'dokumen_penduduk.view', 'dokumen_penduduk.create', 'dokumen_penduduk.process', 'dokumen_penduduk.upload', 'dokumen_penduduk.download',
                 'gis_penduduk.view', 'gis_penduduk.manage',
-                'pelayanan_publik.view', 'pelayanan_publik.create', 'pelayanan_publik.update',
+                'pelayanan_publik.view', 'pelayanan_publik.create', 'pelayanan_publik.update', 'pelayanan_publik.verify',
                 'administrasi_desa.view', 'keuangan_desa.view',
                 'administrasi_dashboard.view',
                 'peraturan_desa.view', 'peraturan_desa.manage',
@@ -254,6 +305,7 @@ class RolePermissionSeeder extends Seeder
         }
         $rolePermissionMap['kepala_desa'] = [...$rolePermissionMap['kepala_desa'], 'bansos.view', 'bansos.download', 'bansos.approve', 'bansos.audit', 'bansos.export'];
         $rolePermissionMap['sekretaris_desa'] = [...$rolePermissionMap['sekretaris_desa'], 'bansos.view', 'bansos.download', 'bansos.verify', 'bansos.audit', 'bansos.export'];
+        $rolePermissionMap['kasi_kesejahteraan'] = [...$rolePermissionMap['kasi_kesejahteraan'], 'bansos.view', 'bansos.download', 'bansos.verify', 'bansos.audit', 'bansos.export'];
         $rolePermissionMap['operator_desa'] = [...$rolePermissionMap['operator_desa'], 'bansos.view', 'bansos.download', 'bansos.manage', 'bansos.submit', 'bansos.distribute', 'bansos.export'];
 
         foreach (['admin_kabupaten', 'admin_kecamatan'] as $roleCode) {

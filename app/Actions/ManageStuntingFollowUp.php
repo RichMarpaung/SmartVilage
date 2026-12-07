@@ -140,7 +140,7 @@ class ManageStuntingFollowUp
         DB::transaction(function () use ($actor, $uid) {
             $m = app(StuntingScope::class)->apply($actor, StuntingEducationMaterial::query(), false)->where('uid', $uid)->lockForUpdate()->firstOrFail();
             app(StuntingScope::class)->authorize($actor, 'publish', $m->village_id);
-            abort_unless(in_array($actor->activeRoleCode(), ['bidan', 'petugas_gizi'], true) && $m->created_by !== $actor->id && $m->status === 'DRAFT', 422);
+            abort_unless(in_array($actor->activeRoleCode(), ['bidan', 'petugas_gizi', 'operator_puskesmas'], true) && $m->created_by !== $actor->id && $m->status === 'DRAFT', 422);
             $m->update(['status' => 'PUBLISHED', 'reviewed_by' => $actor->id, 'reviewed_at' => now()]);
             $this->audit($actor, 'EDUCATION_PUBLISHED', $m);
         });

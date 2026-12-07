@@ -29,7 +29,7 @@ class RecordStuntingService
             $kind = $data['kind'] ?? '';
             abort_unless(isset(StuntingCatalog::KINDS[$kind]), 422);
             if ($kind === 'ANC') {
-                abort_unless($e->subject->kind === 'PREGNANCY' && $actor->activeRoleCode() === 'bidan', 403);
+                abort_unless($e->subject->kind === 'PREGNANCY' && in_array($actor->activeRoleCode(), ['bidan', 'operator_puskesmas'], true), 403);
             }
             if ($kind === 'MEASUREMENT') {
                 abort_unless($e->subject->kind === 'CHILD', 422);
@@ -140,10 +140,10 @@ class RecordStuntingService
                 $r->update(['status' => 'SUBMITTED', 'submitted_by' => $actor->id, 'submitted_at' => now()]);
             } else {
                 abort_unless(in_array($transition, ['VALIDATE', 'RETURN'], true), 422);
-                abort_unless(in_array($actor->activeRoleCode(), ['bidan', 'petugas_gizi'], true)
+                abort_unless(in_array($actor->activeRoleCode(), ['bidan', 'petugas_gizi', 'operator_puskesmas'], true)
                     || ($actor->activeRoleCode() === 'tpps_desa' && in_array($r->kind, ['RISK', 'VISIT', 'EVALUATION'], true)), 403);
                 if ($r->kind === 'ANC') {
-                    abort_unless($actor->activeRoleCode() === 'bidan', 403);
+                    abort_unless(in_array($actor->activeRoleCode(), ['bidan', 'operator_puskesmas'], true), 403);
                 }
                 abort_unless($r->status === 'SUBMITTED' && $r->created_by !== $actor->id && $r->submitted_by !== $actor->id, 422, 'Validator harus berbeda dengan pencatat dan pengaju.');
                 if ($transition === 'RETURN') {

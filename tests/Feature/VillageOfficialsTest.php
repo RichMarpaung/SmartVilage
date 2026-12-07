@@ -180,6 +180,8 @@ class VillageOfficialsTest extends TestCase
 
         $permission = Permission::query()->where('code', 'aparatur_pemerintah_desa.view')->firstOrFail();
         $head->roles()->where('code', 'kepala_desa')->firstOrFail()->permissions()->detach($permission->id);
+        $head = User::query()->find($head->id);
+        auth()->setUser($head);
         Livewire::test(Dashboard::class)->assertDontSee('Struktur Organisasi');
     }
 

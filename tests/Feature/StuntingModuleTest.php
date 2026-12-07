@@ -408,7 +408,7 @@ class StuntingModuleTest extends TestCase
     {
         $this->actingAs($this->kader);
         session(['smart_village_role' => 'village', 'smart_village_role_code' => 'kader_posyandu', 'smart_village_user_id' => $this->kader->id]);
-        Livewire::test(Dashboard::class)->assertSee('Stunting')->call('showPage', 'stunting_children')->assertSet('activePage', 'stunting_children');
+        Livewire::test(Dashboard::class)->assertSee('Kesehatan')->call('showPage', 'health')->assertSee('Stunting')->call('showPage', 'stunting_children')->assertSet('activePage', 'stunting_children');
         Livewire::test(StuntingWorkspace::class, ['section' => 'stunting_children'])->call('openForm', 'target')
             ->set('referenceSearch.resident_id', 'Anak Uji')->assertSee('Anak Uji Stunting')->call('chooseReference', 'resident_id:'.$this->child->id)
             ->set('referenceSearch.posyandu_id', 'Posyandu')->call('chooseReference', 'posyandu_id:'.$this->posyandu->id)

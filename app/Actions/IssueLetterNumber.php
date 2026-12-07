@@ -23,8 +23,10 @@ class IssueLetterNumber
             $villageId = app(LetterWorkflow::class)->villageId($source);
             abort_unless($actor->is_active && ! $actor->isCitizen() && app(AdministrationScope::class)->allowsVillage($actor, $villageId), 403);
             $outgoing = $source instanceof OutgoingLetter;
+            $isPopulation = in_array($source->letter_type, \App\Support\PublicServiceCatalog::codes(), true)
+                || in_array($source->letter_type, ['SKTM', 'DOMICILE', 'KTP_REQUEST', 'KK_REQUEST', 'BUSINESS', 'HEIR', 'MARRIAGE_INTRO'], true);
             $allowed = $outgoing
-                ? $actor->hasPermission('surat_keluar.number') || ($source->letter_type === 'SKTM' && (int) $source->signed_by === $actor->id)
+                ? $actor->hasPermission('surat_keluar.number') || ($isPopulation && (int) $source->signed_by === $actor->id)
                 : (int) $source->approved_by === $actor->id && ($actor->hasPermission('population.view') || $actor->hasPermission('pelayanan_publik.view'));
             abort_unless($allowed, 403);
             if ($source->letter_number) {

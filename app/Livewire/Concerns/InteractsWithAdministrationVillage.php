@@ -35,7 +35,9 @@ trait InteractsWithAdministrationVillage
 
     protected function initializeAdministrationVillage(?int $villageId = null): void
     {
-        $villageId ??= $this->user()->scope_type === 'village' ? (int) $this->user()->scope_id : null;
+        $villageId ??= $this->user()->scope_type === 'village'
+            ? (int) $this->user()->scope_id
+            : ($this->user()->isCitizen() ? (int) $this->user()->resident?->village_id : null);
         $village = $villageId ? Village::query()->find($villageId) : null;
         $this->form['village_id'] = $village?->id ?? '';
         $this->selectedVillageLabel = $village?->name ?? '';
@@ -64,13 +66,15 @@ trait InteractsWithAdministrationVillage
 
     protected function requiresAdministrationVillageSelection(): bool
     {
-        return $this->user()->scope_type !== 'village';
+        return $this->user()->scope_type !== 'village' && ! $this->user()->isCitizen();
     }
 
     protected function enforceAdministrationVillageScope(): void
     {
         if ($this->user()->scope_type === 'village') {
             $this->form['village_id'] = (int) $this->user()->scope_id;
+        } elseif ($this->user()->isCitizen() && $this->user()->resident?->village_id) {
+            $this->form['village_id'] = (int) $this->user()->resident->village_id;
         }
     }
 

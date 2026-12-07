@@ -58,7 +58,9 @@ class ConfigureComplaintRouting
 
     public function eligible(User $user, int $villageId, ?int $institutionId = null): bool
     {
-        if ($user->hasActiveRole('petugas_dinas') && ! $user->institution_id) {
+        $isAgencyRole = in_array($user->activeRoleCode(), ['operator_dinas', 'petugas_dinas'], true)
+            || $user->roles()->whereIn('code', ['operator_dinas', 'petugas_dinas'])->exists();
+        if ($isAgencyRole && ! $user->institution_id) {
             return false;
         }
         if ($institutionId !== null && (int) $user->institution_id !== $institutionId) {

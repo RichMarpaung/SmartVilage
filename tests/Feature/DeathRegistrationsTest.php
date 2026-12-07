@@ -100,7 +100,7 @@ class DeathRegistrationsTest extends TestCase
         $this->actingAs($reviewer);
         Livewire::test(DeathRegistrations::class)
             ->call('openReview', $registration->uid)
-            ->assertSee('Status penduduk dan Akta Kematian tidak diubah otomatis')
+            ->assertSee('status penduduk otomatis diperbarui menjadi Meninggal Dunia')
             ->set('approvalReason', 'Keterangan kematian memerlukan persetujuan Kepala Desa.')
             ->call('verifyAndForward')
             ->assertHasNoErrors()
@@ -108,6 +108,7 @@ class DeathRegistrationsTest extends TestCase
 
         $registration->refresh();
         $this->assertSame('VERIFIED', $registration->status);
+        $this->assertSame('ALIVE', $resident->fresh()->life_status);
         $this->get(route('death-registrations.print', $registration->uid))->assertNotFound();
 
         $this->actingAs($head);
@@ -121,8 +122,17 @@ class DeathRegistrationsTest extends TestCase
         $registration->refresh();
         $this->assertSame('APPROVED', $registration->status);
         $this->assertSame($head->id, $registration->approved_by);
-        $this->assertSame('ALIVE', $resident->fresh()->life_status);
+        $this->assertSame('DECEASED', $resident->fresh()->life_status);
         $this->assertFalse($resident->fresh()->trashed());
+
+        // Data penduduk berpindah dari tab Data Aktif ke tab Meninggal (tidak hilang)
+        $this->actingAs($operator);
+        Livewire::test(\App\Livewire\PopulationResidents::class)
+            ->set('mode', 'active')
+            ->assertDontSee($resident->full_name)
+            ->set('mode', 'deceased')
+            ->assertSee($resident->full_name)
+            ->assertSee('Meninggal');
 
         $this->assertPdfResponse(
             $this->get(route('death-registrations.print', $registration->uid)),
@@ -168,5 +178,109 @@ class DeathRegistrationsTest extends TestCase
             'death_cause' => 'Komplikasi penyakit berdasarkan keterangan keluarga',
             'status' => 'PENDING',
         ]);
+    }
+
+    public function test_reporter_is_selected_from_residents_and_auto_fills_identity(): void
+    {
+        $operator = User::query()->where('username', 'operator_desa')->firstOrFail();
+        $deceased = Resident::query()->firstOrFail();
+        $reporter = Resident::query()->create([
+            'nik' => '7312020202920003',
+            'family_card_number' => $deceased->family_card_number,
+            'full_name' => 'Warga Pelapor Desa',
+            'gender' => 'FEMALE',
+            'blood_type' => 'A',
+            'birth_place' => 'Topoyo',
+            'birth_date' => '1995-05-05',
+            'religion' => 'ISLAM',
+            'citizenship' => 'INDONESIAN_CITIZEN',
+            'marital_status' => 'SINGLE',
+            'family_relationship' => 'CHILD',
+            'occupation' => 'Karyawan',
+            'education' => 'BACHELOR',
+            'has_disability' => false,
+            'current_address' => 'Dusun Jampu',
+            'village_id' => $deceased->village_id,
+            'hamlet_id' => $deceased->hamlet_id,
+            'neighborhood_unit_id' => $deceased->neighborhood_unit_id,
+            'resident_status' => 'PERMANENT',
+            'life_status' => 'ALIVE',
+            'father_name' => 'Bapak Contoh',
+            'mother_name' => 'Ibu Contoh',
+            'verification_status' => 'VERIFIED',
+            'verified_at' => now(),
+            'source_type' => 'MANUAL',
+        ]);
+        $this->actingAs($operator);
+
+        Livewire::test(DeathRegistrations::class)
+            ->call('openCreate')
+            ->set('residentSearch', substr($deceased->nik, 0, 6))
+            ->call('selectResident', $deceased->id)
+            ->set('reporterSearch', substr($reporter->nik, 0, 6))
+            ->assertSee($reporter->full_name)
+            ->call('selectReporter', $reporter->id)
+            ->assertSet('deathForm.reporter_resident_id', (string) $reporter->id)
+            ->assertSet('deathForm.reporter_name', $reporter->full_name)
+            ->assertSet('deathForm.reporter_nik', $reporter->nik)
+            ->assertSet('deathForm.reporter_source', 'RESIDENT')
+            ->set('deathForm.death_date', '2026-07-17')
+            ->set('deathForm.death_place', 'Rumah Duka')
+            ->set('deathForm.death_cause', 'Sakit usia lanjut')
+            ->set('deathForm.cause_category', 'OLD_AGE')
+            ->set('deathForm.reporter_relationship', 'FAMILY')
+            ->call('save')
+            ->assertHasNoErrors();
+
+        $this->assertDatabaseHas('death_registrations', [
+            'resident_id' => $deceased->id,
+            'reporter_resident_id' => $reporter->id,
+            'reporter_name' => $reporter->full_name,
+            'reporter_nik' => $reporter->nik,
+            'reporter_source' => 'RESIDENT',
+        ]);
+    }
+
+    public function test_approving_death_cert_outgoing_letter_marks_resident_deceased_and_deactivates_user(): void
+    {
+        $operator = User::query()->where('username', 'operator_pelayanan')->firstOrFail();
+        $head = User::query()->where('username', 'kepala_desa')->firstOrFail();
+        $citizen = User::query()->where('username', 'masyarakat')->firstOrFail();
+        $resident = $citizen->resident;
+        $this->assertNotNull($resident);
+        $this->assertSame('ALIVE', $resident->life_status);
+        $this->assertTrue((bool) $citizen->is_active);
+
+        $this->actingAs($operator)->withSession(['smart_village_role' => 'village', 'smart_village_role_code' => 'operator_pelayanan']);
+        Livewire::test(\App\Livewire\PublicServices::class)
+            ->call('openOrderModal', 'DEATH_CERT')
+            ->call('selectOrderResident', $resident->id)
+            ->set('orderPurpose', 'Pengurusan administrasi kematian dan ahli waris')
+            ->call('submitOrder')
+            ->assertHasNoErrors();
+
+        $letter = \App\Models\OutgoingLetter::query()
+            ->where('village_id', $operator->scope_id)
+            ->where('letter_type', 'DEATH_CERT')
+            ->where('resident_id', $resident->id)
+            ->latest('id')
+            ->firstOrFail();
+
+        Livewire::test(\App\Livewire\PublicServices::class)
+            ->call('respondOrder', $letter->uid)
+            ->assertHasNoErrors();
+
+        // Sebelum ditandatangani Kepala Desa, status masih ALIVE
+        $this->assertSame('ALIVE', $resident->fresh()->life_status);
+
+        $this->actingAs($head)->withSession(['smart_village_role' => 'village', 'smart_village_role_code' => 'kepala_desa']);
+        Livewire::test(\App\Livewire\PublicServices::class)
+            ->call('approveOrder', $letter->uid)
+            ->assertHasNoErrors();
+
+        // Begitu disetujui & ditandatangani Kepala Desa, langsung DECEASED dan akun warga dinonaktifkan
+        $this->assertSame('DECEASED', $resident->fresh()->life_status);
+        $this->assertFalse($resident->fresh()->trashed());
+        $this->assertFalse((bool) $citizen->fresh()->is_active);
     }
 }

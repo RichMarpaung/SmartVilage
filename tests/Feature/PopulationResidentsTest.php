@@ -457,4 +457,37 @@ class PopulationResidentsTest extends TestCase
             ->call('openCreate')
             ->assertForbidden();
     }
+
+    public function test_resident_bpjs_and_chronic_disease_are_displayed_and_filtered(): void
+    {
+        $operator = User::query()->where('username', 'operator_desa')->firstOrFail();
+        $resident = Resident::query()->where('nik', '7312020101900001')->firstOrFail();
+        $resident->update([
+            'bpjs_number' => '0001234567890',
+            'bpjs_status' => 'PBI',
+            'chronic_disease' => 'Hipertensi Primer',
+            'healthcare_facility' => 'Puskesmas Topoyo',
+        ]);
+
+        $this->actingAs($operator);
+
+        Livewire::test(PopulationResidents::class)
+            ->assertSee('Kesehatan & BPJS', false)
+            ->assertSee('BPJS PBI')
+            ->assertSee('0001234567890')
+            ->assertSee('Hipertensi Primer')
+            ->assertSee('Puskesmas Topoyo')
+            ->set('bpjsFilter', 'PBI')
+            ->assertSee($resident->full_name)
+            ->set('bpjsFilter', 'no_bpjs')
+            ->assertDontSee($resident->full_name)
+            ->set('bpjsFilter', '')
+            ->set('diseaseFilter', 'has_disease')
+            ->assertSee($resident->full_name)
+            ->set('diseaseFilter', 'healthy')
+            ->assertDontSee($resident->full_name)
+            ->call('openDetail', $resident->uid)
+            ->assertSee('Kesehatan & Jaminan Sosial (BPJS)', false)
+            ->assertSee('Hipertensi Primer');
+    }
 }

@@ -78,7 +78,7 @@ class ManageOfficialAccess
     private function mapping(VillageOfficialAssignment $a): array
     {
         $code = $a->position->code;
-        $role = in_array($code, ['kepala_desa', 'sekretaris_desa', 'kaur_tata_usaha', 'kaur_keuangan', 'kasi_pemerintahan', 'operator_desa', 'ketua_rt', 'ketua_rw'], true) ? $code : null;
+        $role = in_array($code, ['kepala_desa', 'sekretaris_desa', 'kaur_tata_usaha', 'kaur_keuangan', 'kaur_perencanaan', 'kasi_pemerintahan', 'kasi_kesejahteraan', 'kasi_pelayanan', 'operator_desa', 'ketua_rt', 'ketua_rw'], true) ? $code : null;
         if (! $role) {
             throw ValidationException::withMessages(['access' => 'Jabatan ini tidak mempunyai role aplikasi otomatis.']);
         }

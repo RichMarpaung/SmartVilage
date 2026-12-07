@@ -11,7 +11,7 @@ use Illuminate\Database\Eloquent\Relations\MorphOne;
 #[Fillable([
     'uid', 'registration_number', 'letter_number', 'number_year', 'number_sequence', 'resident_id', 'family_card_id', 'death_date',
     'death_time', 'death_place', 'cause_category', 'death_cause', 'certifier_name',
-    'medical_certificate_number', 'reporter_name', 'reporter_nik',
+    'medical_certificate_number', 'reporter_name', 'reporter_nik', 'reporter_resident_id', 'reporter_source', 'reporter_manual_reason',
     'reporter_relationship', 'death_certificate_number', 'death_certificate_date',
     'status', 'approval_required', 'approval_reason', 'submitted_by',
     'verified_by', 'verified_at', 'approved_by', 'approved_at',
@@ -36,6 +36,11 @@ class DeathRegistration extends Model
     public function resident(): BelongsTo
     {
         return $this->belongsTo(Resident::class)->withTrashed();
+    }
+
+    public function reporterResident(): BelongsTo
+    {
+        return $this->belongsTo(Resident::class, 'reporter_resident_id')->withTrashed();
     }
 
     public function familyCard(): BelongsTo

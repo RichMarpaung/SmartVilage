@@ -24,8 +24,10 @@ class ManageDeathRegistration
             $this->ensureCitizenOwnsResident($user, $resident, $registration);
             $this->ensureEligibleResident($resident, $registration);
             if ($user->isCitizen()) {
+                $payload['reporter_resident_id'] = $user->resident_id;
                 $payload['reporter_name'] = $user->name;
                 $payload['reporter_nik'] = $user->resident?->nik;
+                $payload['reporter_source'] = 'RESIDENT';
                 $payload['death_certificate_number'] = null;
                 $payload['death_certificate_date'] = null;
             }
@@ -98,8 +100,14 @@ class ManageDeathRegistration
             app(IssueLetterNumber::class)->handle($approver, $registration);
             $registration->refresh();
             app(RecordPopulationRegisterEvent::class)->handle($approver, $registration->fresh());
+            app(MarkResidentDeceased::class)->handle(
+                $approver,
+                $registration->resident,
+                $registration->letter_number ?: $registration->registration_number,
+                'Status penduduk otomatis diperbarui menjadi Meninggal Dunia setelah surat kematian disetujui & ditandatangani.',
+            );
             app(VillageLetterPresentation::class)->for($registration->fresh());
-            $this->audit($approver, 'population.death.approve', 'Pengajuan kematian disetujui sebagai surat desa.', $registration, $registration->resident->village_id);
+            $this->audit($approver, 'population.death.approve', 'Pengajuan kematian disetujui sebagai surat desa dan status penduduk diperbarui menjadi Meninggal.', $registration, $registration->resident->village_id);
         });
     }
 

@@ -10,7 +10,18 @@ use Illuminate\Validation\ValidationException;
 
 class LetterTemplate
 {
-    public const TYPES = ['sktm' => 'SKTM', 'birth' => 'Surat Kelahiran', 'death' => 'Surat Kematian', 'movement' => 'Surat Pindah Datang/Keluar'];
+    public const TYPES = [
+        'sktm' => 'SKTM',
+        'birth' => 'Surat Kelahiran',
+        'death' => 'Surat Kematian',
+        'movement' => 'Surat Pindah Datang/Keluar',
+        'domicile' => 'Surat Keterangan Domisili',
+        'ktp_request' => 'Surat Pengantar KTP',
+        'kk_request' => 'Surat Pengantar KK',
+        'business' => 'Surat Keterangan Usaha',
+        'heir' => 'Surat Keterangan Ahli Waris',
+        'marriage_intro' => 'Surat Pengantar Nikah',
+    ];
 
     public const TOKENS = ['{desa}', '{jenis_desa}', '{kecamatan}', '{kabupaten}', '{penandatangan}', '{jabatan}', '{tanggal}', '{arah_pindah}'];
 
@@ -47,12 +58,50 @@ class LetterTemplate
 
     public static function contentDefaults(string $type): array
     {
-        return ['title' => match ($type) {
-            'sktm' => 'SURAT KETERANGAN TIDAK MAMPU', 'birth' => 'SURAT KETERANGAN KELAHIRAN', 'death' => 'SURAT KETERANGAN KEMATIAN', default => 'SURAT KETERANGAN {arah_pindah}',
-        }, 'opening' => $type === 'sktm'
-            ? 'Yang bertanda tangan di bawah ini, {jabatan} {desa}, menerangkan bahwa:'
-            : 'Yang bertanda tangan di bawah ini, {penandatangan}, selaku {jabatan} {desa}, menerangkan bahwa'.($type === 'birth' ? ' telah lahir seorang anak dengan data sebagai berikut:' : ':'),
-            'closing' => $type === 'sktm' ? 'Demikian surat keterangan ini dibuat untuk dipergunakan sebagaimana mestinya.' : 'Surat keterangan ini dibuat berdasarkan '.($type === 'birth' ? 'data pengajuan' : 'pengajuan').' yang telah diverifikasi untuk dipergunakan sebagaimana mestinya.',
+        $code = strtoupper($type);
+        if ($catalog = PublicServiceCatalog::find($code)) {
+            return [
+                'title' => $catalog['title'],
+                'opening' => 'Yang bertanda tangan di bawah ini, {penandatangan}, selaku {jabatan} {desa}, menerangkan bahwa:',
+                'closing' => $catalog['closing'],
+            ];
+        }
+
+        return [
+            'title' => match ($type) {
+                'sktm' => 'SURAT KETERANGAN TIDAK MAMPU',
+                'birth' => 'SURAT KETERANGAN KELAHIRAN',
+                'death' => 'SURAT KETERANGAN KEMATIAN',
+                'domicile' => 'SURAT KETERANGAN DOMISILI',
+                'ktp_request' => 'SURAT PENGANTAR KTP-el',
+                'kk_request' => 'SURAT PENGANTAR KARTU KELUARGA',
+                'business' => 'SURAT KETERANGAN USAHA',
+                'heir' => 'SURAT KETERANGAN AHLI WARIS',
+                'marriage_intro' => 'SURAT PENGANTAR NIKAH (MODEL N1-N4)',
+                default => 'SURAT KETERANGAN {arah_pindah}',
+            },
+            'opening' => match ($type) {
+                'sktm' => 'Yang bertanda tangan di bawah ini, {jabatan} {desa}, menerangkan bahwa:',
+                'birth' => 'Yang bertanda tangan di bawah ini, {penandatangan}, selaku {jabatan} {desa}, menerangkan bahwa telah lahir seorang anak dengan data sebagai berikut:',
+                'death' => 'Yang bertanda tangan di bawah ini, {penandatangan}, selaku {jabatan} {desa}, menerangkan bahwa telah meninggal dunia penduduk berikut:',
+                'domicile' => 'Yang bertanda tangan di bawah ini, {penandatangan}, selaku {jabatan} {desa}, menerangkan dengan sebenarnya bahwa penduduk berikut berdomisili sah di wilayah kami:',
+                'ktp_request' => 'Yang bertanda tangan di bawah ini, {penandatangan}, selaku {jabatan} {desa}, memberikan pengantar permohonan penerbitan/perekaman KTP-el kepada penduduk berikut:',
+                'kk_request' => 'Yang bertanda tangan di bawah ini, {penandatangan}, selaku {jabatan} {desa}, memberikan pengantar permohonan penerbitan/perubahan Kartu Keluarga kepada:',
+                'business' => 'Yang bertanda tangan di bawah ini, {penandatangan}, selaku {jabatan} {desa}, menerangkan bahwa yang bersangkutan benar memiliki usaha aktif di wilayah kami:',
+                'heir' => 'Yang bertanda tangan di bawah ini, {penandatangan}, selaku {jabatan} {desa}, menerangkan susunan ahli waris yang sah sebagai berikut:',
+                'marriage_intro' => 'Yang bertanda tangan di bawah ini, {penandatangan}, selaku {jabatan} {desa}, memberikan pengantar permohonan pernikahan bagi penduduk berikut:',
+                default => 'Yang bertanda tangan di bawah ini, {penandatangan}, selaku {jabatan} {desa}, menerangkan bahwa:',
+            },
+            'closing' => match ($type) {
+                'sktm' => 'Demikian surat keterangan ini dibuat untuk dipergunakan sebagaimana mestinya.',
+                'domicile' => 'Demikian surat keterangan domisili ini dibuat berdasarkan data kependudukan desa yang sah untuk dipergunakan sebagaimana mestinya.',
+                'ktp_request' => 'Demikian surat pengantar ini diberikan untuk melengkapi berkas permohonan KTP-el di Dinas Kependudukan dan Pencatatan Sipil / Kecamatan.',
+                'kk_request' => 'Demikian surat pengantar ini diberikan untuk melengkapi berkas permohonan Kartu Keluarga sesuai ketentuan yang berlaku.',
+                'business' => 'Demikian surat keterangan usaha ini diberikan kepada yang bersangkutan untuk dapat dipergunakan sesuai kebutuhan administrasi atau perbankan.',
+                'heir' => 'Demikian surat keterangan ahli waris ini dibuat dengan sebenar-benarnya dan penuh tanggung jawab untuk dipergunakan sebagaimana mestinya.',
+                'marriage_intro' => 'Demikian surat pengantar nikah ini dibuat dengan sesungguhnya untuk dapat diproses lebih lanjut pada Kantor Urusan Agama (KUA) / Kantor Catatan Sipil.',
+                default => 'Surat keterangan ini dibuat berdasarkan pengajuan yang telah diverifikasi untuk dipergunakan sebagaimana mestinya.',
+            },
         ];
     }
 

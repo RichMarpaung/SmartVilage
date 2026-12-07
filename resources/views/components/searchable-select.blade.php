@@ -38,7 +38,7 @@
         <span class="relative block">
             <input type="search"
                    x-ref="trigger"
-                   wire:model.live.debounce.300ms="{{ $searchModel }}"
+                   wire:model.live.debounce.500ms="{{ $searchModel }}"
                    @focus="open = true"
                    @input="open = true"
                    autocomplete="off"
