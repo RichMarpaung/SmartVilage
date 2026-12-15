@@ -83,19 +83,19 @@
         tr { page-break-inside: avoid; }
         th, td {
             border: 1px solid #d6d3d1;
-            padding: 5px 7px;
+            padding: 4px 6px;
             vertical-align: top;
-            font-size: 10px;
+            font-size: 9.5px;
         }
         th {
             background: #f5f5f4;
             text-align: left;
             font-weight: 700;
-            font-size: 9.5px;
+            font-size: 9px;
         }
         .num { text-align: right; font-variant-numeric: tabular-nums; }
         .center { text-align: center; }
-        .kv td:first-child { width: 38%; font-weight: 600; background: #fafaf9; }
+        .kv td:first-child { width: 40%; font-weight: 600; background: #fafaf9; }
         .signs { margin-top: 24px; border: 0; }
         .signs td { border: 0; width: 50%; text-align: center; padding-top: 8px; font-size: 10.5px; }
         .space { height: 52px; }
@@ -114,7 +114,7 @@
     @php($regencyName = mb_strtoupper(($village->district?->regency?->type ?: 'Kabupaten').' '.($village->district?->regency?->name ?? 'MAMUJU TENGAH')))
 
     <div class="toolbar">
-        <div class="muted">Dokumen Lengkap Profil {{ ucfirst($village->type) }} (Format Prodeskel) · Dicetak {{ $report['generated_at']->translatedFormat('d F Y H:i') }}</div>
+        <div class="muted">Dokumen Lengkap Profil {{ ucfirst($village->type) }} (Format Prodeskel) &middot; Dicetak {{ $report['generated_at']->translatedFormat('d F Y H:i') }}</div>
         <button type="button" class="btn-print" onclick="window.print()">Cetak / Simpan PDF</button>
     </div>
 
@@ -177,46 +177,66 @@
         {{-- BAB I. POTENSI SUMBER DAYA ALAM, WILAYAH & PERTANAHAN --}}
         <h2 class="chapter">I. Potensi Sumber Daya Alam, Wilayah &amp; Pertanahan</h2>
 
-        <h3 class="subchapter">A. Hierarki Wilayah Administrasi</h3>
+        <h3 class="subchapter">A. Hierarki Wilayah Administrasi ({{ $report['territory']['hamlet_count'] }} Dusun, {{ $report['territory']['rw_count'] }} RW, {{ $report['territory']['rt_count'] }} RT)</h3>
         <table>
             <thead>
-                <tr><th>Jumlah Dusun</th><th>Jumlah RW</th><th>Jumlah RT</th><th>Daftar Wilayah Dusun</th></tr>
+                <tr><th>No</th><th>Nama Dusun / Lingkungan</th><th class="num">Jumlah RW</th><th class="num">Jumlah RT</th></tr>
             </thead>
             <tbody>
-                <tr>
-                    <td class="center">{{ number_format($report['territory']['hamlet_count']) }}</td>
-                    <td class="center">{{ number_format($report['territory']['rw_count']) }}</td>
-                    <td class="center">{{ number_format($report['territory']['rt_count']) }}</td>
-                    <td>{{ !empty($report['territory']['hamlets']) ? implode(', ', $report['territory']['hamlets']) : '—' }}</td>
-                </tr>
+                @forelse($report['territory']['hamlet_rows'] as $i => $h)
+                    <tr>
+                        <td class="center">{{ $i + 1 }}</td>
+                        <td>{{ $h['name'] }}</td>
+                        <td class="num">{{ number_format($h['rw_count']) }}</td>
+                        <td class="num">{{ number_format($h['rt_count']) }}</td>
+                    </tr>
+                @empty
+                    <tr><td colspan="4" class="center muted">Belum ada data dusun.</td></tr>
+                @endforelse
             </tbody>
         </table>
 
         <h3 class="subchapter">B. Pertanahan Desa &amp; Tanah Kas Desa</h3>
         <table>
             <thead>
-                <tr><th>Uraian Pertanahan</th><th class="num">Jumlah</th><th class="num">Luas (Ha)</th></tr>
+                <tr><th>Klasifikasi Kepemilikan / Status Persil</th><th class="num">Jumlah Bidang</th><th class="num">Luas (Ha)</th></tr>
             </thead>
             <tbody>
-                <tr><td>Total Persil Tanah Terdata</td><td class="num">{{ number_format($report['land']['total_parcels']) }} persil</td><td class="num">{{ number_format($report['land']['total_area_ha'], 4, ',', '.') }}</td></tr>
-                <tr><td>Tanah Kas Desa (Total)</td><td class="num">{{ number_format($report['land']['cash_land']['count']) }} bidang</td><td class="num">{{ number_format($report['land']['cash_land']['total_ha'], 4, ',', '.') }}</td></tr>
-                <tr><td>&nbsp;&nbsp;- Sawah / Tegal / Kebun / Kolam / Darat</td><td class="num">—</td><td class="num">{{ number_format($report['land']['cash_land']['rice_field_ha'], 2, ',', '.') }} / {{ number_format($report['land']['cash_land']['dry_field_ha'], 2, ',', '.') }} / {{ number_format($report['land']['cash_land']['garden_ha'], 2, ',', '.') }} / {{ number_format($report['land']['cash_land']['pond_ha'], 2, ',', '.') }} / {{ number_format($report['land']['cash_land']['dry_land_ha'], 2, ',', '.') }}</td></tr>
-                <tr><td>Sengketa Tanah (Total / Aktif)</td><td class="num">{{ number_format($report['land']['disputes_total']) }} / {{ number_format($report['land']['disputes_open']) }} kasus</td><td class="num">—</td></tr>
+                <tr><td><strong>Total Seluruh Persil Terdata</strong></td><td class="num"><strong>{{ number_format($report['land']['total_parcels']) }}</strong></td><td class="num"><strong>{{ number_format($report['land']['total_area_ha'], 4, ',', '.') }}</strong></td></tr>
+                @foreach($report['land']['by_owner'] as $ownerType => $row)
+                    <tr><td>&nbsp;&nbsp;- Kepemilikan: {{ $ownerType }}</td><td class="num">{{ number_format($row['count']) }}</td><td class="num">{{ number_format($row['area_ha'], 4, ',', '.') }}</td></tr>
+                @endforeach
+                @foreach($report['land']['by_certification'] as $certStatus => $row)
+                    <tr><td>&nbsp;&nbsp;- Sertifikasi: {{ $certStatus }}</td><td class="num">{{ number_format($row['count']) }}</td><td class="num">{{ number_format($row['area_ha'], 4, ',', '.') }}</td></tr>
+                @endforeach
+                <tr><td>Sengketa Tanah (Total / Aktif)</td><td class="num">{{ number_format($report['land']['disputes_total']) }} / {{ number_format($report['land']['disputes_open']) }}</td><td class="num">—</td></tr>
             </tbody>
         </table>
 
+        @if(!empty($report['land']['cash_land_rows']))
+            <table>
+                <thead><tr><th>Tanah Kas Desa (Asal Perolehan)</th><th>Dokumen</th><th>Peruntukan</th><th class="num">Luas (Ha)</th></tr></thead>
+                <tbody>
+                    @foreach($report['land']['cash_land_rows'] as $cl)
+                        <tr><td>{{ $cl['origin'] }}</td><td>{{ $cl['document'] }}</td><td>{{ $cl['land_use'] }}</td><td class="num">{{ number_format($cl['area_ha'], 4, ',', '.') }}</td></tr>
+                    @endforeach
+                </tbody>
+            </table>
+        @endif
+
         <h3 class="subchapter">C. Potensi Sektor Pertanian &amp; Perikanan</h3>
         <table>
-            <thead>
-                <tr><th>Sektor</th><th>Indikator</th><th class="num">Capaian</th></tr>
-            </thead>
+            <thead><tr><th>Sektor</th><th>Indikator</th><th class="num">Capaian</th></tr></thead>
             <tbody>
-                <tr><td rowspan="3">Pertanian</td><td>Jumlah Petani Aktif</td><td class="num">{{ number_format($report['agriculture']['farmers_count']) }} orang</td></tr>
-                <tr><td>Jumlah &amp; Luas Lahan Pertanian</td><td class="num">{{ number_format($report['agriculture']['lands_count']) }} bidang ({{ number_format($report['agriculture']['land_area_ha'], 2, ',', '.') }} Ha)</td></tr>
-                <tr><td>Total Siklus Budidaya Tercatat</td><td class="num">{{ number_format($report['agriculture']['cultivations_count']) }} budidaya</td></tr>
-                <tr><td rowspan="3">Perikanan</td><td>Pelaku Usaha / Nelayan / Pembudidaya</td><td class="num">{{ number_format($report['fishery']['actors_count']) }} orang</td></tr>
-                <tr><td>Armada Kapal &amp; Fasilitas Perikanan</td><td class="num">{{ number_format($report['fishery']['vessels_count']) }} kapal / {{ number_format($report['fishery']['facilities_count']) }} unit</td></tr>
-                <tr><td>Total Produksi Tangkap &amp; Budidaya</td><td class="num">{{ number_format($report['fishery']['capture_kg'], 2, ',', '.') }} kg tangkap &bull; {{ number_format($report['fishery']['culture_kg'], 2, ',', '.') }} kg budidaya</td></tr>
+                <tr><td>Pertanian</td><td>Jumlah Petani Aktif</td><td class="num">{{ number_format($report['agriculture']['farmers_count']) }} orang</td></tr>
+                <tr><td>Pertanian</td><td>Jumlah &amp; Luas Lahan Pertanian</td><td class="num">{{ number_format($report['agriculture']['lands_count']) }} bidang ({{ number_format($report['agriculture']['land_area_ha'], 2, ',', '.') }} Ha)</td></tr>
+                @foreach($report['agriculture']['by_irrigation'] as $irr => $row)
+                    <tr><td>Pertanian</td><td>&nbsp;&nbsp;- Jenis Irigasi: {{ $irr }}</td><td class="num">{{ number_format($row['count']) }} bidang ({{ number_format($row['area_ha'], 2, ',', '.') }} Ha)</td></tr>
+                @endforeach
+                <tr><td>Pertanian</td><td>Total Siklus Budidaya Tercatat</td><td class="num">{{ number_format($report['agriculture']['cultivations_count']) }} budidaya</td></tr>
+                <tr><td>Perikanan</td><td>Pelaku Usaha / Nelayan / Pembudidaya</td><td class="num">{{ number_format($report['fishery']['actors_count']) }} orang</td></tr>
+                <tr><td>Perikanan</td><td>Armada Kapal &amp; Fasilitas Perikanan</td><td class="num">{{ number_format($report['fishery']['vessels_count']) }} kapal / {{ number_format($report['fishery']['facilities_count']) }} unit</td></tr>
+                <tr><td>Perikanan</td><td>Total Produksi Tangkap &amp; Budidaya</td><td class="num">{{ number_format($report['fishery']['capture_kg'], 2, ',', '.') }} kg tangkap &bull; {{ number_format($report['fishery']['culture_kg'], 2, ',', '.') }} kg budidaya</td></tr>
             </tbody>
         </table>
 
@@ -241,10 +261,10 @@
             <tr><td>Jumlah Total Penduduk</td><td><strong>{{ number_format($report['demographics']['total']) }} jiwa</strong></td></tr>
             <tr><td>Jumlah Kepala Keluarga (KK)</td><td>{{ number_format($report['demographics']['kk_count']) }} KK</td></tr>
             <tr><td>Kepadatan Penduduk</td><td>{{ $report['demographics']['density_per_km2'] !== null ? number_format($report['demographics']['density_per_km2'], 2, ',', '.').' jiwa/km²' : '—' }}</td></tr>
-            <tr><td>Penyandang Disabilitas / Kebutuhan Khusus</td><td>{{ number_format($report['demographics']['disability_count']) }} disabilitas &bull; {{ number_format($report['demographics']['special_population_count']) }} catatan khusus</td></tr>
+            <tr><td>Penyandang Disabilitas / Catatan Khusus</td><td>{{ number_format($report['demographics']['disability_count']) }} disabilitas &bull; {{ number_format($report['demographics']['special_population_count']) }} catatan khusus</td></tr>
         </table>
 
-        <h3 class="subchapter">B. Komposisi Penduduk Menurut Kelompok Usia</h3>
+        <h3 class="subchapter">B. Komposisi Penduduk Menurut Kelompok Usia (5 Tahunan)</h3>
         <table>
             <thead><tr><th>Kelompok Usia</th><th class="num">Laki-laki</th><th class="num">Perempuan</th><th class="num">Total</th></tr></thead>
             <tbody>
@@ -271,7 +291,7 @@
             </tbody>
         </table>
 
-        <h3 class="subchapter">D. Mata Pencaharian Pokok / Pekerjaan (20 Teratas)</h3>
+        <h3 class="subchapter">D. Mata Pencaharian Pokok / Pekerjaan</h3>
         <table>
             <thead><tr><th>Jenis Pekerjaan</th><th class="num">Laki-laki</th><th class="num">Perempuan</th><th class="num">Jumlah</th></tr></thead>
             <tbody>
@@ -283,7 +303,7 @@
             </tbody>
         </table>
 
-        <h3 class="subchapter">E. Agama, Kewarganegaraan &amp; Status Perkawinan</h3>
+        <h3 class="subchapter">E. Agama, Kewarganegaraan, Perkawinan, Golongan Darah &amp; Jaminan Kesehatan</h3>
         <table>
             <thead><tr><th>Kategori</th><th>Rincian</th><th class="num">L</th><th class="num">P</th><th class="num">Total</th></tr></thead>
             <tbody>
@@ -295,6 +315,12 @@
                 @endforeach
                 @foreach($report['demographics']['by_marital_status'] as $row)
                     <tr><td>Status Perkawinan</td><td>{{ $row['label'] }}</td><td class="num">{{ number_format($row['L']) }}</td><td class="num">{{ number_format($row['P']) }}</td><td class="num">{{ number_format($row['total']) }}</td></tr>
+                @endforeach
+                @foreach($report['demographics']['by_blood_type'] as $row)
+                    <tr><td>Golongan Darah</td><td>{{ $row['label'] }}</td><td class="num">{{ number_format($row['L']) }}</td><td class="num">{{ number_format($row['P']) }}</td><td class="num">{{ number_format($row['total']) }}</td></tr>
+                @endforeach
+                @foreach($report['demographics']['by_bpjs_status'] as $row)
+                    <tr><td>Kepesertaan BPJS</td><td>{{ $row['label'] }}</td><td class="num">{{ number_format($row['L']) }}</td><td class="num">{{ number_format($row['P']) }}</td><td class="num">{{ number_format($row['total']) }}</td></tr>
                 @endforeach
             </tbody>
         </table>
@@ -326,23 +352,50 @@
             </tbody>
         </table>
 
-        <h3 class="subchapter">C. Lembaga Ekonomi Desa (BUMDes &amp; UMKM)</h3>
+        <h3 class="subchapter">C. Lembaga Kemasyarakatan &amp; Unit Desa ({{ number_format($report['governance']['organizations_count']) }} Lembaga Aktif)</h3>
+        <table>
+            <thead><tr><th>No</th><th>Nama Lembaga / Unit</th><th>Jenis</th><th>Dasar Hukum / SK</th></tr></thead>
+            <tbody>
+                @forelse($report['governance']['organizations'] as $i => $org)
+                    <tr><td class="center">{{ $i + 1 }}</td><td>{{ $org['name'] }}</td><td>{{ $org['type'] }}</td><td>{{ $org['legal_basis'] }}</td></tr>
+                @empty
+                    <tr><td colspan="4" class="center muted">Belum ada data lembaga kemasyarakatan aktif.</td></tr>
+                @endforelse
+            </tbody>
+        </table>
+
+        <h3 class="subchapter">D. Lembaga Ekonomi Desa (BUMDes &amp; UMKM)</h3>
         <table class="kv">
             <tr><td>Jumlah BUMDes Terdaftar</td><td>{{ number_format($report['economy']['bumdes_count']) }} lembaga</td></tr>
             @foreach($report['economy']['bumdes_list'] as $b)
-                <tr><td>&nbsp;&nbsp;- {{ $b['name'] }}</td><td>{{ $b['units_count'] }} unit usaha &bull; Dasar Hukum: {{ $b['legal_basis'] }} ({{ $b['status'] }})</td></tr>
+                <tr><td>&nbsp;&nbsp;- {{ $b['name'] }}</td><td>{{ $b['units_count'] }} unit usaha ({{ $b['units_names'] }}) &bull; Dasar Hukum: {{ $b['legal_basis'] }}</td></tr>
             @endforeach
             <tr><td>Total Pelaku UMKM Terdata</td><td>{{ number_format($report['economy']['umkm_total']) }} usaha</td></tr>
             @foreach($report['economy']['umkm_by_scale'] as $scale => $cnt)
                 <tr><td>&nbsp;&nbsp;- Skala {{ ucfirst(strtolower((string) $scale)) }}</td><td>{{ number_format($cnt) }} usaha</td></tr>
             @endforeach
+            @foreach($report['economy']['umkm_by_category'] as $cat => $cnt)
+                <tr><td>&nbsp;&nbsp;- Kategori: {{ $cat }}</td><td>{{ number_format($cnt) }} usaha</td></tr>
+            @endforeach
         </table>
 
         {{-- BAB IV. PRASARANA, SARANA, KESEHATAN, PENDIDIKAN & PARIWISATA --}}
-        <h2 class="chapter">IV. Prasarana, Sarana, Kesehatan &amp; Pariwisata</h2>
+        <h2 class="chapter page-break">IV. Prasarana, Sarana, Kesehatan &amp; Pariwisata</h2>
+
+        <h3 class="subchapter">A. Fasilitas Kesehatan ({{ number_format($report['infrastructure']['health_facilities_count']) }} Unit Aktif)</h3>
+        <table>
+            <thead><tr><th>Nama Fasilitas</th><th>Jenis</th><th class="num">Dokter</th><th class="num">Bidan</th><th class="num">Perawat</th><th class="num">Tempat Tidur</th></tr></thead>
+            <tbody>
+                @forelse($report['infrastructure']['health_facilities'] as $hf)
+                    <tr><td>{{ $hf['name'] }}</td><td>{{ $hf['type'] }}</td><td class="num">{{ $hf['doctors'] }}</td><td class="num">{{ $hf['midwives'] }}</td><td class="num">{{ $hf['nurses'] }}</td><td class="num">{{ $hf['beds'] }}</td></tr>
+                @empty
+                    <tr><td colspan="6" class="center muted">Belum ada data fasilitas kesehatan.</td></tr>
+                @endforelse
+            </tbody>
+        </table>
+
         <table class="kv">
-            <tr><td>Fasilitas Kesehatan Aktif</td><td>{{ number_format($report['infrastructure']['health_facilities_count']) }} unit</td></tr>
-            <tr><td>Program / Agenda Kesehatan Desa</td><td>{{ number_format($report['infrastructure']['health_programs_count']) }} program</td></tr>
+            <tr><td>Program Kesehatan &amp; Pemantauan Stunting</td><td>{{ number_format($report['infrastructure']['health_programs_count']) }} program &bull; {{ number_format($report['infrastructure']['stunting_records_count']) }} catatan stunting</td></tr>
             <tr><td>Pasangan Usia Subur (PUS) &amp; Akseptor KB</td><td>{{ number_format($report['infrastructure']['kb_pus_count']) }} PUS &bull; {{ number_format($report['infrastructure']['kb_acceptor_count']) }} akseptor KB</td></tr>
             <tr><td>Anak Tidak Sekolah / Putus Sekolah</td><td>{{ number_format($report['infrastructure']['out_of_school_count']) }} anak terdata</td></tr>
             <tr><td>Destinasi &amp; Daya Tarik Wisata</td><td>{{ number_format($report['infrastructure']['tourism_count']) }} destinasi &bull; {{ number_format($report['infrastructure']['tourism_attractions_count']) }} atraksi</td></tr>
@@ -350,27 +403,109 @@
             <tr><td>Inventaris Barang Desa (Baik / Rusak)</td><td>{{ number_format($report['infrastructure']['inventories_good_qty']) }} baik / {{ number_format($report['infrastructure']['inventories_damaged_qty']) }} rusak</td></tr>
         </table>
 
+        @if(!empty($report['infrastructure']['tourism_list']))
+            <h3 class="subchapter">B. Daftar Destinasi Wisata Desa</h3>
+            <table>
+                <thead><tr><th>No</th><th>Nama Destinasi</th><th>Lokasi / Alamat</th><th>Status</th></tr></thead>
+                <tbody>
+                    @foreach($report['infrastructure']['tourism_list'] as $i => $t)
+                        <tr><td class="center">{{ $i + 1 }}</td><td>{{ $t['name'] }}</td><td>{{ $t['address'] }}</td><td>{{ $t['status'] }}</td></tr>
+                    @endforeach
+                </tbody>
+            </table>
+        @endif
+
+        <h3 class="subchapter">C. Prasarana &amp; Sarana Desa ({{ number_format($report['infrastructure']['infrastructures_count']) }} Item Terdata)</h3>
+        <table>
+            <thead><tr><th>Sub Kategori</th><th>Nama Sarana / Prasarana</th><th class="num">Baik</th><th class="num">Rusak</th><th>Satuan</th><th>Kondisi</th><th>Pengelola</th></tr></thead>
+            <tbody>
+                @forelse($report['infrastructure']['infrastructures'] as $inf)
+                    <tr>
+                        <td>{{ $inf['sub_category'] }}</td>
+                        <td>{{ $inf['name'] }}</td>
+                        <td class="num">{{ rtrim(rtrim(number_format($inf['good_qty'], 2, ',', '.'), '0'), ',') }}</td>
+                        <td class="num">{{ rtrim(rtrim(number_format($inf['damaged_qty'], 2, ',', '.'), '0'), ',') }}</td>
+                        <td>{{ $inf['unit'] }}</td>
+                        <td>{{ $inf['condition'] }}</td>
+                        <td>{{ $inf['ownership'] }}</td>
+                    </tr>
+                @empty
+                    <tr><td colspan="7" class="center muted">Belum ada data prasarana dan sarana terdata.</td></tr>
+                @endforelse
+            </tbody>
+        </table>
+
         {{-- BAB V. KEUANGAN, PAJAK & ADMINISTRASI PEMERINTAHAN --}}
-        <h2 class="chapter">V. Keuangan Desa, Pajak &amp; Kelengkapan Administrasi</h2>
+        <h2 class="chapter page-break">V. Keuangan Desa, Pajak &amp; Kelengkapan Administrasi</h2>
+
+        <h3 class="subchapter">A. Ringkasan &amp; Rincian APBDes Tahun {{ $report['year'] }} ({{ $report['finance']['budget_status'] }})</h3>
         <table class="kv">
-            <tr><td>Status APBDes Tahun {{ $report['year'] }}</td><td>{{ $report['finance']['budget_status'] }}</td></tr>
             <tr><td>Anggaran Pendapatan (APBDes {{ $report['year'] }})</td><td>Rp {{ number_format($report['finance']['budget_revenue'], 0, ',', '.') }}</td></tr>
             <tr><td>Anggaran Belanja (APBDes {{ $report['year'] }})</td><td>Rp {{ number_format($report['finance']['budget_expenditure'], 0, ',', '.') }}</td></tr>
             <tr><td>Rekening Kas Desa Aktif / Transaksi Keuangan</td><td>{{ number_format($report['finance']['cash_accounts_count']) }} rekening &bull; {{ number_format($report['finance']['transactions_count']) }} transaksi</td></tr>
             <tr><td>Objek Pajak &amp; Retribusi Desa</td><td>{{ number_format($report['finance']['tax_objects_count']) }} objek pajak</td></tr>
             <tr><td>Tagihan / Realisasi Pajak Tahun {{ $report['year'] }}</td><td>Tagihan Rp {{ number_format($report['finance']['tax_bills_amount'], 0, ',', '.') }} &bull; Terbayar Rp {{ number_format($report['finance']['tax_payments_amount'], 0, ',', '.') }}</td></tr>
-            <tr><td>Produk Hukum Desa (Perdes / SK Kades)</td><td>{{ number_format($report['administration']['regulations_count']) }} Perdes &bull; {{ number_format($report['administration']['decisions_count']) }} SK Kepala Desa</td></tr>
-            <tr><td>Administrasi Persuratan</td><td>{{ number_format($report['administration']['incoming_letters_count']) }} surat masuk &bull; {{ number_format($report['administration']['outgoing_letters_count']) }} surat keluar</td></tr>
+            <tr><td>Produk Hukum &amp; Persuratan</td><td>{{ number_format($report['administration']['regulations_count']) }} Perdes &bull; {{ number_format($report['administration']['decisions_count']) }} SK Kades &bull; {{ number_format($report['administration']['incoming_letters_count']) }} surat masuk &bull; {{ number_format($report['administration']['outgoing_letters_count']) }} surat keluar</td></tr>
             <tr><td>Pelayanan Publik &amp; Pengaduan</td><td>{{ number_format($report['administration']['document_applications_count']) }} permohonan layanan &bull; {{ number_format($report['administration']['complaints_count']) }} pengaduan</td></tr>
-            <tr><td>Buku Register Desa Terisi ({{ $report['year'] }})</td><td>{{ number_format($report['administration']['register_entries_total']) }} entri pada {{ number_format($report['administration']['register_books_filled']) }} buku register</td></tr>
         </table>
 
-        {{-- BAB VI. KESEJAHTERAAN SOSIAL --}}
-        <h2 class="chapter">VI. Kesejahteraan Sosial &amp; Bantuan Masyarakat</h2>
+        @if(!empty($report['finance']['budget_lines']))
+            <table>
+                <thead><tr><th>Kode Rekening</th><th>Uraian Anggaran</th><th>Jenis</th><th class="num">Jumlah (Rp)</th></tr></thead>
+                <tbody>
+                    @foreach($report['finance']['budget_lines'] as $bl)
+                        <tr><td>{{ $bl['code'] }}</td><td>{{ $bl['name'] }}</td><td>{{ $bl['type'] }}</td><td class="num">{{ number_format($bl['amount'], 0, ',', '.') }}</td></tr>
+                    @endforeach
+                </tbody>
+            </table>
+        @endif
+
+        <h3 class="subchapter">B. Kelengkapan Buku Administrasi &amp; Register Desa ({{ $report['administration']['register_books_filled'] }} Buku Terisi, {{ $report['administration']['register_entries_total'] }} Entri)</h3>
+        <table>
+            <thead><tr><th>Kelompok Buku</th><th>Kode</th><th>Nama Buku Administrasi</th><th>Status</th><th class="num">Jumlah Entri</th></tr></thead>
+            <tbody>
+                @foreach($report['administration']['books_checklist'] as $bk)
+                    <tr>
+                        <td>{{ $bk['group'] }}</td>
+                        <td>{{ $bk['code'] }}</td>
+                        <td>{{ $bk['label'] }}</td>
+                        <td>{{ $bk['filled'] ? 'Ada / Terisi' : 'Belum Diisi' }}</td>
+                        <td class="num">{{ number_format($bk['count']) }}</td>
+                    </tr>
+                @endforeach
+            </tbody>
+        </table>
+
+        {{-- BAB VI. KESEJAHTERAAN SOSIAL & KONDISI PERUMAHAN --}}
+        <h2 class="chapter page-break">VI. Kesejahteraan Sosial, Kondisi Perumahan &amp; Bantuan</h2>
         <table class="kv">
             <tr><td>Keluarga Terdata Profil Sosial Ekonomi</td><td>{{ number_format($report['welfare']['assessed_families_count']) }} KK</td></tr>
             @foreach($report['welfare']['by_welfare_category'] as $cat => $cnt)
-                <tr><td>&nbsp;&nbsp;- {{ $cat }}</td><td>{{ number_format($cnt) }} KK</td></tr>
+                <tr><td>&nbsp;&nbsp;- Kategori Kesejahteraan: {{ $cat }}</td><td>{{ number_format($cnt) }} KK</td></tr>
+            @endforeach
+            @foreach($report['welfare']['by_dwelling_status'] as $k => $cnt)
+                <tr><td>&nbsp;&nbsp;- Status Tempat Tinggal: {{ $k }}</td><td>{{ number_format($cnt) }} KK</td></tr>
+            @endforeach
+            @foreach($report['welfare']['by_wall_material'] as $k => $cnt)
+                <tr><td>&nbsp;&nbsp;- Dinding Rumah: {{ $k }}</td><td>{{ number_format($cnt) }} KK</td></tr>
+            @endforeach
+            @foreach($report['welfare']['by_floor_material'] as $k => $cnt)
+                <tr><td>&nbsp;&nbsp;- Lantai Rumah: {{ $k }}</td><td>{{ number_format($cnt) }} KK</td></tr>
+            @endforeach
+            @foreach($report['welfare']['by_roof_material'] as $k => $cnt)
+                <tr><td>&nbsp;&nbsp;- Atap Rumah: {{ $k }}</td><td>{{ number_format($cnt) }} KK</td></tr>
+            @endforeach
+            @foreach($report['welfare']['by_water_source'] as $k => $cnt)
+                <tr><td>&nbsp;&nbsp;- Sumber Air Minum: {{ $k }}</td><td>{{ number_format($cnt) }} KK</td></tr>
+            @endforeach
+            @foreach($report['welfare']['by_sanitation'] as $k => $cnt)
+                <tr><td>&nbsp;&nbsp;- Sanitasi / Jamban: {{ $k }}</td><td>{{ number_format($cnt) }} KK</td></tr>
+            @endforeach
+            @foreach($report['welfare']['by_electricity'] as $k => $cnt)
+                <tr><td>&nbsp;&nbsp;- Sumber Listrik: {{ $k }}</td><td>{{ number_format($cnt) }} KK</td></tr>
+            @endforeach
+            @foreach($report['welfare']['by_cooking_fuel'] as $k => $cnt)
+                <tr><td>&nbsp;&nbsp;- Bahan Bakar Memasak: {{ $k }}</td><td>{{ number_format($cnt) }} KK</td></tr>
             @endforeach
             <tr><td>Program Bantuan Sosial Desa</td><td>{{ number_format($report['welfare']['programs_count']) }} program</td></tr>
             <tr><td>Total Nilai Penyaluran Bantuan Sosial</td><td>Rp {{ number_format($report['welfare']['distributions_value'], 0, ',', '.') }}</td></tr>

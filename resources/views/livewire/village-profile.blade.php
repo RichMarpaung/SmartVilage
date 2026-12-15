@@ -11,7 +11,6 @@
             </div>
             @if($village)<div class="flex flex-wrap gap-2">
                 @if($canExport)<a href="{{ route('village-profile.print', ['village' => $village->uid]) }}" target="_blank"><x-button variant="secondary"><x-icon name="file" class="h-4 w-4" /> Cetak</x-button></a>@endif
-                @if($canManage)<x-button variant="secondary" wire:click="openImportModal"><x-icon name="download" class="h-4 w-4" /> Impor Excel</x-button>@endif
                 @if($canManage)<x-button wire:click="openForm"><x-icon name="edit" class="h-4 w-4" /> @if($settingsContext) Ubah Profil @else Atur Profil & Logo @endif</x-button>@endif
             </div>@endif
         </div>

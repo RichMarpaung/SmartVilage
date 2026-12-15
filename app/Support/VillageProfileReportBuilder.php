@@ -23,12 +23,13 @@ use App\Models\HealthFacility;
 use App\Models\HealthProgram;
 use App\Models\IncomingLetter;
 use App\Models\NeighborhoodUnit;
-use App\Models\OutOfSchoolChild;
 use App\Models\OutgoingLetter;
+use App\Models\OutOfSchoolChild;
 use App\Models\Resident;
 use App\Models\SocialAssistanceDistribution;
 use App\Models\SocialAssistanceProgram;
 use App\Models\SpecialPopulationRecord;
+use App\Models\StuntingRecord;
 use App\Models\TourismAttraction;
 use App\Models\TourismDestination;
 use App\Models\UmkmBusiness;
@@ -39,21 +40,24 @@ use App\Models\VillageCashAccount;
 use App\Models\VillageCashLand;
 use App\Models\VillageFinanceTransaction;
 use App\Models\VillageHeadDecision;
+use App\Models\VillageInfrastructure;
 use App\Models\VillageInventory;
 use App\Models\VillageLandDispute;
 use App\Models\VillageLandParcel;
 use App\Models\VillageOfficialAssignment;
+use App\Models\VillageOrganization;
 use App\Models\VillageRegisterEntry;
 use App\Models\VillageRegulation;
 use App\Models\VillageRevenueBill;
 use App\Models\VillageRevenuePayment;
 use App\Models\VillageTaxObject;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
  * Menyusun data laporan lengkap Profil Desa & Kelurahan (mengacu pada cakupan data Prodeskel)
- * langsung dari basis data operasional desa.
+ * langsung dari seluruh modul basis data operasional desa.
  */
 class VillageProfileReportBuilder
 {
@@ -98,18 +102,23 @@ class VillageProfileReportBuilder
         $hamlets = Hamlet::where('village_id', $village->id)->where('is_active', true)->orderBy('name')->get(['id', 'name']);
         $hamletIds = $hamlets->pluck('id');
 
-        $rwCount = $hamletIds->isNotEmpty()
-            ? CommunityUnit::whereIn('hamlet_id', $hamletIds)->where('is_active', true)->count()
-            : 0;
-        $rtCount = $hamletIds->isNotEmpty()
-            ? NeighborhoodUnit::whereIn('hamlet_id', $hamletIds)->where('is_active', true)->count()
-            : 0;
+        $rwByHamlet = $hamletIds->isNotEmpty()
+            ? CommunityUnit::whereIn('hamlet_id', $hamletIds)->where('is_active', true)->selectRaw('hamlet_id, COUNT(*) as total')->groupBy('hamlet_id')->pluck('total', 'hamlet_id')
+            : collect();
+        $rtByHamlet = $hamletIds->isNotEmpty()
+            ? NeighborhoodUnit::whereIn('hamlet_id', $hamletIds)->where('is_active', true)->selectRaw('hamlet_id, COUNT(*) as total')->groupBy('hamlet_id')->pluck('total', 'hamlet_id')
+            : collect();
 
         return [
             'hamlet_count' => $hamlets->count(),
-            'rw_count' => $rwCount,
-            'rt_count' => $rtCount,
+            'rw_count' => (int) $rwByHamlet->sum(),
+            'rt_count' => (int) $rtByHamlet->sum(),
             'hamlets' => $hamlets->pluck('name')->all(),
+            'hamlet_rows' => $hamlets->map(fn ($h) => [
+                'name' => $h->name,
+                'rw_count' => (int) ($rwByHamlet[$h->id] ?? 0),
+                'rt_count' => (int) ($rtByHamlet[$h->id] ?? 0),
+            ])->all(),
             'area_km2' => $this->areaInKm2($areaSize, $areaUnit),
         ];
     }
@@ -121,46 +130,46 @@ class VillageProfileReportBuilder
             ->selectRaw('owner_type, COUNT(*) as total, COALESCE(SUM(total_area_sqm), 0) as area_sqm')
             ->groupBy('owner_type')
             ->get()
-            ->keyBy('owner_type');
+            ->mapWithKeys(fn ($row) => [$row->owner_type => [
+                'count' => (int) $row->total,
+                'area_ha' => round(((float) $row->area_sqm) / 10000, 4),
+            ]])
+            ->all();
 
         $byCert = (clone $parcels)
             ->selectRaw('COALESCE(certification_status, "BELUM_TERDATA") as status, COUNT(*) as total, COALESCE(SUM(total_area_sqm), 0) as area_sqm')
             ->groupBy('status')
-            ->pluck('total', 'status')
+            ->get()
+            ->mapWithKeys(fn ($row) => [$row->status => [
+                'count' => (int) $row->total,
+                'area_ha' => round(((float) $row->area_sqm) / 10000, 4),
+            ]])
             ->all();
 
-        $cashLand = VillageCashLand::where('village_id', $villageId)
-            ->selectRaw('
-                COUNT(*) as total_records,
-                COALESCE(SUM(area_sqm), 0) as total_sqm,
-                COALESCE(SUM(rice_field_sqm), 0) as rice_field_sqm,
-                COALESCE(SUM(dry_field_sqm), 0) as dry_field_sqm,
-                COALESCE(SUM(garden_sqm), 0) as garden_sqm,
-                COALESCE(SUM(pond_sqm), 0) as pond_sqm,
-                COALESCE(SUM(dry_land_sqm), 0) as dry_land_sqm
-            ')
-            ->first();
-
+        $cashLands = VillageCashLand::where('village_id', $villageId)->get();
         $disputesOpen = VillageLandDispute::where('village_id', $villageId)->whereNotIn('status', ['CLOSED', 'RESOLVED', 'SELESAI'])->count();
         $disputesTotal = VillageLandDispute::where('village_id', $villageId)->count();
 
         return [
             'total_parcels' => (clone $parcels)->count(),
             'total_area_ha' => round(((float) (clone $parcels)->sum('total_area_sqm')) / 10000, 4),
-            'by_owner' => $byOwner->map(fn ($row) => [
-                'count' => (int) $row->total,
-                'area_ha' => round(((float) $row->area_sqm) / 10000, 4),
-            ])->all(),
+            'by_owner' => $byOwner,
             'by_certification' => $byCert,
             'cash_land' => [
-                'count' => (int) ($cashLand?->total_records ?? 0),
-                'total_ha' => round(((float) ($cashLand?->total_sqm ?? 0)) / 10000, 4),
-                'rice_field_ha' => round(((float) ($cashLand?->rice_field_sqm ?? 0)) / 10000, 4),
-                'dry_field_ha' => round(((float) ($cashLand?->dry_field_sqm ?? 0)) / 10000, 4),
-                'garden_ha' => round(((float) ($cashLand?->garden_sqm ?? 0)) / 10000, 4),
-                'pond_ha' => round(((float) ($cashLand?->pond_sqm ?? 0)) / 10000, 4),
-                'dry_land_ha' => round(((float) ($cashLand?->dry_land_sqm ?? 0)) / 10000, 4),
+                'count' => $cashLands->count(),
+                'total_ha' => round(((float) $cashLands->sum('area_sqm')) / 10000, 4),
+                'rice_field_ha' => round(((float) $cashLands->sum('rice_field_sqm')) / 10000, 4),
+                'dry_field_ha' => round(((float) $cashLands->sum('dry_field_sqm')) / 10000, 4),
+                'garden_ha' => round(((float) $cashLands->sum('garden_sqm')) / 10000, 4),
+                'pond_ha' => round(((float) $cashLands->sum('pond_sqm')) / 10000, 4),
+                'dry_land_ha' => round(((float) $cashLands->sum('dry_land_sqm')) / 10000, 4),
             ],
+            'cash_land_rows' => $cashLands->map(fn ($c) => [
+                'origin' => $c->origin_type ?: '—',
+                'document' => trim(($c->document_type ?: '').' '.($c->document_number ?: '')) ?: '—',
+                'land_use' => $c->land_use ?: ($c->land_use_other ?: '—'),
+                'area_ha' => round(((float) $c->area_sqm) / 10000, 4),
+            ])->all(),
             'disputes_total' => $disputesTotal,
             'disputes_open' => $disputesOpen,
         ];
@@ -169,11 +178,10 @@ class VillageProfileReportBuilder
     private function agriculture(int $villageId): array
     {
         $farmersCount = AgricultureFarmer::where('village_id', $villageId)->where('is_active', true)->count();
-        $landsQuery = AgricultureLand::where('village_id', $villageId);
-        $landCount = (clone $landsQuery)->count();
-        $landAreaHa = round(((float) (clone $landsQuery)->sum('area_sqm')) / 10000, 2);
+        $lands = AgricultureLand::where('village_id', $villageId)->get(['id', 'name', 'area_sqm', 'soil_type', 'irrigation_type']);
+        $landAreaHa = round(((float) $lands->sum('area_sqm')) / 10000, 2);
 
-        $cultivationIds = AgricultureCultivation::whereIn('agriculture_land_id', (clone $landsQuery)->select('id'))->pluck('id');
+        $cultivationIds = AgricultureCultivation::whereIn('agriculture_land_id', $lands->pluck('id'))->pluck('id');
         $harvests = AgricultureHarvest::query()
             ->join('agriculture_cultivations', 'agriculture_cultivations.id', '=', 'agriculture_harvests.agriculture_cultivation_id')
             ->join('agriculture_commodities', 'agriculture_commodities.id', '=', 'agriculture_cultivations.agriculture_commodity_id')
@@ -181,13 +189,15 @@ class VillageProfileReportBuilder
             ->selectRaw('agriculture_commodities.name as commodity, agriculture_harvests.unit, COALESCE(SUM(agriculture_harvests.quantity), 0) as total_qty')
             ->groupBy('agriculture_commodities.name', 'agriculture_harvests.unit')
             ->orderByDesc('total_qty')
-            ->limit(15)
             ->get();
 
         return [
             'farmers_count' => $farmersCount,
-            'lands_count' => $landCount,
+            'lands_count' => $lands->count(),
             'land_area_ha' => $landAreaHa,
+            'by_irrigation' => $lands->groupBy(fn ($l) => $l->irrigation_type ?: 'Belum Diisi')
+                ->map(fn ($grp) => ['count' => $grp->count(), 'area_ha' => round(((float) $grp->sum('area_sqm')) / 10000, 2)])
+                ->all(),
             'cultivations_count' => $cultivationIds->count(),
             'harvests' => $harvests->map(fn ($r) => [
                 'commodity' => $r->commodity,
@@ -200,8 +210,8 @@ class VillageProfileReportBuilder
     private function fishery(int $villageId): array
     {
         $actorsCount = FisheryActor::where('village_id', $villageId)->where('is_active', true)->count();
-        $vesselsCount = FisheryVessel::where('village_id', $villageId)->count();
-        $facilitiesCount = FisheryFacility::where('village_id', $villageId)->count();
+        $vessels = FisheryVessel::where('village_id', $villageId)->get(['name', 'type', 'gross_tonnage', 'status']);
+        $facilities = FisheryFacility::where('village_id', $villageId)->get(['name', 'type', 'area_sqm', 'capacity', 'status']);
 
         $captureKg = (float) FisheryCaptureRecord::query()
             ->join('fishery_capture_trips', 'fishery_capture_trips.id', '=', 'fishery_capture_records.fishery_capture_trip_id')
@@ -215,8 +225,20 @@ class VillageProfileReportBuilder
 
         return [
             'actors_count' => $actorsCount,
-            'vessels_count' => $vesselsCount,
-            'facilities_count' => $facilitiesCount,
+            'vessels_count' => $vessels->count(),
+            'vessels' => $vessels->map(fn ($v) => [
+                'name' => $v->name,
+                'type' => $v->type ?: '—',
+                'gt' => $v->gross_tonnage,
+                'status' => $v->status ?: '—',
+            ])->all(),
+            'facilities_count' => $facilities->count(),
+            'facilities' => $facilities->map(fn ($f) => [
+                'name' => $f->name,
+                'type' => $f->type ?: '—',
+                'area_sqm' => (float) ($f->area_sqm ?? 0),
+                'status' => $f->status ?: '—',
+            ])->all(),
             'capture_kg' => round($captureKg, 2),
             'culture_kg' => round($cultureKg, 2),
         ];
@@ -226,20 +248,37 @@ class VillageProfileReportBuilder
     {
         $residents = Resident::where('village_id', $villageId)
             ->where(fn ($q) => $q->whereNull('life_status')->orWhere('life_status', '!=', 'DECEASED'))
-            ->get(['id', 'gender', 'birth_date', 'religion', 'marital_status', 'occupation', 'education', 'citizenship', 'has_disability']);
+            ->get([
+                'id', 'gender', 'birth_date', 'religion', 'marital_status', 'occupation',
+                'education', 'citizenship', 'has_disability', 'blood_type', 'resident_status',
+                'employment_status', 'bpjs_status', 'literacy_code',
+            ]);
 
-        $male = $residents->where('gender', 'L')->count();
-        $female = $residents->where('gender', 'P')->count();
+        $isFemale = fn (?string $gender): bool => in_array(strtoupper(trim((string) $gender)), ['P', 'FEMALE', 'PEREMPUAN'], true);
+
+        $female = $residents->filter(fn ($r) => $isFemale($r->gender))->count();
+        $male = $residents->count() - $female;
         $total = $residents->count();
         $kkCount = FamilyCard::where('village_id', $villageId)->count();
         $areaKm2 = $this->areaInKm2($areaSize, $areaUnit);
 
         $ageBrackets = [
-            '0–4 Tahun (Balita)' => ['L' => 0, 'P' => 0],
-            '5–14 Tahun (Anak/Sekolah)' => ['L' => 0, 'P' => 0],
-            '15–24 Tahun (Pemuda)' => ['L' => 0, 'P' => 0],
-            '25–54 Tahun (Produktif)' => ['L' => 0, 'P' => 0],
-            '55+ Tahun (Lansia)' => ['L' => 0, 'P' => 0],
+            '0–4 Tahun' => ['L' => 0, 'P' => 0],
+            '5–9 Tahun' => ['L' => 0, 'P' => 0],
+            '10–14 Tahun' => ['L' => 0, 'P' => 0],
+            '15–19 Tahun' => ['L' => 0, 'P' => 0],
+            '20–24 Tahun' => ['L' => 0, 'P' => 0],
+            '25–29 Tahun' => ['L' => 0, 'P' => 0],
+            '30–34 Tahun' => ['L' => 0, 'P' => 0],
+            '35–39 Tahun' => ['L' => 0, 'P' => 0],
+            '40–44 Tahun' => ['L' => 0, 'P' => 0],
+            '45–49 Tahun' => ['L' => 0, 'P' => 0],
+            '50–54 Tahun' => ['L' => 0, 'P' => 0],
+            '55–59 Tahun' => ['L' => 0, 'P' => 0],
+            '60–64 Tahun' => ['L' => 0, 'P' => 0],
+            '65–69 Tahun' => ['L' => 0, 'P' => 0],
+            '70–74 Tahun' => ['L' => 0, 'P' => 0],
+            '75+ Tahun' => ['L' => 0, 'P' => 0],
         ];
 
         $now = Carbon::now();
@@ -247,27 +286,35 @@ class VillageProfileReportBuilder
             if (! $r->birth_date) {
                 continue;
             }
-            $age = Carbon::parse($r->birth_date)->diffInYears($now);
-            $g = $r->gender === 'P' ? 'P' : 'L';
-            if ($age <= 4) {
-                $ageBrackets['0–4 Tahun (Balita)'][$g]++;
-            } elseif ($age <= 14) {
-                $ageBrackets['5–14 Tahun (Anak/Sekolah)'][$g]++;
-            } elseif ($age <= 24) {
-                $ageBrackets['15–24 Tahun (Pemuda)'][$g]++;
-            } elseif ($age <= 54) {
-                $ageBrackets['25–54 Tahun (Produktif)'][$g]++;
-            } else {
-                $ageBrackets['55+ Tahun (Lansia)'][$g]++;
-            }
+            $age = (int) Carbon::parse($r->birth_date)->diffInYears($now);
+            $g = $isFemale($r->gender) ? 'P' : 'L';
+            $key = match (true) {
+                $age <= 4 => '0–4 Tahun',
+                $age <= 9 => '5–9 Tahun',
+                $age <= 14 => '10–14 Tahun',
+                $age <= 19 => '15–19 Tahun',
+                $age <= 24 => '20–24 Tahun',
+                $age <= 29 => '25–29 Tahun',
+                $age <= 34 => '30–34 Tahun',
+                $age <= 39 => '35–39 Tahun',
+                $age <= 44 => '40–44 Tahun',
+                $age <= 49 => '45–49 Tahun',
+                $age <= 54 => '50–54 Tahun',
+                $age <= 59 => '55–59 Tahun',
+                $age <= 64 => '60–64 Tahun',
+                $age <= 69 => '65–69 Tahun',
+                $age <= 74 => '70–74 Tahun',
+                default => '75+ Tahun',
+            };
+            $ageBrackets[$key][$g]++;
         }
 
-        $groupGender = function (string $field, string $fallback = 'Tidak Tercatat') use ($residents): array {
+        $groupGender = function (string $field, string $fallback = 'Tidak Tercatat') use ($residents, $isFemale): array {
             $rows = [];
             foreach ($residents as $r) {
                 $label = trim((string) ($r->{$field} ?? '')) ?: $fallback;
                 $rows[$label] ??= ['label' => $label, 'L' => 0, 'P' => 0, 'total' => 0];
-                $g = $r->gender === 'P' ? 'P' : 'L';
+                $g = $isFemale($r->gender) ? 'P' : 'L';
                 $rows[$label][$g]++;
                 $rows[$label]['total']++;
             }
@@ -276,7 +323,11 @@ class VillageProfileReportBuilder
             return array_values($rows);
         };
 
-        $specialCount = SpecialPopulationRecord::whereIn('resident_id', $residents->pluck('id'))->count();
+        $specialByCategory = SpecialPopulationRecord::whereIn('resident_id', $residents->pluck('id'))
+            ->selectRaw('category, COUNT(*) as total')
+            ->groupBy('category')
+            ->pluck('total', 'category')
+            ->all();
 
         return [
             'male' => $male,
@@ -285,13 +336,18 @@ class VillageProfileReportBuilder
             'kk_count' => $kkCount,
             'density_per_km2' => $areaKm2 > 0 ? round($total / $areaKm2, 2) : null,
             'disability_count' => $residents->where('has_disability', true)->count(),
-            'special_population_count' => $specialCount,
+            'special_population_count' => array_sum($specialByCategory),
+            'special_by_category' => $specialByCategory,
             'age_brackets' => $ageBrackets,
             'by_education' => $groupGender('education', 'Belum/Tidak Sekolah'),
-            'by_occupation' => array_slice($groupGender('occupation', 'Belum/Tidak Bekerja'), 0, 20),
+            'by_occupation' => $groupGender('occupation', 'Belum/Tidak Bekerja'),
             'by_religion' => $groupGender('religion'),
             'by_citizenship' => $groupGender('citizenship', 'WNI'),
             'by_marital_status' => $groupGender('marital_status'),
+            'by_blood_type' => $groupGender('blood_type', 'Belum Diketahui'),
+            'by_resident_status' => $groupGender('resident_status', 'Tetap'),
+            'by_employment_status' => $groupGender('employment_status', 'Belum Tercatat'),
+            'by_bpjs_status' => $groupGender('bpjs_status', 'Belum Tercatat'),
         ];
     }
 
@@ -312,6 +368,12 @@ class VillageProfileReportBuilder
 
         $pemdes = $officials->reject(fn ($item) => $bpd->contains('id', $item->id))->values();
 
+        $organizations = VillageOrganization::where('village_id', $villageId)
+            ->where('is_active', true)
+            ->orderBy('type')
+            ->orderBy('name')
+            ->get(['name', 'type', 'legal_basis_number']);
+
         return [
             'pemdes_count' => $pemdes->count(),
             'pemdes' => $pemdes->map(fn ($o) => [
@@ -327,28 +389,35 @@ class VillageProfileReportBuilder
                 'position' => $o->position_name ?: ($o->position?->name ?? 'Anggota BPD'),
                 'education' => $o->last_education ?: '—',
             ])->all(),
+            'organizations_count' => $organizations->count(),
+            'organizations' => $organizations->map(fn ($org) => [
+                'name' => $org->name,
+                'type' => $org->type ?: 'Lembaga Desa',
+                'legal_basis' => $org->legal_basis_number ?: '—',
+            ])->all(),
         ];
     }
 
     private function economy(int $villageId): array
     {
-        $bumdes = Bumdes::withCount('units')->where('village_id', $villageId)->get();
-        $umkm = UmkmBusiness::where('village_id', $villageId)
-            ->selectRaw('COALESCE(scale, "MIKRO") as scale, COUNT(*) as total')
-            ->groupBy('scale')
-            ->pluck('total', 'scale')
-            ->all();
+        $bumdes = Bumdes::with('units:id,bumdes_id,name,business_type,is_active')->where('village_id', $villageId)->get();
+        $umkmRows = UmkmBusiness::with('category:id,name')->where('village_id', $villageId)->get(['name', 'scale', 'business_category_id', 'operational_status']);
+
+        $umkmByScale = $umkmRows->groupBy(fn ($u) => $u->scale ?: 'MIKRO')->map->count()->all();
+        $umkmByCategory = $umkmRows->groupBy(fn ($u) => $u->category?->name ?: 'Lainnya')->map->count()->all();
 
         return [
             'bumdes_count' => $bumdes->count(),
             'bumdes_list' => $bumdes->map(fn ($b) => [
                 'name' => $b->name,
                 'status' => $b->status,
-                'units_count' => (int) ($b->units_count ?? 0),
+                'units_count' => $b->units->count(),
+                'units_names' => $b->units->pluck('name')->implode(', ') ?: '—',
                 'legal_basis' => $b->legal_basis_number ?: '—',
             ])->all(),
-            'umkm_total' => array_sum($umkm),
-            'umkm_by_scale' => $umkm,
+            'umkm_total' => $umkmRows->count(),
+            'umkm_by_scale' => $umkmByScale,
+            'umkm_by_category' => $umkmByCategory,
         ];
     }
 
@@ -362,16 +431,26 @@ class VillageProfileReportBuilder
             ? FamilyPlanningRecord::whereIn('family_card_id', $familyCardIds)->get()
             : collect();
 
-        $tourism = TourismDestination::where('village_id', $villageId)->get(['id', 'name', 'operational_status']);
+        $kbMethods = $kbRecords->where('is_acceptor', true)
+            ->groupBy(fn ($k) => $k->contraceptive_type ?: 'Tidak Tercatat')
+            ->map->count()
+            ->all();
+
+        $tourism = TourismDestination::where('village_id', $villageId)->get(['id', 'name', 'operational_status', 'address']);
         $attractionsCount = $tourism->isNotEmpty()
             ? TourismAttraction::whereIn('tourism_destination_id', $tourism->pluck('id'))->count()
             : 0;
 
-        $assetsCount = VillageAsset::where('village_id', $villageId)->count();
-        $assetsValue = (float) VillageAsset::where('village_id', $villageId)->sum('acquisition_value');
+        $assets = VillageAsset::with('category:id,name')->where('village_id', $villageId)->get(['asset_category_id', 'acquisition_value', 'condition']);
         $inventories = VillageInventory::where('village_id', $villageId)->get(['item_type', 'ending_good_qty', 'ending_damaged_qty']);
 
-        $outOfSchoolCount = OutOfSchoolChild::where('village_id', $villageId)->count();
+        $outOfSchool = OutOfSchoolChild::where('village_id', $villageId)->get(['education_level', 'category']);
+        $stuntingCount = StuntingRecord::where('village_id', $villageId)->count();
+        $infrastructures = VillageInfrastructure::where('village_id', $villageId)
+            ->orderBy('category_group')
+            ->orderBy('sub_category')
+            ->orderBy('name')
+            ->get();
 
         return [
             'health_facilities_count' => $healthFacilities->count(),
@@ -384,15 +463,34 @@ class VillageProfileReportBuilder
                 'beds' => (int) $f->bed_count,
             ])->all(),
             'health_programs_count' => $healthProgramsCount,
+            'stunting_records_count' => $stuntingCount,
             'kb_pus_count' => $kbRecords->where('is_pus', true)->count(),
             'kb_acceptor_count' => $kbRecords->where('is_acceptor', true)->count(),
-            'out_of_school_count' => $outOfSchoolCount,
+            'kb_methods' => $kbMethods,
+            'out_of_school_count' => $outOfSchool->count(),
+            'out_of_school_by_level' => $outOfSchool->groupBy(fn ($o) => $o->education_level ?: 'Belum Tercatat')->map->count()->all(),
             'tourism_count' => $tourism->count(),
+            'tourism_list' => $tourism->map(fn ($t) => ['name' => $t->name, 'status' => $t->operational_status ?: '—', 'address' => $t->address ?: '—'])->all(),
             'tourism_attractions_count' => $attractionsCount,
-            'assets_count' => $assetsCount,
-            'assets_value' => $assetsValue,
+            'assets_count' => $assets->count(),
+            'assets_value' => (float) $assets->sum('acquisition_value'),
             'inventories_good_qty' => (int) $inventories->sum('ending_good_qty'),
             'inventories_damaged_qty' => (int) $inventories->sum('ending_damaged_qty'),
+            'inventory_rows' => $inventories->map(fn ($inv) => [
+                'item_type' => $inv->item_type,
+                'good' => (int) $inv->ending_good_qty,
+                'damaged' => (int) $inv->ending_damaged_qty,
+            ])->all(),
+            'infrastructures_count' => $infrastructures->count(),
+            'infrastructures' => $infrastructures->map(fn ($inf) => [
+                'sub_category' => $inf->sub_category,
+                'name' => $inf->name,
+                'good_qty' => (float) $inf->good_qty,
+                'damaged_qty' => (float) $inf->damaged_qty,
+                'unit' => $inf->unit,
+                'condition' => VillageInfrastructureCatalog::CONDITIONS[$inf->condition_status] ?? $inf->condition_status,
+                'ownership' => $inf->ownership ?: '—',
+            ])->all(),
         ];
     }
 
@@ -403,21 +501,32 @@ class VillageProfileReportBuilder
             ->whereHas('fiscalYear', fn ($q) => $q->where('year', $year))
             ->first();
 
-        $budgetByType = ['REVENUE' => 0.0, 'EXPENDITURE' => 0.0, 'FINANCING' => 0.0];
+        $budgetByType = ['RECEIPT' => 0.0, 'EXPENSE' => 0.0, 'FINANCING' => 0.0];
+        $budgetLines = [];
         if ($budget) {
-            $lines = DB::table('village_budget_lines')
+            $rows = DB::table('village_budget_lines')
                 ->join('finance_account_codes', 'finance_account_codes.id', '=', 'village_budget_lines.finance_account_code_id')
                 ->where('village_budget_lines.village_budget_id', $budget->id)
-                ->selectRaw('finance_account_codes.type as type, COALESCE(SUM(village_budget_lines.amount), 0) as total')
-                ->groupBy('finance_account_codes.type')
-                ->pluck('total', 'type')
-                ->all();
-            foreach ($lines as $type => $total) {
-                $budgetByType[$type] = (float) $total;
+                ->selectRaw('finance_account_codes.code, finance_account_codes.name, finance_account_codes.type, village_budget_lines.amount')
+                ->orderBy('finance_account_codes.code')
+                ->get();
+            foreach ($rows as $row) {
+                $key = match (strtoupper((string) $row->type)) {
+                    'REVENUE', 'RECEIPT' => 'RECEIPT',
+                    'EXPENDITURE', 'EXPENSE' => 'EXPENSE',
+                    default => (string) $row->type,
+                };
+                $budgetByType[$key] = ($budgetByType[$key] ?? 0.0) + (float) $row->amount;
+                $budgetLines[] = [
+                    'code' => $row->code,
+                    'name' => $row->name,
+                    'type' => $key === 'RECEIPT' ? 'Pendapatan' : ($key === 'EXPENSE' ? 'Belanja' : $key),
+                    'amount' => (float) $row->amount,
+                ];
             }
         }
 
-        $cashAccountsCount = VillageCashAccount::where('village_id', $villageId)->where('is_active', true)->count();
+        $cashAccounts = VillageCashAccount::where('village_id', $villageId)->where('is_active', true)->get(['name', 'type', 'bank_name', 'account_number']);
         $transactionsCount = VillageFinanceTransaction::where('village_id', $villageId)->count();
 
         $taxObjectsCount = VillageTaxObject::where('village_id', $villageId)->count();
@@ -432,9 +541,16 @@ class VillageProfileReportBuilder
         return [
             'has_budget' => $budget !== null,
             'budget_status' => $budget?->status ?? 'BELUM_DISUSUN',
-            'budget_revenue' => $budgetByType['REVENUE'],
-            'budget_expenditure' => $budgetByType['EXPENDITURE'],
-            'cash_accounts_count' => $cashAccountsCount,
+            'budget_revenue' => $budgetByType['RECEIPT'],
+            'budget_expenditure' => $budgetByType['EXPENSE'],
+            'budget_lines' => $budgetLines,
+            'cash_accounts_count' => $cashAccounts->count(),
+            'cash_accounts' => $cashAccounts->map(fn ($a) => [
+                'name' => $a->name,
+                'type' => $a->type,
+                'bank' => $a->bank_name ?: 'Kas Tunai',
+                'number' => $a->account_number ?: '—',
+            ])->all(),
             'transactions_count' => $transactionsCount,
             'tax_objects_count' => $taxObjectsCount,
             'tax_bills_amount' => $taxBillsAmount,
@@ -451,6 +567,20 @@ class VillageProfileReportBuilder
             ->pluck('total', 'book_code')
             ->all();
 
+        $booksChecklist = [];
+        foreach (VillageRegisterCatalog::groups() as $group) {
+            foreach ($group['books'] as $code => $meta) {
+                $cnt = (int) ($registerCounts[$code] ?? 0);
+                $booksChecklist[] = [
+                    'group' => $group['name'],
+                    'code' => $meta['code'] ?? $code,
+                    'label' => $meta['label'],
+                    'count' => $cnt,
+                    'filled' => $cnt > 0,
+                ];
+            }
+        }
+
         return [
             'regulations_count' => VillageRegulation::where('village_id', $villageId)->count(),
             'decisions_count' => VillageHeadDecision::where('village_id', $villageId)->count(),
@@ -460,6 +590,7 @@ class VillageProfileReportBuilder
             'complaints_count' => Complaint::where('village_id', $villageId)->count(),
             'register_entries_total' => array_sum($registerCounts),
             'register_books_filled' => count($registerCounts),
+            'books_checklist' => $booksChecklist,
         ];
     }
 
@@ -470,9 +601,12 @@ class VillageProfileReportBuilder
             ? FamilySocioeconomicProfile::whereIn('family_card_id', $familyCardIds)->get()
             : collect();
 
-        $byWelfare = $profiles->groupBy(fn ($p) => $p->welfare_category ?: 'Belum Diklasifikasi')
-            ->map->count()
-            ->all();
+        $tally = function (Collection $items, string $field, string $fallback = 'Belum Tercatat'): array {
+            return $items->groupBy(fn ($p) => trim((string) ($p->{$field} ?? '')) ?: $fallback)
+                ->map->count()
+                ->sortDesc()
+                ->all();
+        };
 
         $programs = SocialAssistanceProgram::where('village_id', $villageId)->get(['id', 'name', 'category', 'status']);
         $distributionsValue = (float) SocialAssistanceDistribution::query()
@@ -484,8 +618,17 @@ class VillageProfileReportBuilder
 
         return [
             'assessed_families_count' => $profiles->count(),
-            'by_welfare_category' => $byWelfare,
+            'by_welfare_category' => $tally($profiles, 'welfare_category', 'Belum Diklasifikasi'),
+            'by_dwelling_status' => $tally($profiles, 'dwelling_status'),
+            'by_wall_material' => $tally($profiles, 'wall_material'),
+            'by_floor_material' => $tally($profiles, 'floor_material'),
+            'by_roof_material' => $tally($profiles, 'roof_material'),
+            'by_water_source' => $tally($profiles, 'drinking_water_source'),
+            'by_sanitation' => $tally($profiles, 'sanitation'),
+            'by_electricity' => $tally($profiles, 'electricity_source'),
+            'by_cooking_fuel' => $tally($profiles, 'cooking_fuel'),
             'programs_count' => $programs->count(),
+            'programs' => $programs->map(fn ($p) => ['name' => $p->name, 'category' => $p->category ?: '—', 'status' => $p->status ?: '—'])->all(),
             'distributions_value' => $distributionsValue,
         ];
     }

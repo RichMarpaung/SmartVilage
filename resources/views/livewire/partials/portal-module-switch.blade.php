@@ -134,6 +134,8 @@
     <livewire:citizen-registration-review />
 @elseif (str_starts_with($activePage, 'user_'))
     <livewire:user-management :section="$activePage" :key="$activePage" />
+@elseif (in_array($activePage, ['prodeskel_infra_transport', 'prodeskel_infra_utilities', 'prodeskel_infra_public'], true))
+    <livewire:village-infrastructure-manager :section="$activePage" :key="$activePage" />
 @elseif (\App\Support\ProdeskelSections::find($activePage) !== null)
     @include('livewire.partials.prodeskel-placeholder')
 @endif
