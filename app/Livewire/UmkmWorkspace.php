@@ -544,7 +544,7 @@ class UmkmWorkspace extends Component
             'form.business_type' => ['required', Rule::in(['GOODS', 'SERVICE', 'MIXED'])],
             'form.established_year' => ['nullable', 'integer', 'between:1900,'.now()->year],
             'form.scale' => ['required', Rule::in(['MICRO', 'SMALL', 'MEDIUM'])],
-            'form.scale_effective_on' => ['required', 'date', 'before_or_equal:today'],
+            'form.scale_effective_on' => ['required', 'date', 'before_or_equal:'.LocalTime::now()->toDateString()],
             'form.scale_basis' => ['required', 'string', 'max:2000'],
             'form.address' => ['required', 'string', 'max:2000'],
             'form.latitude' => ['nullable', 'numeric', 'between:-90,90'],

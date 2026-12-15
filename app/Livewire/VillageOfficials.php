@@ -11,12 +11,15 @@ use App\Models\Hamlet;
 use App\Models\NeighborhoodUnit;
 use App\Models\Position;
 use App\Models\Resident;
+use App\Models\Role;
 use App\Models\User;
 use App\Models\Village;
 use App\Models\VillageOfficialAssignment;
 use App\Support\AdministrationScope;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Livewire\Component;
@@ -28,6 +31,8 @@ class VillageOfficials extends Component
     use WithFileUploads;
 
     public string $mode = 'organization';
+
+    public string $scopeTab = 'officials';
 
     public string $search = '';
 
@@ -59,11 +64,16 @@ class VillageOfficials extends Component
 
     public $importFile = null;
 
-    public function mount(string $mode = 'organization'): void
+    public bool $accountModalOpen = false;
+
+    public array $accountForm = [];
+
+    public function mount(string $mode = 'organization', string $scopeTab = 'officials'): void
     {
         abort_unless(in_array($mode, ['organization', 'register'], true), 404);
         abort_unless($this->canViewOfficials(), 403);
         $this->mode = $mode;
+        $this->scopeTab = in_array($scopeTab, ['officials', 'bpd', 'history'], true) ? $scopeTab : 'officials';
 
         if ($this->user()->scope_type === 'village') {
             $village = Village::query()->find($this->user()->scope_id);
@@ -238,7 +248,21 @@ class VillageOfficials extends Component
     {
         $this->scopedAssignments()->where('uid', $uid)->firstOrFail();
         $this->detailUid = $uid;
+        $this->formOpen = false;
+        $this->accountModalOpen = false;
         $this->notice = null;
+    }
+
+    public function closeDetail(): void
+    {
+        $this->detailUid = null;
+    }
+
+    public function closeForm(): void
+    {
+        $this->formOpen = false;
+        $this->editingUid = null;
+        $this->resetValidation();
     }
 
     public function activateAccess(string $uid, ManageOfficialAccess $access): void
@@ -293,6 +317,70 @@ class VillageOfficials extends Component
         $this->page = 1;
     }
 
+    public function openAccountModal(string $uid): void
+    {
+        abort_unless($this->canManageOfficialAccounts(), 403);
+        $official = $this->scopedAssignments()->with(['position', 'resident.user'])->where('uid', $uid)->firstOrFail();
+
+        $positionCode = $official->position?->code;
+        $matchingRole = $positionCode ? Role::query()->where('code', $positionCode)->first() : null;
+        $defaultRoleCode = $matchingRole?->code ?? 'operator_desa';
+
+        $slug = Str::of($official->official_name)->lower()->replaceMatches('/[^a-z0-9]+/', '_')->trim('_')->limit(20, '')->toString();
+        $villageSlug = Str::of(Village::query()->whereKey($official->village_id)->value('name') ?? 'desa')->lower()->replaceMatches('/[^a-z0-9]+/', '')->limit(10, '')->toString();
+        $suggestedUsername = ($slug ?: 'aparat').'_'.($villageSlug ?: 'desa');
+        $suffix = 1;
+        while (User::query()->where('username', $suggestedUsername)->exists()) {
+            $suggestedUsername = ($slug ?: 'aparat').'_'.$suffix++;
+        }
+
+        $this->accountForm = [
+            'assignment_uid' => $official->uid,
+            'name' => $official->official_name,
+            'username' => $suggestedUsername,
+            'email' => str_replace('_', '.', $suggestedUsername).'@smartvillage.local',
+            'password' => '',
+            'role_code' => $defaultRoleCode,
+        ];
+        $this->accountModalOpen = true;
+        $this->resetValidation();
+    }
+
+    public function createOfficialAccount(): void
+    {
+        abort_unless($this->canManageOfficialAccounts(), 403);
+        $official = $this->scopedAssignments()->with(['resident.user'])->where('uid', (string) ($this->accountForm['assignment_uid'] ?? ''))->firstOrFail();
+
+        $validated = $this->validate([
+            'accountForm.name' => ['required', 'string', 'max:255'],
+            'accountForm.username' => ['required', 'string', 'min:3', 'max:60', 'alpha_dash', Rule::unique('users', 'username')],
+            'accountForm.email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')],
+            'accountForm.password' => ['required', 'string', 'min:8', 'max:100'],
+            'accountForm.role_code' => ['required', Rule::exists('roles', 'code')],
+        ], [
+            'accountForm.username.unique' => 'Username sudah digunakan.',
+            'accountForm.email.unique' => 'Email sudah digunakan.',
+            'accountForm.password.min' => 'Password minimal 8 karakter.',
+        ])['accountForm'];
+
+        $role = Role::query()->where('code', $validated['role_code'])->firstOrFail();
+        $account = User::query()->create([
+            'name' => $validated['name'],
+            'username' => $validated['username'],
+            'email' => $validated['email'],
+            'password' => Hash::make($validated['password']),
+            'resident_id' => $official->resident_id,
+            'scope_type' => 'village',
+            'scope_id' => $official->village_id,
+            'is_active' => true,
+        ]);
+        $account->roles()->sync([$role->id]);
+
+        $this->accountModalOpen = false;
+        $this->accountForm = [];
+        $this->notice = "Akun login @{$account->username} ({$role->name}) berhasil dibuat untuk {$official->official_name}.";
+    }
+
     public function render(AdministrationScope $scope): View
     {
         $roleAccounts = $this->roleAccounts($scope);
@@ -304,8 +392,12 @@ class VillageOfficials extends Component
                 : null,
             'roleAccounts' => $roleAccounts,
             'positions' => Position::query()->where('is_active', true)
-                ->whereIn('organization_group', ['VILLAGE_GOVERNMENT', 'BPD'])
+                ->when($this->scopeTab === 'bpd', fn (Builder $q) => $q->where('organization_group', 'BPD'))
+                ->when($this->scopeTab === 'officials', fn (Builder $q) => $q->whereIn('organization_group', ['VILLAGE_GOVERNMENT', 'OPERATIONAL']))
+                ->when(! in_array($this->scopeTab, ['bpd', 'officials'], true), fn (Builder $q) => $q->whereIn('organization_group', ['VILLAGE_GOVERNMENT', 'BPD', 'OPERATIONAL']))
                 ->orderBy('sort_order')->orderBy('name')->get(),
+            'roleOptions' => Role::query()->whereIn('code', ['kepala_desa', 'sekretaris_desa', 'kaur_tata_usaha', 'kaur_keuangan', 'kaur_perencanaan', 'kasi_pemerintahan', 'kasi_kesejahteraan', 'kasi_pelayanan', 'kepala_dusun', 'ketua_rw', 'ketua_rt', 'operator_desa'])->orderBy('name')->get(['code', 'name']),
+            'canManageAccounts' => $this->canManageOfficialAccounts(),
             'hamletOptions' => Hamlet::query()->where('village_id', (int) ($this->form['village_id'] ?? 0))->where('is_active', true)->orderBy('name')->get(),
             'communityUnitOptions' => CommunityUnit::query()->whereHas('hamlet', fn (Builder $query) => $query->where('village_id', (int) ($this->form['village_id'] ?? 0)))->with('hamlet')->where('is_active', true)->orderBy('number')->get(),
             'neighborhoodUnitOptions' => NeighborhoodUnit::query()->whereHas('hamlet', fn (Builder $query) => $query->where('village_id', (int) ($this->form['village_id'] ?? 0)))->with(['hamlet', 'communityUnit'])->where('is_active', true)->orderBy('rt')->get(),
@@ -388,9 +480,12 @@ class VillageOfficials extends Component
     private function assignmentQuery(): Builder
     {
         return $this->scopedAssignments()
-            ->with(['village', 'position.parent', 'resident', 'creator', 'updater'])
+            ->with(['village', 'position.parent', 'resident.user', 'creator', 'updater'])
             ->when($this->registerVillageId, fn (Builder $query) => $query->where('village_id', $this->registerVillageId))
             ->when($this->mode === 'organization', fn (Builder $query) => $query->where('status', 'ACTIVE'))
+            ->when($this->mode === 'register' && $this->scopeTab === 'bpd', fn (Builder $query) => $query->whereHas('position', fn (Builder $p) => $p->where('organization_group', 'BPD')))
+            ->when($this->mode === 'register' && $this->scopeTab === 'officials', fn (Builder $query) => $query->whereDoesntHave('position', fn (Builder $p) => $p->where('organization_group', 'BPD')))
+            ->when($this->mode === 'register' && $this->scopeTab === 'history', fn (Builder $query) => $query->where('status', 'ENDED'))
             ->when($this->mode === 'register' && $this->status, fn (Builder $query) => $query->where('status', $this->status))
             ->when($this->search, function (Builder $query): void {
                 $term = '%'.trim($this->search).'%';
@@ -436,16 +531,42 @@ class VillageOfficials extends Component
         }
 
         $positions = Position::query()->where('is_active', true)
-            ->where('organization_group', 'VILLAGE_GOVERNMENT')
-            ->get(['code', 'name', 'sort_order'])->keyBy('code');
+            ->whereIn('organization_group', ['VILLAGE_GOVERNMENT', 'OPERATIONAL'])
+            ->get(['id', 'code', 'name', 'sort_order'])->keyBy('code');
+
+        $activeAssignments = VillageOfficialAssignment::query()
+            ->with('position:id,code,name,sort_order')
+            ->where('village_id', $villageId)
+            ->where('status', 'ACTIVE')
+            ->whereIn('position_id', $positions->pluck('id'))
+            ->orderByDesc('started_at')
+            ->orderByDesc('id')
+            ->get();
+
+        $assignmentsByCode = $activeAssignments->groupBy(fn (VillageOfficialAssignment $a) => $a->position?->code ?? '');
 
         return User::query()->with('roles')
             ->where('scope_type', 'village')->where('scope_id', $villageId)->where('is_active', true)
             ->whereHas('roles', fn (Builder $query) => $query->whereIn('code', $positions->keys()))
             ->get()
-            ->flatMap(fn (User $account) => $account->roles->filter(fn ($role) => $positions->has($role->code))
-                ->map(fn ($role) => ['name' => $account->name, 'position' => $positions->get($role->code)->name, 'sort_order' => $positions->get($role->code)->sort_order]))
-            ->sortBy(fn (array $account) => sprintf('%04d-%s', $account['sort_order'], $account['name']))
+            ->flatMap(function (User $account) use ($positions, $assignmentsByCode) {
+                return $account->roles->filter(fn ($role) => $positions->has($role->code))
+                    ->map(function ($role) use ($account, $positions, $assignmentsByCode) {
+                        $posAssignments = $assignmentsByCode->get($role->code, collect());
+                        $matched = $posAssignments->firstWhere('resident_id', $account->resident_id) ?? $posAssignments->first();
+
+                        return [
+                            'code' => $role->code,
+                            'assignment_uid' => $matched?->uid,
+                            'official_name' => $matched?->official_name,
+                            'username' => $account->username,
+                            'name' => $account->name,
+                            'position' => $positions->get($role->code)->name,
+                            'sort_order' => $positions->get($role->code)->sort_order,
+                        ];
+                    });
+            })
+            ->sortBy(fn (array $card) => sprintf('%04d-%s', $card['sort_order'], $card['name']))
             ->values()->all();
     }
 
@@ -527,5 +648,10 @@ class VillageOfficials extends Component
     private function canManageOfficials(): bool
     {
         return $this->user()->hasPermission('pemerintah_desa.manage') || $this->user()->hasPermission('aparatur_pemerintah_desa.manage');
+    }
+
+    private function canManageOfficialAccounts(): bool
+    {
+        return $this->canManageOfficials() || $this->user()->hasPermission('pengaturan_pengguna.manage');
     }
 }

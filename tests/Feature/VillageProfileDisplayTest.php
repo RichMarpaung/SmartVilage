@@ -47,6 +47,24 @@ class VillageProfileDisplayTest extends TestCase
         }
     }
 
+    public function test_village_profile_print_renders_comprehensive_prodeskel_sections(): void
+    {
+        $this->seed();
+
+        $operator = $this->activate('operator_desa');
+        $village = Village::findOrFail($operator->scope_id);
+
+        $this->get(route('village-profile.print', ['village' => $village->uid]))
+            ->assertOk()
+            ->assertSee('LAPORAN PROFIL DESA DAN KELURAHAN')
+            ->assertSee('I. Potensi Sumber Daya Alam')
+            ->assertSee('II. Potensi Sumber Daya Manusia')
+            ->assertSee('III. Potensi Kelembagaan')
+            ->assertSee('IV. Prasarana, Sarana, Kesehatan')
+            ->assertSee('V. Keuangan Desa, Pajak')
+            ->assertSee('VI. Kesejahteraan Sosial');
+    }
+
     private function activate(string $code): User
     {
         $user = User::where('username', $code)->firstOrFail();

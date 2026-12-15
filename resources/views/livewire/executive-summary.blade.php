@@ -223,7 +223,7 @@
                                 <p class="mt-0.5 text-xs text-stone-600">{{ $alertDesc }}</p>
                             </div>
                             <div class="shrink-0 sm:text-right">
-                                <a href="{{ route('dashboard', ['page' => $alert['page']]) }}"
+                                <a href="{{ \App\Support\PortalPages::url($alert['page']) }}"
                                    class="inline-flex items-center gap-1.5 rounded-xl bg-stone-900 px-3.5 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-emerald-700">
                                     {{ $alertAction }} →
                                 </a>
@@ -338,7 +338,7 @@
             {{-- Baris 1: 6 Kartu KPI Utama --}}
             <div class="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6">
                 @foreach($kpis as $kpi)
-                    <a href="{{ route('dashboard', ['page' => $kpi['page']]) }}"
+                    <a href="{{ \App\Support\PortalPages::url($kpi['page']) }}"
                        class="group flex items-center gap-3.5 rounded-[1.4rem] border border-emerald-100/70 bg-white/95 p-4 shadow-md shadow-emerald-950/5 transition hover:-translate-y-0.5 hover:border-emerald-300 hover:shadow-lg">
                         <span class="grid h-12 w-12 shrink-0 place-items-center rounded-2xl ring-1 {{ $kpiTones[$kpi['tone']] ?? $kpiTones['emerald'] }}">
                             <x-icon :name="$kpi['icon']" class="h-6 w-6" />
@@ -367,7 +367,7 @@
                                     <p class="text-xs text-stone-400">Saat ini · Komposisi & verifikasi</p>
                                 </div>
                             </div>
-                            <a href="{{ route('dashboard', ['page' => 'population_residents']) }}" class="text-xs font-bold text-emerald-700 hover:underline">Detail →</a>
+                            <a href="{{ \App\Support\PortalPages::url('population_residents') }}" class="text-xs font-bold text-emerald-700 hover:underline">Detail →</a>
                         </div>
 
                         <div class="mt-5 flex flex-col items-center gap-5 sm:flex-row">
@@ -443,7 +443,7 @@
                                     <p class="text-xs text-stone-400">Tren 6 bulan terakhir & status berkas</p>
                                 </div>
                             </div>
-                            <a href="{{ route('dashboard', ['page' => 'public_service_applications']) }}" class="text-xs font-bold text-emerald-700 hover:underline">Detail →</a>
+                            <a href="{{ \App\Support\PortalPages::url('public_service_applications') }}" class="text-xs font-bold text-emerald-700 hover:underline">Detail →</a>
                         </div>
 
                         <div class="mt-4 grid gap-4 sm:grid-cols-[1.35fr_0.9fr] sm:items-center">
@@ -514,7 +514,7 @@
                                     <p class="text-xs text-stone-400">Anggaran, realisasi & serapan APBDes</p>
                                 </div>
                             </div>
-                            <a href="{{ route('dashboard', ['page' => 'finance_budget']) }}" class="text-xs font-bold text-emerald-700 hover:underline">Detail →</a>
+                            <a href="{{ \App\Support\PortalPages::url('finance_budget') }}" class="text-xs font-bold text-emerald-700 hover:underline">Detail →</a>
                         </div>
 
                         <div class="mt-4 grid grid-cols-[1fr_1fr_auto] items-center gap-2.5 rounded-2xl bg-emerald-50/60 p-3 ring-1 ring-emerald-100">
@@ -593,7 +593,7 @@
                             <h3 class="text-base font-extrabold text-emerald-950">Grafik & Sebaran Kependudukan</h3>
                             <p class="text-xs text-stone-500">Analisis umur, pendidikan/sekolah, pendapatan, pekerjaan, perkawinan, agama & jaminan sosial</p>
                         </div>
-                        <a href="{{ route('dashboard', ['page' => 'population_residents']) }}" class="text-xs font-bold text-emerald-700 hover:underline">Lihat Data Penduduk →</a>
+                        <a href="{{ \App\Support\PortalPages::url('population_residents') }}" class="text-xs font-bold text-emerald-700 hover:underline">Lihat Data Penduduk →</a>
                     </div>
 
                     <div class="grid gap-5 lg:grid-cols-2">
@@ -879,7 +879,7 @@
                                 <p class="text-xs text-stone-400">Sebaran titik fasilitas, layanan & persil wilayah</p>
                             </div>
                         </div>
-                        <a href="{{ route('dashboard', ['page' => 'administration_regions']) }}" class="text-xs font-bold text-emerald-700 hover:underline">Buka GIS →</a>
+                        <a href="{{ \App\Support\PortalPages::url('administration_regions') }}" class="text-xs font-bold text-emerald-700 hover:underline">Buka GIS →</a>
                     </div>
 
                     {{-- Ilustrasi Peta Spasial Interaktif dengan Pin & Counter Persil --}}
@@ -931,7 +931,7 @@
                         </div>
 
                         {{-- Badge Persil Terdata --}}
-                        <a href="{{ route('dashboard', ['page' => 'administration_village_lands']) }}"
+                        <a href="{{ \App\Support\PortalPages::url('administration_village_lands') }}"
                            class="absolute bottom-2.5 right-2.5 rounded-xl border border-emerald-200 bg-white/95 px-3.5 py-2 text-right shadow-md backdrop-blur transition hover:border-emerald-400">
                             <p class="text-[0.65rem] font-bold uppercase tracking-wider text-stone-500">Persil Terdata</p>
                             <p class="text-lg font-extrabold tabular-nums text-emerald-900">{{ number_format($spatial['parcelCount'], 0, ',', '.') }}</p>
@@ -988,8 +988,8 @@
                     </div>
 
                     <div class="mt-4 flex items-center justify-between text-xs font-bold text-emerald-700">
-                        <a href="{{ route('dashboard', ['page' => 'stunting_dashboard']) }}" class="hover:underline">Modul Stunting →</a>
-                        <a href="{{ route('dashboard', ['page' => 'bansos_programs']) }}" class="hover:underline">Modul Bansos →</a>
+                        <a href="{{ \App\Support\PortalPages::url('stunting_overview') }}" class="hover:underline">Modul Stunting →</a>
+                        <a href="{{ \App\Support\PortalPages::url('bansos_programs') }}" class="hover:underline">Modul Bansos →</a>
                     </div>
                 </article>
 
@@ -1009,26 +1009,26 @@
                         </div>
 
                         <div class="mt-4 grid grid-cols-2 gap-2.5">
-                            <a href="{{ route('dashboard', ['page' => 'bumdes_profile']) }}" class="rounded-2xl border border-stone-200/70 bg-stone-50/70 p-3 transition hover:border-emerald-300 hover:bg-emerald-50/40">
+                            <a href="{{ \App\Support\PortalPages::url('bumdes_profile') }}" class="rounded-2xl border border-stone-200/70 bg-stone-50/70 p-3 transition hover:border-emerald-300 hover:bg-emerald-50/40">
                                 <p class="text-xs font-bold text-stone-500">BUMDes</p>
                                 <p class="mt-1 text-lg font-extrabold tabular-nums text-stone-900">{{ number_format($economy['bumdesUnits'], 0, ',', '.') }} <span class="text-xs font-semibold text-stone-500">unit</span></p>
                             </a>
-                            <a href="{{ route('dashboard', ['page' => 'agriculture_lands']) }}" class="rounded-2xl border border-stone-200/70 bg-stone-50/70 p-3 transition hover:border-emerald-300 hover:bg-emerald-50/40">
+                            <a href="{{ \App\Support\PortalPages::url('agriculture_lands') }}" class="rounded-2xl border border-stone-200/70 bg-stone-50/70 p-3 transition hover:border-emerald-300 hover:bg-emerald-50/40">
                                 <p class="text-xs font-bold text-stone-500">Pertanian</p>
                                 <p class="mt-1 text-lg font-extrabold tabular-nums text-stone-900">{{ $economy['agricultureAreaHa'] }} <span class="text-xs font-semibold text-stone-500">ha</span></p>
                             </a>
-                            <a href="{{ route('dashboard', ['page' => 'fishery_groups']) }}" class="rounded-2xl border border-stone-200/70 bg-stone-50/70 p-3 transition hover:border-emerald-300 hover:bg-emerald-50/40">
+                            <a href="{{ \App\Support\PortalPages::url('fishery_groups') }}" class="rounded-2xl border border-stone-200/70 bg-stone-50/70 p-3 transition hover:border-emerald-300 hover:bg-emerald-50/40">
                                 <p class="text-xs font-bold text-stone-500">Perikanan</p>
                                 <p class="mt-1 text-lg font-extrabold tabular-nums text-stone-900">{{ number_format($economy['fisheryGroups'], 0, ',', '.') }} <span class="text-xs font-semibold text-stone-500">kelompok</span></p>
                             </a>
-                            <a href="{{ route('dashboard', ['page' => 'tourism_destinations']) }}" class="rounded-2xl border border-stone-200/70 bg-stone-50/70 p-3 transition hover:border-emerald-300 hover:bg-emerald-50/40">
+                            <a href="{{ \App\Support\PortalPages::url('tourism_destinations') }}" class="rounded-2xl border border-stone-200/70 bg-stone-50/70 p-3 transition hover:border-emerald-300 hover:bg-emerald-50/40">
                                 <p class="text-xs font-bold text-stone-500">Wisata</p>
                                 <p class="mt-1 text-lg font-extrabold tabular-nums text-stone-900">{{ number_format($economy['tourismDestinations'], 0, ',', '.') }} <span class="text-xs font-semibold text-stone-500">destinasi</span></p>
                             </a>
                         </div>
                     </div>
 
-                    <a href="{{ route('dashboard', ['page' => 'finance_assets']) }}"
+                    <a href="{{ \App\Support\PortalPages::url('finance_assets') }}"
                        class="mt-4 flex items-center justify-between rounded-xl bg-emerald-50/80 px-3.5 py-2.5 text-xs font-bold text-emerald-950 ring-1 ring-emerald-200/70 transition hover:bg-emerald-100/70">
                         <span class="flex items-center gap-2">
                             <x-icon name="folder" class="h-4 w-4 text-emerald-600" />
@@ -1068,14 +1068,14 @@
                                     @endphp
                                     <tr class="transition hover:bg-emerald-50/30">
                                         <td class="px-5 py-3 font-bold text-stone-900">
-                                            <a href="{{ route('dashboard', ['page' => $row['page']]) }}" class="inline-flex items-center gap-2 hover:text-emerald-700 hover:underline">
+                                            <a href="{{ \App\Support\PortalPages::url($row['page']) }}" class="inline-flex items-center gap-2 hover:text-emerald-700 hover:underline">
                                                 <x-icon :name="$row['icon']" class="h-4 w-4 text-emerald-600" />
                                                 {{ $row['module'] }}
                                             </a>
                                         </td>
                                         <td class="px-4 py-3 text-xs font-medium text-stone-600">{{ $row['info'] }}</td>
                                         <td class="px-5 py-3 text-right">
-                                            <a href="{{ route('dashboard', ['page' => $row['page']]) }}"
+                                            <a href="{{ \App\Support\PortalPages::url($row['page']) }}"
                                                class="inline-flex items-center rounded-full px-2.5 py-1 text-xs font-bold ring-1 {{ $badgeClass }}">
                                                 {{ $row['status'] }}
                                             </a>
@@ -1112,7 +1112,7 @@
                     <div class="mt-4 border-t border-stone-100 pt-3">
                         <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
                             @foreach($sections as $key => $section)
-                                <a wire:key="executive-{{ $key }}" href="{{ route('dashboard', ['page' => $section['page']]) }}" class="font-bold text-emerald-700 hover:underline">
+                                <a wire:key="executive-{{ $key }}" href="{{ \App\Support\PortalPages::url($section['page']) }}" class="font-bold text-emerald-700 hover:underline">
                                     Lihat detail {{ $section['title'] }} →
                                 </a>
                             @endforeach

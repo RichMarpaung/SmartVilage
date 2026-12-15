@@ -10,7 +10,6 @@ use App\Models\Village;
 use App\Models\VillageInventory;
 use App\Support\PermissionCatalog;
 use Database\Seeders\DatabaseSeeder;
-use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
 use Tests\TestCase;
@@ -197,8 +196,7 @@ class VillageInventoriesTest extends TestCase
         ]);
         $component = Livewire::test(VillageInventories::class)->assertDontSee('Inventaris Desa Lain');
 
-        $this->expectException(ModelNotFoundException::class);
-        $component->call('showDetail', $outside->uid);
+        $component->call('showDetail', $outside->uid)->assertNotFound();
     }
 
     private function activate(string $username): User

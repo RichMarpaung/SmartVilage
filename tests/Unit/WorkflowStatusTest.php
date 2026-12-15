@@ -20,11 +20,11 @@ class WorkflowStatusTest extends TestCase
     {
         return [
             ['public_service', 'PENDING', 'petugas pelayanan desa'],
-            ['public_service', 'VERIFIED', 'Kepala Desa'],
+            ['public_service', 'VERIFIED', 'penandatangan yang ditugaskan'],
             ['population_change', 'PENDING', 'Kasi Pemerintahan'],
             ['special_population', 'VERIFIED', 'Kepala Desa'],
-            ['outgoing_letter', 'IN_PRECHECK', 'Kaur Tata Usaha'],
-            ['outgoing_letter', 'IN_REVIEW', 'Sekretaris Desa'],
+            ['outgoing_letter', 'IN_PRECHECK', 'pemeriksa tahap pertama'],
+            ['outgoing_letter', 'IN_REVIEW', 'pemeriksa tahap berikutnya'],
             ['announcement', 'IN_REVIEW', 'Sekretaris Desa'],
             ['ocr', 'REVIEW_REQUIRED', 'Kaur Tata Usaha'],
         ];
@@ -52,6 +52,6 @@ class WorkflowStatusTest extends TestCase
         $meta = WorkflowStatus::resolve('VERIFIED', 'public_service', label: 'Menunggu Persetujuan');
 
         $this->assertSame('Menunggu Persetujuan', $meta['label']);
-        $this->assertStringContainsString('Kepala Desa', $meta['tooltip']);
+        $this->assertStringContainsString('penandatangan yang ditugaskan', $meta['tooltip']);
     }
 }

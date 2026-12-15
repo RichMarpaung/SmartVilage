@@ -20,7 +20,9 @@ use App\Models\VillageOrganization;
 use App\Support\AdministrationScope;
 use App\Support\ArchiveAccess;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -233,7 +235,7 @@ class ManageVillageLandRegistry
         return $survey->fresh();
     }
 
-    public function addLegality(User $actor, VillageLandParcel $parcel, array $data): VillageLandLegality
+    public function addLegality(User $actor, VillageLandParcel $parcel, array $data, ?UploadedFile $file = null): VillageLandLegality
     {
         $this->authorize($actor, 'tanah_di_desa.manage_legality', $parcel);
         $data = validator($data, ['right_type' => ['required', Rule::in(array_keys(VillageLandParcel::RIGHT_TYPES))], 'document_type' => ['required', Rule::in(['SHM', 'HGB', 'HAK_PAKAI', 'LETTER_C', 'GIRIK', 'AJB', 'OTHER'])], 'document_number' => ['required', 'string', 'max:255'], 'issued_on' => ['nullable', 'date'], 'expires_on' => ['nullable', 'date', 'after_or_equal:issued_on'], 'issuer' => ['nullable', 'string', 'max:255'], 'digital_archive_link_id' => ['nullable', 'integer'], 'notes' => ['nullable', 'string', 'max:2000']])->validate();
@@ -243,9 +245,60 @@ class ManageVillageLandRegistry
                 throw new AuthorizationException('Arsip legalitas tidak tersedia.');
             }
         }
-        $hash = hash('sha256', Str::lower(trim($data['document_number'])));
-        $legality = $parcel->legalities()->create([...$data, 'village_id' => $parcel->village_id, 'normalized_number_hash' => $hash, 'status' => 'DRAFT', 'current_key' => 'CURRENT', 'created_by' => $actor->id]);
-        $this->event($actor, $parcel, 'LEGALITY_ADDED', ['legality_uid' => $legality->uid, 'document_type' => $legality->document_type]);
+
+        $fileMeta = [];
+        $storedPath = null;
+        if ($file instanceof UploadedFile) {
+            validator(['file' => $file], ['file' => ['required', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:10240']])->validate();
+            $raw = file_get_contents($file->getRealPath());
+            if ($raw === false) {
+                throw ValidationException::withMessages(['file' => 'Lampiran dokumen tidak dapat dibaca.']);
+            }
+            $isImage = str_starts_with((string) $file->getMimeType(), 'image/');
+            $extension = 'pdf';
+            $mime = 'application/pdf';
+            $content = $raw;
+            if ($isImage) {
+                $image = function_exists('imagecreatefromstring') ? @imagecreatefromstring($raw) : false;
+                if ($image === false || imagesx($image) * imagesy($image) > 20_000_000) {
+                    if ($image !== false) {
+                        imagedestroy($image);
+                    }
+                    throw ValidationException::withMessages(['file' => 'Isi atau resolusi gambar lampiran tidak valid.']);
+                }
+                ob_start();
+                imagewebp($image, null, 85);
+                $content = (string) ob_get_clean();
+                imagedestroy($image);
+                $extension = 'webp';
+                $mime = 'image/webp';
+            } elseif (! str_starts_with($raw, '%PDF-')) {
+                throw ValidationException::withMessages(['file' => 'Isi file PDF lampiran tidak valid.']);
+            }
+
+            $storedPath = 'administration/'.$parcel->village_id.'/land-legalities/'.$parcel->uid.'/'.Str::ulid().'.'.$extension;
+            Storage::disk('local')->put($storedPath, $content);
+            $fileMeta = [
+                'document_file_disk' => 'local',
+                'document_file_path' => $storedPath,
+                'document_file_name' => mb_substr(str_replace(["\r", "\n", '"'], '', basename($file->getClientOriginalName())), 0, 200),
+                'document_file_mime' => $mime,
+                'document_file_size' => strlen($content),
+                'document_file_checksum' => hash('sha256', $content),
+            ];
+        }
+
+        try {
+            $hash = hash('sha256', Str::lower(trim($data['document_number'])));
+            $legality = $parcel->legalities()->create([...$data, ...$fileMeta, 'village_id' => $parcel->village_id, 'normalized_number_hash' => $hash, 'status' => 'DRAFT', 'current_key' => 'CURRENT', 'created_by' => $actor->id]);
+        } catch (\Throwable $exception) {
+            if ($storedPath) {
+                Storage::disk('local')->delete($storedPath);
+            }
+            throw $exception;
+        }
+
+        $this->event($actor, $parcel, 'LEGALITY_ADDED', ['legality_uid' => $legality->uid, 'document_type' => $legality->document_type, 'has_file' => $storedPath !== null]);
 
         return $legality;
     }

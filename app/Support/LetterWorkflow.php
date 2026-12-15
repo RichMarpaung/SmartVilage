@@ -23,13 +23,29 @@ class LetterWorkflow
         'death' => 'Surat Kematian',
         'movement' => 'Surat Pindah',
         'outgoing' => 'Surat Keluar',
-        'sktm' => 'Surat Keterangan Tidak Mampu',
+        'sktm' => 'Surat Keterangan Tidak Mampu (SKTM)',
         'domicile' => 'Surat Keterangan Domisili',
         'ktp_request' => 'Surat Pengantar KTP',
         'kk_request' => 'Surat Pengantar KK',
         'business' => 'Surat Keterangan Usaha',
+        'income' => 'Surat Keterangan Penghasilan',
+        'unmarried' => 'Surat Keterangan Belum Menikah',
+        'death_cert' => 'Surat Keterangan Kematian',
         'heir' => 'Surat Keterangan Ahli Waris',
+        'loss' => 'Surat Keterangan Kehilangan',
+        'land' => 'Surat Keterangan Tanah',
+        'skck' => 'Surat Pengantar SKCK',
+        'movement_req' => 'Surat Keterangan Pindah Domisili',
         'marriage_intro' => 'Surat Pengantar Nikah',
+        'stmt_domicile' => 'Surat Pernyataan Domisili',
+        'stmt_unmarried' => 'Surat Pernyataan Belum Menikah',
+        'stmt_poor' => 'Surat Pernyataan Tidak Mampu',
+        'stmt_heir' => 'Surat Pernyataan Ahli Waris',
+        'stmt_responsible' => 'Surat Pernyataan Tanggung Jawab',
+        'stmt_commitment' => 'Surat Pernyataan Kesanggupan',
+        'power_att_land' => 'Surat Kuasa Jual Tanah',
+        'power_att_heir' => 'Surat Kuasa Ahli Waris',
+        'power_att_docs' => 'Surat Kuasa Pengambilan Dokumen',
     ];
 
     public function type(Model $source): string
@@ -38,16 +54,9 @@ class LetterWorkflow
             BirthRegistration::class => 'birth',
             DeathRegistration::class => 'death',
             MovementRegistration::class => 'movement',
-            OutgoingLetter::class => match ($source->letter_type) {
-                'SKTM' => 'sktm',
-                'DOMICILE' => 'domicile',
-                'KTP_REQUEST' => 'ktp_request',
-                'KK_REQUEST' => 'kk_request',
-                'BUSINESS' => 'business',
-                'HEIR' => 'heir',
-                'MARRIAGE_INTRO' => 'marriage_intro',
-                default => 'outgoing',
-            },
+            OutgoingLetter::class => isset(LetterTemplate::TYPES[$key = strtolower((string) $source->letter_type)])
+                ? $key
+                : 'outgoing',
         };
     }
 

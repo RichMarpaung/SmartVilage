@@ -33,6 +33,8 @@ class VillageLands extends Component
 
     public string $search = '';
 
+    public string $ownerFilter = 'ALL';
+
     public int $page = 1;
 
     public string $registerVillageSearch = '';
@@ -80,6 +82,12 @@ class VillageLands extends Component
     public mixed $mediaFile = null;
 
     public string $mediaKind = 'SURVEY_PHOTO';
+
+    public array $ownershipProof = [];
+
+    public mixed $ownershipProofFile = null;
+
+    public mixed $legalityFile = null;
 
     public bool $assignmentFormOpen = false;
 
@@ -205,6 +213,8 @@ class VillageLands extends Component
         $this->initializeAdministrationVillage();
         $this->rightAllocations = [['right_type' => 'HM', 'area_sqm' => '']];
         $this->useAllocations = [['use_type' => 'HOUSING', 'area_sqm' => '']];
+        $this->ownershipProof = ['document_type' => 'SHM', 'document_number' => '', 'notes' => ''];
+        $this->ownershipProofFile = null;
         $this->residentSearch = '';
         $this->selectedResidentLabel = '';
         $this->editingUid = null;
@@ -225,6 +235,8 @@ class VillageLands extends Component
         $this->form = ['village_id' => $land->village_id, 'parcel_number' => $land->parcel_number, 'field_number' => $land->field_number ?: '', 'hamlet_id' => $land->hamlet_id ?: '', 'location_text' => $land->location_text ?: '', 'certification_status' => $land->certification_status, 'owner_type' => $land->owner_type, 'selected_resident_id' => $land->resident_id ?: '', 'selected_institution_id' => $land->institution_id ?: '', 'owner_name' => $land->owner_type === 'EXTERNAL' ? $land->owner_name : '', 'external_owner_reason' => $land->external_owner_reason ?: '', 'total_area_sqm' => $land->total_area_sqm, 'mutation_notes' => $land->mutation_notes ?: '', 'notes' => $land->notes ?: ''];
         $this->rightAllocations = $land->rights->map->only(['right_type', 'area_sqm'])->all();
         $this->useAllocations = $land->uses->map->only(['use_type', 'area_sqm'])->all();
+        $this->ownershipProof = ['document_type' => 'SHM', 'document_number' => '', 'notes' => ''];
+        $this->ownershipProofFile = null;
         $this->initializeAdministrationVillage((int) $land->village_id);
         $this->residentSearch = $land->resident?->full_name ?? '';
         $this->selectedResidentLabel = $this->residentSearch;
@@ -234,7 +246,7 @@ class VillageLands extends Component
         $this->resetValidation();
     }
 
-    public function save(ManageVillageLandParcel $manager): void
+    public function save(ManageVillageLandParcel $manager, ManageVillageLandRegistry $registry): void
     {
         abort_unless($this->user()->hasPermission('tanah_di_desa.manage'), 403);
         $this->enforceAdministrationVillageScope();
@@ -243,10 +255,25 @@ class VillageLands extends Component
             $payload['expected_version'] = $this->editingVersion;
         }
         $land = $this->editingUid ? $manager->update($this->user(), $this->scopedLands()->where('uid', $this->editingUid)->firstOrFail(), $payload, $rights, $uses) : $manager->create($this->user(), $payload, $rights, $uses);
+
+        $hasProofInput = filled(data_get($this->ownershipProof, 'document_number')) || $this->ownershipProofFile !== null;
+        if ($hasProofInput && $this->user()->hasPermission('tanah_di_desa.manage_legality')) {
+            $firstRight = $rights[0]['right_type'] ?? 'HM';
+            $docNumber = trim((string) data_get($this->ownershipProof, 'document_number'));
+            $registry->addLegality($this->user(), $land, [
+                'right_type' => $firstRight,
+                'document_type' => (string) (data_get($this->ownershipProof, 'document_type') ?: 'SHM'),
+                'document_number' => $docNumber !== '' ? $docNumber : 'LAMPIRAN-'.now()->format('YmdHis'),
+                'notes' => data_get($this->ownershipProof, 'notes') ?: null,
+            ], $this->ownershipProofFile instanceof \Illuminate\Http\UploadedFile ? $this->ownershipProofFile : null);
+        }
+
         $edited = (bool) $this->editingUid;
         $this->formOpen = false;
         $this->editingUid = null;
         $this->editingVersion = null;
+        $this->ownershipProof = [];
+        $this->ownershipProofFile = null;
         $this->detailUid = $land->uid;
         $this->registerVillageId = (int) $land->village_id;
         $this->notice = $edited ? 'Data bidang tanah berhasil diperbarui.' : 'Data bidang tanah berhasil ditambahkan.';
@@ -304,6 +331,7 @@ class VillageLands extends Component
             'PARCEL_REVIEW' => ['decision' => 'REVISION', 'notes' => ''],
         };
         $this->geometryGeoJson = '';
+        $this->legalityFile = null;
         $this->registryFormOpen = true;
         $this->resetValidation();
     }
@@ -314,7 +342,7 @@ class VillageLands extends Component
         match ($this->registryMode) {
             'GEOMETRY' => $manager->recordGeometry($this->user(), $parcel, $this->geometryGeoJson, (string) data_get($this->registryForm, 'method'), $this->nullableFloat(data_get($this->registryForm, 'accuracy_meters')), data_get($this->registryForm, 'exception_reason') ?: null),
             'SURVEY' => $manager->createSurvey($this->user(), $parcel, $this->registryForm),
-            'LEGALITY' => $manager->addLegality($this->user(), $parcel, $this->registryForm),
+            'LEGALITY' => $manager->addLegality($this->user(), $parcel, $this->registryForm, $this->legalityFile instanceof \Illuminate\Http\UploadedFile ? $this->legalityFile : null),
             'DISPUTE' => $manager->openDispute($this->user(), $parcel, $this->registryForm),
             'CLOSE_DISPUTE' => $manager->closeDispute($this->user(), $this->scopedDispute((string) data_get($this->registryForm, 'target_uid')), (string) data_get($this->registryForm, 'result')),
             'ASSET' => $manager->linkAsset($this->user(), $parcel, $this->availableAssetsQuery($parcel)->findOrFail((int) data_get($this->registryForm, 'village_asset_id'))),
@@ -325,6 +353,7 @@ class VillageLands extends Component
         $this->registryMode = null;
         $this->registryForm = [];
         $this->geometryGeoJson = '';
+        $this->legalityFile = null;
         $this->notice = 'Data operasional Persil berhasil dicatat.';
     }
 
@@ -478,9 +507,23 @@ class VillageLands extends Component
         return $scope->apply($this->user(), Village::query(), 'villages.id')->where('name', 'like', "%{$term}%")->orderBy('name')->limit(20)->get()->map(fn ($v) => ['value' => $v->id, 'label' => $v->name, 'description' => 'Kode wilayah '.$v->code])->all();
     }
 
+    public function updatedOwnerFilter(): void
+    {
+        $this->page = 1;
+    }
+
     private function landQuery(): Builder
     {
-        return $this->scopedLands()->with(['rights', 'uses', 'cashLand', 'village'])->when($this->registerVillageId, fn ($q) => $q->where('village_id', $this->registerVillageId))->when($this->search, fn ($q) => $q->where(fn ($n) => $n->where('parcel_number', 'like', '%'.trim($this->search).'%')->orWhere('field_number', 'like', '%'.trim($this->search).'%')->orWhere('owner_name', 'like', '%'.trim($this->search).'%')->orWhere('mutation_notes', 'like', '%'.trim($this->search).'%')))->orderBy('parcel_number')->orderBy('id');
+        return $this->scopedLands()
+            ->with(['rights', 'uses', 'cashLand', 'village'])
+            ->when($this->registerVillageId, fn ($q) => $q->where('village_id', $this->registerVillageId))
+            ->when($this->ownerFilter === 'GOVERNMENT', fn (Builder $q) => $q->where(fn (Builder $inner) => $inner
+                ->whereIn('owner_type', ['VILLAGE_GOVERNMENT', 'STATE'])
+                ->orWhereHas('cashLand')))
+            ->when($this->ownerFilter === 'CITIZEN', fn (Builder $q) => $q->whereNotIn('owner_type', ['VILLAGE_GOVERNMENT', 'STATE'])->whereDoesntHave('cashLand'))
+            ->when($this->search, fn ($q) => $q->where(fn ($n) => $n->where('parcel_number', 'like', '%'.trim($this->search).'%')->orWhere('field_number', 'like', '%'.trim($this->search).'%')->orWhere('owner_name', 'like', '%'.trim($this->search).'%')->orWhere('mutation_notes', 'like', '%'.trim($this->search).'%')))
+            ->orderBy('parcel_number')
+            ->orderBy('id');
     }
 
     private function operationalStats(): array

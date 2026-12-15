@@ -10,7 +10,6 @@ use App\Models\User;
 use App\Models\Village;
 use App\Models\VillageAsset;
 use Database\Seeders\DatabaseSeeder;
-use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
 use Tests\TestCase;
@@ -103,9 +102,9 @@ class VillageAssetsTest extends TestCase
         $this->assertSame($head->id, $asset->responsible_user_id);
         $this->assertNull($asset->responsible_official_assignment_id);
 
-        $this->expectException(ModelNotFoundException::class);
         Livewire::test(VillageAssets::class)->call('openCreate')
-            ->call('selectOfficial', User::where('username', 'super_admin')->firstOrFail()->id);
+            ->call('selectOfficial', User::where('username', 'super_admin')->firstOrFail()->id)
+            ->assertNotFound();
     }
 
     public function test_location_must_belong_to_the_same_village(): void
@@ -115,11 +114,11 @@ class VillageAssetsTest extends TestCase
         $outsideVillage = Village::query()->whereKeyNot($operator->scope_id)->firstOrFail();
         $outsideLocation = AssetLocation::query()->create(['village_id' => $outsideVillage->id, 'code' => 'LUAR', 'name' => 'Lokasi Luar', 'is_active' => true, 'created_by' => $outsideUser->id]);
 
-        $this->expectException(ModelNotFoundException::class);
         Livewire::test(VillageAssets::class)->call('openCreate')
             ->set('form.asset_category_id', AssetCategory::query()->value('id'))
             ->set('form.asset_location_id', $outsideLocation->id)->set('form.name', 'Aset Tidak Sah')
-            ->set('form.acquired_at', '2026-01-10')->set('form.acquisition_value', 1000)->call('save');
+            ->set('form.acquired_at', '2026-01-10')->set('form.acquisition_value', 1000)->call('save')
+            ->assertNotFound();
     }
 
     public function test_authorized_roles_see_menu_and_can_print_the_register(): void
@@ -132,6 +131,48 @@ class VillageAssetsTest extends TestCase
         Livewire::test(Dashboard::class)->assertSee('Register Aset Desa')->call('showPage', 'finance_assets')->assertSee('Catat setiap unit aset');
         $this->get(route('village-assets.print'))->assertOk()->assertHeader('content-type', 'application/pdf');
         $this->assertDatabaseHas('user_activity_logs', ['action' => 'VILLAGE_ASSET_REGISTER_PRINTED', 'village_id' => $operator->scope_id]);
+    }
+
+    public function test_asset_depreciation_qr_label_and_disposal_workflow_work(): void
+    {
+        $operator = $this->activate('operator_desa');
+        $location = AssetLocation::create(['village_id' => $operator->scope_id, 'code' => 'GDG', 'name' => 'Gudang Desa', 'is_active' => true, 'created_by' => $operator->id]);
+
+        $asset = app(\App\Actions\ManageVillageAsset::class)->create($operator, [
+            'village_id' => $operator->scope_id,
+            'asset_category_id' => AssetCategory::firstOrFail()->id,
+            'asset_location_id' => $location->id,
+            'name' => 'Laptop Pelayanan Desa',
+            'acquired_at' => now()->subYears(2)->toDateString(),
+            'acquisition_source' => 'PURCHASE',
+            'acquisition_value' => 10000000,
+            'useful_life_years' => 5,
+            'residual_value' => 0,
+            'ownership_status' => 'VILLAGE_OWNED',
+            'condition' => 'GOOD',
+            'status' => 'ACTIVE',
+        ]);
+
+        $dep = $asset->depreciationSummary();
+        $this->assertTrue($dep['has_depreciation']);
+        $this->assertSame(2000000.0, $dep['annual_depreciation']);
+        $this->assertSame(4000000.0, $dep['accumulated_depreciation']);
+        $this->assertSame(6000000.0, $dep['book_value']);
+
+        $this->get(route('village-assets.label', $asset->uid))
+            ->assertOk()
+            ->assertHeader('content-type', 'application/pdf');
+
+        Livewire::test(VillageAssets::class)
+            ->call('openDisposal', $asset->uid)
+            ->set('disposalForm.disposal_method', 'WRITE_OFF')
+            ->set('disposalForm.disposed_at', now()->toDateString())
+            ->set('disposalForm.disposal_notes', 'BA-01/ASET/2026 Rusak berat')
+            ->call('saveDisposal')
+            ->assertHasNoErrors();
+
+        $this->assertSame('WRITTEN_OFF', $asset->fresh()->status);
+        $this->assertDatabaseHas('asset_histories', ['village_asset_id' => $asset->id, 'event' => 'DISPOSED']);
     }
 
     private function activate(string $username): User

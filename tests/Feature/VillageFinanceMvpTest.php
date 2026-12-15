@@ -132,6 +132,43 @@ class VillageFinanceMvpTest extends TestCase
         return [$budget->fresh('village'), $receiptLine, $expenseLine];
     }
 
+    public function test_tax_book_spj_upload_verification_and_csv_export_work(): void
+    {
+        \Illuminate\Support\Facades\Storage::fake('local');
+        [$budget, $receiptLine, $expenseLine] = $this->approvedBudget();
+        $cash = \App\Models\VillageCashAccount::where('village_id', $this->village->id)->firstOrFail();
+        $transactions = app(ManageVillageFinanceTransaction::class);
+
+        $receipt = $transactions->create($this->treasurer, 'RECEIPT', $this->payload($receiptLine->id, $cash->id, '50000000', 'Dana Desa'));
+        $transactions->post($this->treasurer, $receipt);
+
+        $spjPath = \Illuminate\Http\UploadedFile::fake()->create('kwitansi.pdf', 120, 'application/pdf')->store("finance-spj/{$this->village->id}", 'local');
+        $expense = $transactions->create($this->treasurer, 'EXPENSE', $this->payload($expenseLine->id, $cash->id, '5000000', 'Pengadaan ATK Desa') + [
+            'tax_type' => 'PPN',
+            'tax_amount' => 550000,
+            'tax_billing_code' => '123456789012345',
+            'tax_ntpn' => 'NTPN-2026-001',
+            'tax_paid_at' => '2026-09-10',
+            'spj_document_path' => $spjPath,
+        ]);
+        $transactions->submitExpense($this->treasurer, $expense->fresh());
+
+        $this->activate($this->head, 'kepala_desa');
+        $transactions->approveExpense($this->head, $expense->fresh());
+        $transactions->verifySpj($this->head, $expense->fresh());
+        $this->assertNotNull($expense->fresh()->spj_verified_at);
+
+        $this->activate($this->treasurer, 'kaur_keuangan');
+        $transactions->post($this->treasurer, $expense->fresh());
+
+        $this->get(route('village-finance.spj.show', $expense->uid))->assertOk();
+        $this->assertPdfResponse($this->get(route('village-finance.print', ['report' => 'tax_book', 'village_id' => $this->village->id, 'year' => 2026])), 'tax_book');
+        $csv = $this->get(route('village-finance.download', ['report' => 'tax_book', 'village_id' => $this->village->id, 'year' => 2026]))
+            ->assertOk()
+            ->assertHeader('content-type', 'text/csv; charset=UTF-8');
+        $this->assertStringContainsString('NTPN-2026-001', $csv->streamedContent());
+    }
+
     private function payload(int $lineId, int $cashId, string $amount, string $description): array
     {
         return ['village_id' => $this->village->id, 'budget_line_id' => $lineId, 'cash_account_id' => $cashId, 'transaction_date' => '2026-09-09', 'amount' => $amount, 'party_type' => 'MANUAL', 'party_name' => 'Pihak Uji', 'manual_payee_reason' => 'Belum ada dalam referensi', 'description' => $description];

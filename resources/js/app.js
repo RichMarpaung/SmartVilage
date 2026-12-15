@@ -1324,6 +1324,16 @@ document.addEventListener('alpine:init', () => {
                             fillColor: '#10b981',
                             fillOpacity: 0.25,
                         },
+                        onEachFeature: (feature, layer) => {
+                            const label = feature?.properties?.label;
+                            if (label) {
+                                layer.bindTooltip(`🟢 <strong>${label}</strong>`, {
+                                    sticky: true,
+                                    direction: 'top',
+                                });
+                                layer.bindPopup(`<div class="p-1 text-xs font-semibold text-stone-800">${label}</div>`);
+                            }
+                        },
                     }).eachLayer((layer) => lf.layers.addLayer(layer));
                 }
             } catch (e) {

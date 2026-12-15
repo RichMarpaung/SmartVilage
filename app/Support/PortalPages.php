@@ -16,6 +16,12 @@ class PortalPages
         // Profil & Administrasi Desa
         'village_profile' => 'profil-desa',
         'village_books' => 'buku-desa',
+        'finance_extra_books' => 'buku-desa/rab-kas-pembantu',
+        'development_books' => 'buku-desa/pembangunan-desa',
+        'bpd_books' => 'buku-desa/administrasi-bpd',
+        'service_register_books' => 'buku-desa/register-pelayanan-umum',
+        'additional_ntcr_book' => 'buku-desa/register-ntcr',
+        'pertanahan_desa' => 'pertanahan-desa',
         'administration_profile' => 'administrasi-desa/profil',
         'administration_incoming' => 'administrasi-desa/surat-masuk',
         'administration_outgoing' => 'administrasi-desa/surat-keluar',
@@ -121,6 +127,7 @@ class PortalPages
 
         // Portal Warga
         'citizen_services' => 'warga/pelayanan-publik',
+        'citizen_land_parcels' => 'warga/pertanahan',
         'citizen_health' => 'warga/kesehatan',
         'citizen_bansos' => 'warga/bantuan-sosial',
         'citizen_social_assistance' => 'warga/bantuan-sosial',
@@ -277,6 +284,10 @@ class PortalPages
             return self::PATHS[$page];
         }
 
+        if (($prodeskel = ProdeskelSections::find($page)) !== null) {
+            return $prodeskel['path'];
+        }
+
         foreach (self::PREFIXES as $prefix => $segment) {
             if (str_starts_with($page, $prefix) && strlen($page) > strlen($prefix)) {
                 $suffix = substr($page, strlen($prefix));
@@ -328,6 +339,10 @@ class PortalPages
 
         foreach (array_keys(\App\Livewire\StuntingWorkspace::SECTIONS) as $section) {
             $pages[] = 'stunting_'.$section;
+        }
+
+        foreach (ProdeskelSections::keys() as $prodeskelKey) {
+            $pages[] = $prodeskelKey;
         }
 
         $routes = [];

@@ -15,15 +15,23 @@ class ShowVillageFinanceSpjController extends Controller
     {
         /** @var User|null $user */
         $user = $request->user();
-        abort_unless($user?->hasPermission('keuangan_desa.view'), 403);
+        abort_unless(
+            $user && (
+                $user->hasPermission('keuangan_desa.view')
+                || $user->hasPermission('pengeluaran_keuangan.view')
+                || $user->hasPermission('kas_desa.view')
+                || $user->hasPermission('laporan_keuangan.view')
+            ),
+            403
+        );
 
-        $transaction = $scope->apply($user, VillageFinanceTransaction::query())
+        $tx = $scope->apply($user, VillageFinanceTransaction::query())
             ->where('uid', $uid)
             ->firstOrFail();
 
-        abort_unless($transaction->spj_document_path && Storage::disk('local')->exists($transaction->spj_document_path), 404);
+        abort_unless($tx->spj_document_path && Storage::disk('local')->exists($tx->spj_document_path), 404);
 
-        return Storage::disk('local')->response($transaction->spj_document_path, null, [
+        return Storage::disk('local')->response($tx->spj_document_path, null, [
             'Cache-Control' => 'private, max-age=300',
             'X-Content-Type-Options' => 'nosniff',
         ]);

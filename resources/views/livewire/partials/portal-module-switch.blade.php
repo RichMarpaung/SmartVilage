@@ -10,6 +10,10 @@
     <livewire:village-profile />
 @elseif ($activePage === 'village_books')
     <livewire:village-books-workspace :key="'village-books-workspace'" />
+@elseif (\App\Support\VillageRegisterCatalog::findGroup($activePage) !== null)
+    <livewire:village-register-books :group-key="$activePage" :key="'village-register-'.$activePage" />
+@elseif ($activePage === 'pertanahan_desa')
+    <livewire:pertanahan-workspace :key="'pertanahan-workspace'" />
 @elseif ($activePage === 'population_residents')
     <livewire:population-residents />
 @elseif ($activePage === 'population_inbox')
@@ -112,6 +116,8 @@
     <livewire:citizen-health-portal :key="'citizen-health-portal'" />
 @elseif (in_array($activePage, ['citizen_bansos', 'citizen_social_assistance'], true))
     <livewire:citizen-social-assistance :key="'citizen-social-assistance'" />
+@elseif ($activePage === 'citizen_land_parcels')
+    <livewire:citizen-land-portal :key="'citizen-land-portal'" />
 @elseif ($activePage === 'citizen_profile')
     <livewire:citizen-portal section="profile" :key="'citizen-portal-profile'" />
 @elseif ($activePage === 'citizen_help')
@@ -128,4 +134,6 @@
     <livewire:citizen-registration-review />
 @elseif (str_starts_with($activePage, 'user_'))
     <livewire:user-management :section="$activePage" :key="$activePage" />
+@elseif (\App\Support\ProdeskelSections::find($activePage) !== null)
+    @include('livewire.partials.prodeskel-placeholder')
 @endif

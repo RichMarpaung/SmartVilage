@@ -25,13 +25,11 @@ class SettingsNavigation
         if ($actor->hasPermission('pengaduan.configure') && $actor->hasPermission('pengaduan.view')) {
             $items[] = ['key' => 'complaint_settings', 'label' => 'Tujuan & SLA Pengaduan', 'icon' => 'bell', 'description' => 'Tujuan pengaduan dan batas waktu penanganan.'];
         }
-        if ($actor->hasPermission('master_data.view')) {
-            $items[] = ['key' => 'master_references', 'label' => 'Referensi Sistem', 'icon' => 'folder', 'description' => 'Pilihan referensi yang digunakan dalam formulir aplikasi.'];
-        }
         if ($actor->hasPermission('pajak_retribusi.view') && $actor->hasPermission('pajak_retribusi.configure')) {
             $items[] = ['key' => 'master_revenue_types', 'label' => 'Jenis Pungutan', 'icon' => 'chart', 'description' => 'Jenis pungutan, tarif, dan pemetaan keuangan desa.'];
         }
         if ($actor->activeRoleCode() === 'super_admin') {
+            $items[] = ['key' => 'master_references', 'label' => 'Referensi Sistem', 'icon' => 'folder', 'description' => 'Pilihan referensi yang digunakan dalam formulir aplikasi.'];
             $items[] = ['key' => 'settings_regional_logos', 'label' => 'Logo Provinsi & Kabupaten/Kota', 'icon' => 'building', 'description' => 'Logo resmi wilayah untuk kop surat desa, dikelola oleh superadmin.'];
             $items[] = ['key' => 'user_roles', 'label' => 'Role & Hak Akses', 'icon' => 'shield', 'description' => 'Role pengguna dan izin untuk setiap fitur.'];
             $items[] = ['key' => 'user_permissions', 'label' => 'Permission', 'icon' => 'lock', 'description' => 'Daftar izin akses yang tersedia dalam sistem.'];

@@ -42,7 +42,7 @@ class PublicServicesTest extends TestCase
             ->assertSee('Daftar Layanan Aktif')
             ->assertSee('Surat Kelahiran')
             ->assertSee('Surat Kematian')
-            ->assertSee('Pindah Datang/Keluar')
+            ->assertSee('Surat Pindah Keluar')
             ->assertSee('Bayi Pelayanan')
             ->assertSee('Warga Meninggal')
             ->assertSee('Warga Pindah');

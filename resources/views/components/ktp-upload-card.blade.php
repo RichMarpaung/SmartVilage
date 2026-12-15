@@ -4,13 +4,27 @@
     'errorKey' => 'ktpPhoto',
 ])
 
-<label class="block">
+<label
+    class="block"
+    x-data="{ uploading: false, uploadError: false }"
+    x-on:livewire-upload-start="uploading = true; uploadError = false"
+    x-on:livewire-upload-finish="uploading = false"
+    x-on:livewire-upload-cancel="uploading = false"
+    x-on:livewire-upload-error="uploading = false; uploadError = true"
+>
     <span class="mb-2 block text-sm font-semibold text-stone-700">{{ $label }}</span>
     <span class="group relative mx-auto block aspect-[1.65] w-full max-w-md overflow-hidden rounded-[1.5rem] border-2 border-dashed border-emerald-200 bg-gradient-to-br from-emerald-50 via-white to-teal-50 shadow-sm transition hover:border-emerald-400 hover:shadow-md focus-within:border-emerald-500 focus-within:ring-4 focus-within:ring-emerald-100">
         <x-file-input
             {{ $attributes->class('absolute inset-0 z-20 h-full w-full cursor-pointer opacity-0') }}
             accept="image/jpeg,image/png,image/webp"
         />
+
+        <span x-show="uploading" x-cloak class="pointer-events-none absolute inset-0 z-10 grid place-items-center bg-white/85 backdrop-blur-xs">
+            <span class="flex items-center gap-2 rounded-full bg-emerald-50 px-4 py-2 text-xs font-semibold text-emerald-800 ring-1 ring-emerald-200">
+                <svg class="h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3"></circle><path class="opacity-90" fill="currentColor" d="M4 12a8 8 0 0 1 8-8v3a5 5 0 0 0-5 5H4z"></path></svg>
+                Mengunggah foto KTP…
+            </span>
+        </span>
 
         @if ($photo && ! $errors->has($errorKey))
             <img src="{{ $photo->temporaryUrl() }}" alt="Pratinjau foto KTP yang dipilih" class="absolute inset-0 h-full w-full bg-stone-100 object-contain" />
@@ -37,5 +51,6 @@
         <span class="mt-2 block truncate text-xs font-medium text-emerald-700">Terpilih: {{ $photo->getClientOriginalName() }}</span>
     @endif
     <span class="mt-2 block text-xs leading-5 text-stone-500">JPG, PNG, atau WebP maksimal 4 MB. Pastikan NIK terlihat jelas.</span>
+    <span x-show="uploadError" x-cloak role="alert" class="mt-2 block text-sm text-rose-600">Gagal mengunggah foto KTP. Pastikan format JPG, PNG, atau WebP dengan ukuran maksimal 4 MB dan koneksi aktif.</span>
     @error($errorKey)<span role="alert" class="mt-2 block text-sm text-rose-600">{{ $message }}</span>@enderror
 </label>

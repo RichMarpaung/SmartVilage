@@ -11,16 +11,32 @@ use Illuminate\Validation\ValidationException;
 class LetterTemplate
 {
     public const TYPES = [
-        'sktm' => 'SKTM',
         'birth' => 'Surat Kelahiran',
         'death' => 'Surat Kematian',
         'movement' => 'Surat Pindah Datang/Keluar',
+        'sktm' => 'Surat Keterangan Tidak Mampu (SKTM)',
         'domicile' => 'Surat Keterangan Domisili',
         'ktp_request' => 'Surat Pengantar KTP',
         'kk_request' => 'Surat Pengantar KK',
         'business' => 'Surat Keterangan Usaha',
+        'income' => 'Surat Keterangan Penghasilan',
+        'unmarried' => 'Surat Keterangan Belum Menikah',
+        'death_cert' => 'Surat Keterangan Kematian',
         'heir' => 'Surat Keterangan Ahli Waris',
+        'loss' => 'Surat Keterangan Kehilangan',
+        'land' => 'Surat Keterangan Tanah',
+        'skck' => 'Surat Pengantar SKCK',
+        'movement_req' => 'Surat Keterangan Pindah Domisili',
         'marriage_intro' => 'Surat Pengantar Nikah',
+        'stmt_domicile' => 'Surat Pernyataan Domisili',
+        'stmt_unmarried' => 'Surat Pernyataan Belum Menikah',
+        'stmt_poor' => 'Surat Pernyataan Tidak Mampu',
+        'stmt_heir' => 'Surat Pernyataan Ahli Waris',
+        'stmt_responsible' => 'Surat Pernyataan Tanggung Jawab',
+        'stmt_commitment' => 'Surat Pernyataan Kesanggupan',
+        'power_att_land' => 'Surat Kuasa Jual Tanah',
+        'power_att_heir' => 'Surat Kuasa Ahli Waris',
+        'power_att_docs' => 'Surat Kuasa Pengambilan Dokumen',
     ];
 
     public const TOKENS = ['{desa}', '{jenis_desa}', '{kecamatan}', '{kabupaten}', '{penandatangan}', '{jabatan}', '{tanggal}', '{arah_pindah}'];
@@ -152,7 +168,7 @@ class LetterTemplate
             'none' => null, 'custom' => $logoImage ?? VillageLetterPresentation::image($setting?->template_logo_path),
             'province' => VillageLetterPresentation::image($presentation['province_logo_path']),
             'regency' => VillageLetterPresentation::image($presentation['regency_logo_path']),
-            default => VillageLetterPresentation::image($presentation['logo_path'], 'public'),
+            default => VillageLetterPresentation::image($presentation['logo_path'], 'public') ?? VillageLetterPresentation::image($presentation['regency_logo_path']),
         };
         $presentation['right_logo_image'] = ($header['logo_layout'] ?? 'single') === 'dual' ? match ($header['right_logo_source']) {
             'custom' => $rightLogoImage ?? VillageLetterPresentation::image($setting?->template_right_logo_path),

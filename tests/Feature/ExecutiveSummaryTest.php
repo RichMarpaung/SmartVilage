@@ -233,6 +233,33 @@ class ExecutiveSummaryTest extends TestCase
         $this->assertGreaterThanOrEqual(1, $midHighIncome['count']);
     }
 
+    public function test_kepala_desa_can_export_csv_and_header_notifications_are_clickable(): void
+    {
+        $expectedFilename = 'ringkasan-eksekutif-'.\App\Support\LocalTime::now()->format('Y-m-d').'.csv';
+
+        foreach ([
+            ['super_admin', 'super-admin'],
+            ['admin_kabupaten', 'regency'],
+            ['admin_kecamatan', 'district'],
+            ['kepala_desa', 'village'],
+            ['sekretaris_desa', 'village'],
+            ['operator_desa', 'village'],
+            ['kasi_pemerintahan', 'village'],
+        ] as [$username, $portal]) {
+            $this->activate($username, $portal);
+
+            Livewire::test(ExecutiveSummary::class)
+                ->call('exportCsv')
+                ->assertFileDownloaded($expectedFilename);
+        }
+
+        $this->activate('kepala_desa', 'village');
+
+        Livewire::test(Dashboard::class)
+            ->assertSee('aria-label="Notifikasi"', false)
+            ->assertSee('notifOpen = !notifOpen', false);
+    }
+
     private function activate(string $username, string $portal): User
     {
         $user = User::where('username', $username)->firstOrFail();

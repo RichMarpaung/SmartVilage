@@ -15,29 +15,30 @@ use Illuminate\Database\Eloquent\Relations\MorphTo;
 #[Fillable([
     'uid', 'village_id', 'fiscal_year_id', 'cash_account_id', 'transaction_number', 'transaction_type',
     'transaction_date', 'status', 'payee_type', 'payee_id', 'payee_name_snapshot', 'manual_payee_reason',
-    'description', 'notes', 'tax_type', 'tax_amount', 'tax_billing_code', 'tax_remitted_at',
-    'spj_document_path', 'spj_verified_at', 'spj_verified_by', 'reversal_of_id', 'created_by',
-    'submitted_by', 'submitted_at', 'approved_by', 'approved_at', 'posted_by', 'posted_at',
-    'reversed_by', 'reversed_at', 'review_notes',
+    'description', 'notes', 'tax_type', 'tax_amount', 'tax_billing_code', 'tax_ntpn', 'tax_paid_at',
+    'spj_document_path', 'spj_verified_at', 'spj_verified_by',
+    'reversal_of_id', 'created_by', 'submitted_by', 'submitted_at', 'approved_by',
+    'approved_at', 'posted_by', 'posted_at', 'reversed_by', 'reversed_at', 'review_notes',
 ])]
 class VillageFinanceTransaction extends Model
 {
     use HasUid;
 
     public const TAX_TYPES = [
+        'NONE' => 'Tanpa Potongan Pajak',
+        'PPN' => 'PPN (11%)',
         'PPH_21' => 'PPh Pasal 21',
         'PPH_22' => 'PPh Pasal 22',
         'PPH_23' => 'PPh Pasal 23',
-        'PPN' => 'PPN (11%)',
-        'OTHER' => 'Pajak Lainnya',
+        'PPH_4_2' => 'PPh Final Pasal 4(2)',
     ];
 
     protected function casts(): array
     {
         return [
             'transaction_date' => 'date',
-            'tax_remitted_at' => 'date',
             'tax_amount' => 'decimal:2',
+            'tax_paid_at' => 'date',
             'spj_verified_at' => 'datetime',
             'submitted_at' => 'datetime',
             'approved_at' => 'datetime',
@@ -64,11 +65,6 @@ class VillageFinanceTransaction extends Model
     public function cashAccount(): BelongsTo
     {
         return $this->belongsTo(VillageCashAccount::class, 'cash_account_id');
-    }
-
-    public function spjVerifier(): BelongsTo
-    {
-        return $this->belongsTo(User::class, 'spj_verified_by');
     }
 
     public function payee(): MorphTo

@@ -33,47 +33,47 @@ class ExecutiveSummary extends Component
         $user = $this->user();
         $summary = $data->data($user, $this->villageId, $this->districtId);
         $kpis = $summary['overview']['kpis'] ?? [];
-        $ews = $summary['overview']['ews'] ?? [];
-        $sdgs = $summary['overview']['sdgs'] ?? [];
+        $ews = $summary['overview']['ews']['alerts'] ?? [];
+        $sdgs = $summary['overview']['sdgs']['goals'] ?? [];
         $bidang = $summary['overview']['finance']['bidang'] ?? [];
 
         $headers = [
             'Content-Type' => 'text/csv; charset=UTF-8',
-            'Content-Disposition' => 'attachment; filename="ringkasan-eksekutif-'.now()->format('Y-m-d').'.csv"',
+            'Content-Disposition' => 'attachment; filename="ringkasan-eksekutif-'.LocalTime::now()->format('Y-m-d').'.csv"',
         ];
 
         return response()->stream(function () use ($kpis, $ews, $sdgs, $bidang) {
             $handle = fopen('php://output', 'w');
             fputs($handle, "\xEF\xBB\xBF"); // BOM for Excel UTF-8
             fputcsv($handle, ['RINGKASAN EKSEKUTIF SMART VILLAGE']);
-            fputcsv($handle, ['Tanggal Ekspor', now()->format('d/m/Y H:i:s')]);
+            fputcsv($handle, ['Tanggal Ekspor', LocalTime::now()->format('d/m/Y H:i:s')]);
             fputcsv($handle, []);
 
             fputcsv($handle, ['--- INDIKATOR UTAMA (KPI) ---']);
             fputcsv($handle, ['Indikator', 'Nilai', 'Satuan']);
             foreach ($kpis as $kpi) {
-                fputcsv($handle, [$kpi['label'], $kpi['value'], $kpi['unit']]);
+                fputcsv($handle, [$kpi['label'] ?? '', $kpi['value'] ?? 0, $kpi['unit'] ?? '']);
             }
             fputcsv($handle, []);
 
             fputcsv($handle, ['--- EARLY WARNING SYSTEM (EWS) ---']);
             fputcsv($handle, ['Tingkat', 'Peringatan', 'Keterangan']);
             foreach ($ews as $alert) {
-                fputcsv($handle, [$alert['level'], $alert['title'], $alert['message']]);
+                fputcsv($handle, [$alert['level'] ?? '', $alert['title'] ?? '', $alert['message'] ?? '']);
             }
             fputcsv($handle, []);
 
             fputcsv($handle, ['--- REALISASI APBDES 5 BIDANG ---']);
             fputcsv($handle, ['Kode', 'Bidang', 'Anggaran', 'Realisasi', 'Persentase']);
             foreach ($bidang as $b) {
-                fputcsv($handle, [$b['code'], $b['label'], $b['budgetFull'] ?? $b['budget'], $b['amountFull'] ?? $b['amount'], ($b['pct'] ?? 0).'%']);
+                fputcsv($handle, [$b['code'] ?? '', $b['label'] ?? '', $b['budgetFull'] ?? $b['budget'] ?? 0, $b['amountFull'] ?? $b['amount'] ?? 0, ($b['pct'] ?? 0).'%']);
             }
             fputcsv($handle, []);
 
             fputcsv($handle, ['--- CAPAIAN SDGS DESA ---']);
             fputcsv($handle, ['No', 'Tujuan SDGs', 'Target', 'Status', 'Skor', 'Metrik']);
             foreach ($sdgs as $s) {
-                fputcsv($handle, [$s['number'], $s['title'], $s['target'], $s['status_label'], $s['score'].'%', $s['metric']]);
+                fputcsv($handle, [$s['number'] ?? '', $s['title'] ?? '', $s['target'] ?? '', $s['status_label'] ?? '', ($s['score'] ?? 0).'%', $s['metric'] ?? '']);
             }
 
             fclose($handle);

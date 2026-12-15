@@ -8,6 +8,6 @@
     @elseif($tab === 'structure')
         <livewire:village-officials mode="organization" :key="'government-structure'" />
     @else
-        <livewire:village-officials mode="register" :key="'government-'.$tab" />
+        <livewire:village-officials mode="register" :scope-tab="$tab" :key="'government-'.$tab" />
     @endif
 </div>

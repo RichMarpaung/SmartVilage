@@ -58,7 +58,9 @@ class PortalLogin extends Component
     {
         $this->validateKtpPhoto();
         $nik = $registration->readNik($this->ktpPhoto);
-        $this->registrationForm['nik'] = $nik ?? '';
+        if ($nik !== null) {
+            $this->registrationForm['nik'] = $nik;
+        }
         $this->ocrNotice = $nik
             ? 'NIK terbaca dari foto. Periksa angkanya sebelum mengirim.'
             : 'NIK tidak terbaca jelas. Isi NIK secara manual; operator akan memeriksa foto KTP.';

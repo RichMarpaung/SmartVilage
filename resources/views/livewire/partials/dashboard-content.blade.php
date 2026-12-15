@@ -1,11 +1,8 @@
 @if ($activePage === 'dashboard')
     @if (! ($embedded ?? false) && $role !== 'citizen' && auth()->check())
         <livewire:executive-summary />
-    @endif
-    @if ($role === 'citizen')
+    @elseif ($role === 'citizen')
         @include('livewire.partials.citizen-home')
-    @elseif ($role === 'village')
-        @include('livewire.partials.village-home')
     @else
         <section class="relative overflow-hidden rounded-[1.75rem] bg-gradient-to-r from-emerald-950 via-emerald-900 to-teal-900 p-5 text-white shadow-lg shadow-emerald-950/15 sm:p-6">
             <div class="relative flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
@@ -153,7 +150,7 @@
     @endif
 @elseif ($isStandaloneModule ?? false)
     @include('livewire.partials.portal-module-switch')
-@else
+@elseif (! empty($masterData))
     @php
         $activeMaster = $masterData[$activePage] ?? $masterData['master_provinces'];
     @endphp

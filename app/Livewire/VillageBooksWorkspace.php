@@ -4,6 +4,7 @@ namespace App\Livewire;
 
 use App\Models\User;
 use App\Support\PopulationAdministrationBookData;
+use App\Support\VillageRegisterCatalog;
 use Illuminate\Contracts\View\View;
 use Livewire\Component;
 
@@ -156,6 +157,21 @@ class VillageBooksWorkspace extends Component
                 'allowed' => $user->hasPermission('inventaris_desa.view'),
             ],
         ];
+
+        foreach (VillageRegisterCatalog::groups() as $groupKey => $group) {
+            $definitions[$groupKey] = [
+                'key' => $group['key'],
+                'category_key' => $group['category_key'],
+                'category' => $group['category'],
+                'name' => $group['name'],
+                'subtitle' => $group['subtitle'],
+                'description' => $group['description'],
+                'icon' => $group['icon'],
+                'tone' => $group['tone'],
+                'book_count' => count($group['books']),
+                'allowed' => $user->hasPermission($group['permission']),
+            ];
+        }
 
         $allowed = [];
         foreach ($definitions as $key => $item) {

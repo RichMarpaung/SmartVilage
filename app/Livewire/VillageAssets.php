@@ -41,6 +41,12 @@ class VillageAssets extends Component
 
     public bool $locationFormOpen = false;
 
+    public bool $disposalFormOpen = false;
+
+    public ?string $disposingUid = null;
+
+    public array $disposalForm = [];
+
     public ?string $editingUid = null;
 
     public ?string $detailUid = null;
@@ -175,7 +181,8 @@ class VillageAssets extends Component
         $this->form = $asset->only([
             'village_id', 'asset_category_id', 'asset_location_id', 'responsible_official_assignment_id', 'responsible_user_id',
             'village_finance_transaction_id', 'name', 'brand', 'model', 'serial_number', 'acquisition_source',
-            'acquisition_source_detail', 'acquisition_value', 'ownership_status', 'condition', 'status', 'specification', 'notes',
+            'acquisition_source_detail', 'acquisition_value', 'useful_life_years', 'residual_value',
+            'ownership_status', 'condition', 'status', 'specification', 'notes',
         ]);
         $this->form['acquired_at'] = $asset->acquired_at->format('Y-m-d');
         $this->initializeAdministrationVillage((int) $asset->village_id);
@@ -235,6 +242,38 @@ class VillageAssets extends Component
         $this->notice = null;
     }
 
+    public function openDisposal(string $uid): void
+    {
+        abort_unless($this->canManage(), 403);
+        $asset = $this->scopedAssets()->where('uid', $uid)->firstOrFail();
+        $this->disposingUid = $asset->uid;
+        $this->disposalForm = [
+            'disposal_method' => 'WRITE_OFF',
+            'disposed_at' => now()->format('Y-m-d'),
+            'disposal_notes' => '',
+        ];
+        $this->detailUid = null;
+        $this->disposalFormOpen = true;
+        $this->resetValidation();
+    }
+
+    public function saveDisposal(ManageVillageAsset $manager): void
+    {
+        abort_unless($this->canManage(), 403);
+        $data = $this->validate([
+            'disposalForm.disposal_method' => ['required', Rule::in(array_keys(VillageAsset::DISPOSAL_METHODS))],
+            'disposalForm.disposed_at' => ['required', 'date', 'before_or_equal:today'],
+            'disposalForm.disposal_notes' => ['required', 'string', 'max:2000'],
+        ])['disposalForm'];
+
+        $asset = $this->scopedAssets()->where('uid', (string) $this->disposingUid)->firstOrFail();
+        $updated = $manager->dispose($this->user(), $asset, $data);
+        $this->disposalFormOpen = false;
+        $this->disposingUid = null;
+        $this->detailUid = $updated->uid;
+        $this->notice = 'Berita acara pemindahtanganan / penghapusan aset berhasil dicatat.';
+    }
+
     public function nextPage(): void
     {
         if ($this->page < $this->tableData($this->assetQuery())['lastPage']) {
@@ -287,14 +326,17 @@ class VillageAssets extends Component
             'form.acquisition_source' => ['required', Rule::in(array_keys(VillageAsset::ACQUISITION_SOURCES))],
             'form.acquisition_source_detail' => ['nullable', 'required_if:form.acquisition_source,OTHER', 'string', 'max:255'],
             'form.acquisition_value' => ['required', 'numeric', 'min:0', 'max:9999999999999999.99'],
+            'form.useful_life_years' => ['nullable', 'integer', 'min:1', 'max:100'],
+            'form.residual_value' => ['nullable', 'numeric', 'min:0', 'max:9999999999999999.99'],
             'form.ownership_status' => ['required', Rule::in(array_keys(VillageAsset::OWNERSHIP_STATUSES))],
             'form.condition' => ['required', Rule::in(array_keys(VillageAsset::CONDITIONS))],
             'form.status' => ['required', Rule::in(array_keys(VillageAsset::STATUSES))],
             'form.specification' => ['nullable', 'string', 'max:5000'], 'form.notes' => ['nullable', 'string', 'max:5000'],
         ], ['form.*.required' => ':attribute wajib diisi.', 'form.acquisition_value.min' => 'Nilai perolehan tidak boleh negatif.'])['form'];
-        foreach (['responsible_official_assignment_id', 'responsible_user_id', 'village_finance_transaction_id', 'brand', 'model', 'serial_number', 'acquisition_source_detail', 'specification', 'notes'] as $key) {
+        foreach (['responsible_official_assignment_id', 'responsible_user_id', 'village_finance_transaction_id', 'brand', 'model', 'serial_number', 'acquisition_source_detail', 'useful_life_years', 'specification', 'notes'] as $key) {
             $data[$key] = blank($data[$key] ?? null) ? null : $data[$key];
         }
+        $data['residual_value'] = blank($data['residual_value'] ?? null) ? 0 : (float) $data['residual_value'];
 
         return $data;
     }
@@ -304,7 +346,7 @@ class VillageAssets extends Component
         return ['village_id' => '', 'asset_category_id' => '', 'asset_location_id' => '', 'responsible_official_assignment_id' => '', 'responsible_user_id' => '',
             'village_finance_transaction_id' => '', 'name' => '', 'brand' => '', 'model' => '', 'serial_number' => '',
             'acquired_at' => now()->format('Y-m-d'), 'acquisition_source' => 'PURCHASE', 'acquisition_source_detail' => '',
-            'acquisition_value' => '', 'ownership_status' => 'VILLAGE_OWNED', 'condition' => 'GOOD', 'status' => 'ACTIVE',
+            'acquisition_value' => '', 'useful_life_years' => '', 'residual_value' => 0, 'ownership_status' => 'VILLAGE_OWNED', 'condition' => 'GOOD', 'status' => 'ACTIVE',
             'specification' => '', 'notes' => ''];
     }
 
@@ -333,9 +375,16 @@ class VillageAssets extends Component
     private function stats(): array
     {
         $query = $this->scopedAssets()->when($this->registerVillageId, fn (Builder $q) => $q->where('village_id', $this->registerVillageId));
+        $activeAssets = (clone $query)->where('status', 'ACTIVE')->get(['acquisition_value', 'useful_life_years', 'residual_value', 'acquired_at', 'disposed_at']);
+        $bookValue = $activeAssets->sum(fn (VillageAsset $a) => $a->depreciationSummary()['book_value']);
 
-        return ['total' => (clone $query)->count(), 'value' => (float) (clone $query)->where('status', '!=', 'DISPOSED')->sum('acquisition_value'),
-            'good' => (clone $query)->where('condition', 'GOOD')->count(), 'damaged' => (clone $query)->whereIn('condition', ['LIGHT_DAMAGE', 'HEAVY_DAMAGE'])->count()];
+        return [
+            'total' => (clone $query)->count(),
+            'value' => (float) (clone $query)->where('status', 'ACTIVE')->sum('acquisition_value'),
+            'book_value' => (float) $bookValue,
+            'good' => (clone $query)->where('condition', 'GOOD')->count(),
+            'damaged' => (clone $query)->whereIn('condition', ['LIGHT_DAMAGE', 'HEAVY_DAMAGE'])->count(),
+        ];
     }
 
     private function locationOptions()

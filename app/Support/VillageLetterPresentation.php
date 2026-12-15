@@ -122,6 +122,9 @@ class VillageLetterPresentation
         } elseif (in_array($payload['header_template']['logo_source'], ['province', 'regency'], true)) {
             $payload['logo_path'] = $regionalPaths[$payload['header_template']['logo_source']];
             $payload['logo_disk'] = 'local';
+        } elseif (! $payload['logo_path'] && ! empty($regionalPaths['regency'])) {
+            $payload['logo_path'] = $regionalPaths['regency'];
+            $payload['logo_disk'] = 'local';
         }
         $contentType = app(LetterWorkflow::class)->type($source);
         if (isset(LetterTemplate::TYPES[$contentType])) {

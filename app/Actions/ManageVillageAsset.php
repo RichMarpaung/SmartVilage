@@ -18,7 +18,8 @@ class ManageVillageAsset
     private const AUDIT_FIELDS = [
         'asset_category_id', 'asset_location_id', 'responsible_official_assignment_id', 'responsible_user_id',
         'village_finance_transaction_id', 'inventory_number', 'name', 'brand', 'model', 'serial_number',
-        'acquired_at', 'acquisition_source', 'acquisition_source_detail', 'acquisition_value', 'ownership_status', 'condition', 'status',
+        'acquired_at', 'acquisition_source', 'acquisition_source_detail', 'acquisition_value', 'useful_life_years', 'residual_value',
+        'ownership_status', 'condition', 'status', 'disposed_at', 'disposal_method', 'disposal_notes',
         'specification', 'notes',
     ];
 
@@ -75,6 +76,31 @@ class ManageVillageAsset
             $after = $this->snapshot($fresh);
             $this->history($actor, $fresh, 'UPDATED', $before, $after, 'Data aset diperbarui.');
             $this->activity->handle($actor, 'VILLAGE_ASSET_UPDATED', 'Data aset desa diperbarui.', $fresh, $before, $after, (int) $fresh->village_id);
+
+            return $fresh->load(['category', 'location', 'responsibleOfficial.position', 'responsibleUser']);
+        });
+    }
+
+    public function dispose(User $actor, VillageAsset $asset, array $payload): VillageAsset
+    {
+        $this->authorize($actor, (int) $asset->village_id);
+        abort_unless($asset->status === 'ACTIVE', 422, 'Hanya aset berstatus Aktif yang dapat dipindahtangankan atau dihapuskan.');
+
+        return DB::transaction(function () use ($actor, $asset, $payload): VillageAsset {
+            $before = $this->snapshot($asset);
+            $newStatus = $payload['disposal_method'] === 'GRANT' ? 'TRANSFERRED' : 'WRITTEN_OFF';
+            $asset->update([
+                'status' => $newStatus,
+                'disposed_at' => $payload['disposed_at'],
+                'disposal_method' => $payload['disposal_method'],
+                'disposal_notes' => $payload['disposal_notes'],
+                'updated_by' => $actor->id,
+            ]);
+            $fresh = $asset->fresh();
+            $after = $this->snapshot($fresh);
+            $methodLabel = VillageAsset::DISPOSAL_METHODS[$payload['disposal_method']] ?? $payload['disposal_method'];
+            $this->history($actor, $fresh, 'DISPOSED', $before, $after, "Aset {$methodLabel}: {$payload['disposal_notes']}");
+            $this->activity->handle($actor, 'VILLAGE_ASSET_DISPOSED', "Aset {$fresh->inventory_number} diproses ({$methodLabel}).", $fresh, $before, $after, (int) $fresh->village_id);
 
             return $fresh->load(['category', 'location', 'responsibleOfficial.position', 'responsibleUser']);
         });

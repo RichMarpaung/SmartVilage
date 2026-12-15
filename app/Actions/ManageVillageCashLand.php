@@ -36,28 +36,56 @@ class ManageVillageCashLand
 
         return DB::transaction(function () use ($actor, $payload, $villageId): VillageCashLand {
             $villageName = Village::query()->whereKey($villageId)->value('name');
-            $parcel = VillageLandParcel::query()->create([
-                'village_id' => $villageId, 'parcel_number' => 'TKD/'.now()->year.'/'.str()->ulid(), 'owner_type' => 'VILLAGE_GOVERNMENT',
-                'owner_name' => 'Pemerintah Desa '.$villageName, 'total_area_sqm' => $payload['area_sqm'],
-                'status' => 'DRAFT', 'version' => 1,
-                'mutation_notes' => $payload['mutation_notes'] ?? null, 'notes' => $payload['notes'] ?? null,
-                'created_by' => $actor->id, 'updated_by' => $actor->id,
-            ]);
-            $parcel->identifierHistory()->create([
-                'village_id' => $villageId, 'type' => 'PARCEL_NUMBER', 'value' => $parcel->parcel_number,
-                'normalized_hash' => hash('sha256', mb_strtolower($parcel->parcel_number)), 'source' => 'INTERNAL',
-                'current_key' => 'CURRENT', 'valid_from' => now(), 'created_by' => $actor->id,
-            ]);
-            $parcel->ownershipHistory()->create([
-                'village_id' => $villageId, 'owner_type' => 'VILLAGE_GOVERNMENT', 'owner_name_snapshot' => 'Pemerintah Desa '.$villageName,
-                'role' => 'OWNER', 'share_basis_points' => 10000, 'current_key' => 'CURRENT', 'valid_from' => today(), 'created_by' => $actor->id,
-            ]);
-            $this->syncAllocations($actor, $parcel, $payload, 'Pencatatan awal Tanah Kas Desa.');
+            $selectedParcelId = $payload['village_land_parcel_id'] ?? null;
+            unset($payload['village_land_parcel_id']);
+
+            if ($selectedParcelId) {
+                $parcel = VillageLandParcel::query()
+                    ->where('village_id', $villageId)
+                    ->whereDoesntHave('cashLand')
+                    ->lockForUpdate()
+                    ->findOrFail($selectedParcelId);
+
+                $parcel->update([
+                    'owner_type' => 'VILLAGE_GOVERNMENT',
+                    'owner_name' => 'Pemerintah Desa '.$villageName,
+                    'hamlet_id' => $payload['hamlet_id'] ?? $parcel->hamlet_id,
+                    'location_text' => $payload['location_detail'] ?? $parcel->location_text,
+                    'total_area_sqm' => $payload['area_sqm'],
+                    'version' => $parcel->version + 1,
+                    'mutation_notes' => $payload['mutation_notes'] ?? $parcel->mutation_notes,
+                    'notes' => $payload['notes'] ?? $parcel->notes,
+                    'updated_by' => $actor->id,
+                ]);
+                $this->syncAllocations($actor, $parcel, $payload, 'Ditautkan ke Buku Tanah Kas Desa.');
+                $eventName = 'CASH_LAND_LINKED';
+            } else {
+                $parcel = VillageLandParcel::query()->create([
+                    'village_id' => $villageId, 'parcel_number' => 'TKD/'.now()->year.'/'.str()->ulid(), 'owner_type' => 'VILLAGE_GOVERNMENT',
+                    'owner_name' => 'Pemerintah Desa '.$villageName, 'hamlet_id' => $payload['hamlet_id'] ?? null,
+                    'location_text' => $payload['location_detail'] ?? null, 'total_area_sqm' => $payload['area_sqm'],
+                    'status' => 'DRAFT', 'version' => 1,
+                    'mutation_notes' => $payload['mutation_notes'] ?? null, 'notes' => $payload['notes'] ?? null,
+                    'created_by' => $actor->id, 'updated_by' => $actor->id,
+                ]);
+                $parcel->identifierHistory()->create([
+                    'village_id' => $villageId, 'type' => 'PARCEL_NUMBER', 'value' => $parcel->parcel_number,
+                    'normalized_hash' => hash('sha256', mb_strtolower($parcel->parcel_number)), 'source' => 'INTERNAL',
+                    'current_key' => 'CURRENT', 'valid_from' => now(), 'created_by' => $actor->id,
+                ]);
+                $parcel->ownershipHistory()->create([
+                    'village_id' => $villageId, 'owner_type' => 'VILLAGE_GOVERNMENT', 'owner_name_snapshot' => 'Pemerintah Desa '.$villageName,
+                    'role' => 'OWNER', 'share_basis_points' => 10000, 'current_key' => 'CURRENT', 'valid_from' => today(), 'created_by' => $actor->id,
+                ]);
+                $this->syncAllocations($actor, $parcel, $payload, 'Pencatatan awal Tanah Kas Desa.');
+                $eventName = 'CASH_LAND_CREATED';
+            }
+
             $land = VillageCashLand::query()->create([
                 ...$payload, 'village_id' => $villageId, 'village_land_parcel_id' => $parcel->id,
                 'created_by' => $actor->id, 'updated_by' => $actor->id,
             ]);
-            $this->recordParcelEvent($actor, $parcel->fresh(['rights', 'uses']), 'CASH_LAND_CREATED', null);
+            $this->recordParcelEvent($actor, $parcel->fresh(['rights', 'uses']), $eventName, null);
             $this->activity->handle($actor, 'VILLAGE_CASH_LAND_CREATED', 'Register Tanah Kas Desa ditambahkan.', $land, null, $land->only(self::AUDIT_FIELDS), $villageId);
 
             return $land;
@@ -124,6 +152,7 @@ class ManageVillageCashLand
         }
         $rules = [
             'village_id' => ['required', 'integer', 'exists:villages,id'],
+            'village_land_parcel_id' => ['nullable', 'integer', 'exists:village_land_parcels,id'],
             'origin_type' => ['required', Rule::in(array_keys(VillageCashLand::ORIGIN_TYPES))],
             'origin_detail' => ['nullable', 'required_if:origin_type,OTHER', 'string', 'max:255'],
             'document_type' => ['required', Rule::in(array_keys(VillageCashLand::DOCUMENT_TYPES))],

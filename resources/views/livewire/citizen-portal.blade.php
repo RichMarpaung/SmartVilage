@@ -298,7 +298,7 @@
             @endif
 
             {{-- Daftar Riwayat & Status Pengajuan --}}
-            <div class="divide-y divide-stone-100 overflow-hidden rounded-b-[1.7rem]">
+            <div class="divide-y divide-stone-100 rounded-b-[1.7rem]">
                 @forelse($submissions as $item)
                     @php
                         $style = ['PENDING'=>'bg-amber-50 text-amber-700','VERIFIED'=>'bg-sky-50 text-sky-700','APPROVED'=>'bg-emerald-50 text-emerald-700','REJECTED'=>'bg-rose-50 text-rose-700'][$item['status']] ?? 'bg-stone-50 text-stone-700';

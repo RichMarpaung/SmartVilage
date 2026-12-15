@@ -99,6 +99,10 @@ class User extends Authenticatable
             return false;
         }
 
+        if ($activeRoleCode === 'super_admin') {
+            return true;
+        }
+
         if (! isset($this->cachedRolePermissions[$activeRoleCode])) {
             $this->cachedRolePermissions[$activeRoleCode] = \Illuminate\Support\Facades\DB::table('permissions')
                 ->join('permission_role', 'permissions.id', '=', 'permission_role.permission_id')

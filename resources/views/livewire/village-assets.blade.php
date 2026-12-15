@@ -1,13 +1,13 @@
 <div>
     <section class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         @foreach ([
-            ['Total Aset', number_format($stats['total'], 0, ',', '.'), 'folder', 'emerald'],
-            ['Nilai Perolehan', 'Rp '.number_format($stats['value'], 2, ',', '.'), 'chart', 'sky'],
-            ['Kondisi Baik', number_format($stats['good'], 0, ',', '.'), 'check', 'emerald'],
-            ['Perlu Perhatian', number_format($stats['damaged'], 0, ',', '.'), 'alert', 'amber'],
-        ] as [$label, $value, $icon, $tone])
+            ['Total Aset', number_format($stats['total'], 0, ',', '.'), 'folder', 'emerald', null],
+            ['Nilai Perolehan', 'Rp '.number_format($stats['value'], 2, ',', '.'), 'chart', 'sky', 'Nilai buku: Rp '.number_format($stats['book_value'] ?? $stats['value'], 2, ',', '.')],
+            ['Kondisi Baik', number_format($stats['good'], 0, ',', '.'), 'check', 'emerald', null],
+            ['Perlu Perhatian', number_format($stats['damaged'], 0, ',', '.'), 'alert', 'amber', null],
+        ] as [$label, $value, $icon, $tone, $sub])
             <article class="rounded-[1.7rem] border border-white/80 bg-white/90 p-5 shadow-lg shadow-emerald-950/5 backdrop-blur">
-                <div class="flex items-center justify-between gap-3"><div><p class="text-sm font-semibold text-stone-500">{{ $label }}</p><p class="mt-2 text-xl font-bold tabular-nums text-stone-900">{{ $value }}</p></div><span class="grid h-11 w-11 place-items-center rounded-2xl {{ $tone === 'amber' ? 'bg-amber-50 text-amber-600' : ($tone === 'sky' ? 'bg-sky-50 text-sky-600' : 'bg-emerald-50 text-emerald-600') }}"><x-icon :name="$icon" class="h-5 w-5" /></span></div>
+                <div class="flex items-center justify-between gap-3"><div><p class="text-sm font-semibold text-stone-500">{{ $label }}</p><p class="mt-2 text-xl font-bold tabular-nums text-stone-900">{{ $value }}</p>@if($sub)<p class="mt-1 text-xs font-semibold text-emerald-700">{{ $sub }}</p>@endif</div><span class="grid h-11 w-11 place-items-center rounded-2xl {{ $tone === 'amber' ? 'bg-amber-50 text-amber-600' : ($tone === 'sky' ? 'bg-sky-50 text-sky-600' : 'bg-emerald-50 text-emerald-600') }}"><x-icon :name="$icon" class="h-5 w-5" /></span></div>
             </article>
         @endforeach
     </section>
@@ -40,8 +40,12 @@
                         <td class="px-5 py-3.5 text-sm text-stone-700"><p class="font-bold">{{ $asset->category->code }}</p><p class="text-xs text-stone-400">{{ $asset->category->name }}</p></td>
                         <td class="px-5 py-3.5 text-sm text-stone-700"><p class="font-semibold">{{ $asset->location->name }}</p><p class="text-xs text-stone-400">{{ $asset->responsibleUser?->name ?? $asset->responsibleOfficial?->official_name ?? 'Penanggung jawab belum ditetapkan' }}</p></td>
                         <td class="px-5 py-3.5"><span class="inline-flex rounded-full px-2.5 py-1 text-xs font-bold ring-1 {{ $asset->condition==='GOOD'?'bg-emerald-50 text-emerald-700 ring-emerald-100':($asset->condition==='LIGHT_DAMAGE'?'bg-amber-50 text-amber-700 ring-amber-100':'bg-rose-50 text-rose-700 ring-rose-100') }}">{{ $asset->conditionLabel() }}</span><p class="mt-1 text-xs text-stone-400">{{ $asset->statusLabel() }}</p></td>
-                        <td class="px-5 py-3.5 text-right font-bold tabular-nums text-stone-800">Rp {{ number_format((float)$asset->acquisition_value,2,',','.') }}</td>
-                        <td class="px-5 py-3.5"><div class="flex justify-end gap-2"><x-button size="sm" variant="soft" wire:click="showDetail('{{ $asset->uid }}')">Detail</x-button>@if($canManage)<x-button size="sm" variant="soft" wire:click="openEdit('{{ $asset->uid }}')">Edit</x-button>@endif</div></td>
+                        <td class="px-5 py-3.5 text-right font-bold tabular-nums text-stone-800">
+                            @php($dep = $asset->depreciationSummary())
+                            <span>Rp {{ number_format((float)$asset->acquisition_value,2,',','.') }}</span>
+                            @if($dep['has_depreciation'])<p class="mt-0.5 text-xs font-semibold text-emerald-700">Buku: Rp {{ number_format($dep['book_value'], 2, ',', '.') }}</p>@endif
+                        </td>
+                        <td class="px-5 py-3.5"><div class="flex justify-end gap-2"><x-button size="sm" variant="soft" wire:click="showDetail('{{ $asset->uid }}')">Detail</x-button><a href="{{ route('village-assets.label', $asset->uid) }}" target="_blank" class="inline-flex items-center rounded-xl border border-stone-200 bg-white px-2.5 py-1.5 text-xs font-bold text-stone-700 hover:bg-stone-50">QR</a>@if($canManage)<x-button size="sm" variant="soft" wire:click="openEdit('{{ $asset->uid }}')">Edit</x-button>@endif</div></td>
                     </tr>
                 @empty
                     <tr class="border-t border-stone-100"><td colspan="7" class="px-5 py-16"><div class="mx-auto flex max-w-sm flex-col items-center text-center"><span class="grid h-16 w-16 place-items-center rounded-3xl bg-emerald-50 text-emerald-500"><x-icon name="folder" class="h-7 w-7" /></span><p class="mt-4 font-bold text-stone-800">{{ $search!==''?'Aset tidak ditemukan':'Belum ada aset tercatat' }}</p><p class="mt-1 text-sm text-stone-500">{{ $search!==''?'Coba kata kunci atau filter lain.':'Tambahkan lokasi terlebih dahulu, lalu catat aset pertama desa.' }}</p>@if($canManage && $registerVillageId && $search==='')<x-button wire:click="{{ $locations->isEmpty()?'openLocationForm':'openCreate' }}" class="mt-5">{{ $locations->isEmpty()?'Tambah Lokasi':'Tambah Aset' }}</x-button>@endif</div></td></tr>
@@ -53,11 +57,12 @@
 
     @if($detail)
         <x-modal maxWidth="max-w-5xl"><div><header class="flex items-start justify-between gap-4 border-b border-stone-100 p-5"><div><p class="font-mono text-xs font-bold text-emerald-700">{{ $detail->inventory_number }}</p><h3 class="mt-1 text-xl font-bold text-stone-900">{{ $detail->name }}</h3></div><x-button size="sm" variant="ghost" wire:click="$set('detailUid',null)"><x-icon name="close" class="h-5 w-5" /></x-button></header>
+            @php($detailDep = $detail->depreciationSummary())
             <div class="max-h-[68vh] space-y-5 overflow-y-auto p-5"><div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                @foreach([['Kategori',$detail->category->code.' · '.$detail->category->name],['Lokasi',$detail->location->name],['Penanggung Jawab',$detail->responsibleUser?->name ?? $detail->responsibleOfficial?->official_name ?? 'Belum ditetapkan'],['Tanggal Perolehan',$detail->acquired_at->translatedFormat('d F Y')],['Sumber',$detail->acquisitionSourceLabel().($detail->acquisition_source_detail?' · '.$detail->acquisition_source_detail:'')],['Nilai','Rp '.number_format((float)$detail->acquisition_value,2,',','.')],['Kepemilikan',$detail->ownershipStatusLabel()],['Kondisi',$detail->conditionLabel()],['Status',$detail->statusLabel()],['Merek / Model',collect([$detail->brand,$detail->model])->filter()->join(' · ') ?: '—'],['Nomor Seri',$detail->serial_number ?: '—'],['Transaksi Keuangan',$detail->financeTransaction?->transaction_number ?: 'Tidak ditautkan']] as [$label,$value])<div class="rounded-2xl bg-stone-50 p-4"><p class="text-xs font-bold uppercase text-stone-400">{{ $label }}</p><p class="mt-1 font-semibold text-stone-800">{{ $value }}</p></div>@endforeach
-            </div><div class="grid gap-3 sm:grid-cols-2"><div class="rounded-2xl border border-stone-100 p-4"><p class="text-xs font-bold uppercase text-stone-400">Spesifikasi</p><p class="mt-2 whitespace-pre-line text-sm text-stone-700">{{ $detail->specification ?: '—' }}</p></div><div class="rounded-2xl border border-stone-100 p-4"><p class="text-xs font-bold uppercase text-stone-400">Catatan</p><p class="mt-2 whitespace-pre-line text-sm text-stone-700">{{ $detail->notes ?: '—' }}</p></div></div>
-            <section><h4 class="font-bold text-stone-800">Riwayat Aset</h4><div class="mt-2 space-y-2">@foreach($detail->histories->sortByDesc('occurred_at') as $history)<div class="rounded-xl border border-stone-100 p-3 text-sm"><span class="font-bold">{{ $history->event==='CREATED'?'Aset dicatat':'Data diperbarui' }}</span> · {{ $history->actor?->name }} · {{ $history->occurred_at->translatedFormat('d M Y H:i') }}<p class="mt-1 text-stone-500">{{ $history->notes }}</p></div>@endforeach</div></section></div>
-            <footer class="flex justify-end gap-2 border-t border-stone-100 p-5"><x-button variant="secondary" wire:click="$set('detailUid',null)">Tutup</x-button>@if($canManage)<x-button wire:click="openEdit('{{ $detail->uid }}')">Edit Aset</x-button>@endif</footer></div></x-modal>
+                @foreach([['Kategori',$detail->category->code.' · '.$detail->category->name],['Lokasi',$detail->location->name],['Penanggung Jawab',$detail->responsibleUser?->name ?? $detail->responsibleOfficial?->official_name ?? 'Belum ditetapkan'],['Tanggal Perolehan',$detail->acquired_at->translatedFormat('d F Y')],['Sumber',$detail->acquisitionSourceLabel().($detail->acquisition_source_detail?' · '.$detail->acquisition_source_detail:'')],['Nilai Perolehan','Rp '.number_format((float)$detail->acquisition_value,2,',','.')],['Nilai Buku Saat Ini',$detailDep['has_depreciation'] ? 'Rp '.number_format($detailDep['book_value'],2,',','.').' (susut Rp '.number_format($detailDep['accumulated_depreciation'],0,',','.').')' : 'Belum dihitung (isi masa manfaat)'],['Kepemilikan',$detail->ownershipStatusLabel()],['Kondisi',$detail->conditionLabel()],['Status',$detail->statusLabel()],['Merek / Model',collect([$detail->brand,$detail->model])->filter()->join(' · ') ?: '—'],['Nomor Seri',$detail->serial_number ?: '—'],['Transaksi Keuangan',$detail->financeTransaction?->transaction_number ?: 'Tidak ditautkan']] as [$label,$value])<div class="rounded-2xl bg-stone-50 p-4"><p class="text-xs font-bold uppercase text-stone-400">{{ $label }}</p><p class="mt-1 font-semibold text-stone-800">{{ $value }}</p></div>@endforeach
+            </div>@if($detail->disposed_at)<div class="rounded-2xl border border-rose-200 bg-rose-50/70 p-4 text-sm"><p class="text-xs font-bold uppercase text-rose-700">Pemindahtanganan / Penghapusan ({{ $detail->disposed_at->translatedFormat('d F Y') }})</p><p class="mt-1 font-semibold text-stone-800">{{ \App\Models\VillageAsset::DISPOSAL_METHODS[$detail->disposal_method] ?? $detail->disposal_method }}</p><p class="mt-1 text-xs text-stone-600">{{ $detail->disposal_notes }}</p></div>@endif<div class="grid gap-3 sm:grid-cols-2"><div class="rounded-2xl border border-stone-100 p-4"><p class="text-xs font-bold uppercase text-stone-400">Spesifikasi</p><p class="mt-2 whitespace-pre-line text-sm text-stone-700">{{ $detail->specification ?: '—' }}</p></div><div class="rounded-2xl border border-stone-100 p-4"><p class="text-xs font-bold uppercase text-stone-400">Catatan</p><p class="mt-2 whitespace-pre-line text-sm text-stone-700">{{ $detail->notes ?: '—' }}</p></div></div>
+            <section><h4 class="font-bold text-stone-800">Riwayat Aset</h4><div class="mt-2 space-y-2">@foreach($detail->histories->sortByDesc('occurred_at') as $history)<div class="rounded-xl border border-stone-100 p-3 text-sm"><span class="font-bold">{{ ['CREATED'=>'Aset dicatat','UPDATED'=>'Data diperbarui','DISPOSED'=>'Penghapusan / Mutasi'][$history->event] ?? $history->event }}</span> · {{ $history->actor?->name }} · {{ $history->occurred_at->translatedFormat('d M Y H:i') }}<p class="mt-1 text-stone-500">{{ $history->notes }}</p></div>@endforeach</div></section></div>
+            <footer class="flex flex-wrap justify-between gap-2 border-t border-stone-100 p-5"><div class="flex gap-2"><a href="{{ route('village-assets.label', $detail->uid) }}" target="_blank" class="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs font-bold text-emerald-800 hover:bg-emerald-100">Cetak Label QR</a>@if($canManage && $detail->status === 'ACTIVE')<x-button variant="danger" wire:click="openDisposal('{{ $detail->uid }}')">Penghapusan / Mutasi</x-button>@endif</div><div class="flex gap-2"><x-button variant="secondary" wire:click="$set('detailUid',null)">Tutup</x-button>@if($canManage)<x-button wire:click="openEdit('{{ $detail->uid }}')">Edit Aset</x-button>@endif</div></footer></div></x-modal>
     @endif
 
     @if($formOpen)
@@ -74,6 +79,8 @@
                 <section class="rounded-2xl border border-stone-100 bg-stone-50/50 p-4"><h4 class="font-bold text-stone-800">Perolehan dan Status</h4><div class="mt-4 grid gap-4 sm:grid-cols-2">
                     <label><span class="mb-2 block text-sm font-bold">Tanggal Perolehan</span><x-input type="date" wire:model="form.acquired_at" />@error('form.acquired_at')<span class="text-xs font-semibold text-rose-600">{{ $message }}</span>@enderror</label>
                     <label><span class="mb-2 block text-sm font-bold">Nilai Perolehan</span><x-input type="number" min="0" step="0.01" wire:model="form.acquisition_value" />@error('form.acquisition_value')<span class="text-xs font-semibold text-rose-600">{{ $message }}</span>@enderror</label>
+                    <label><span class="mb-2 block text-sm font-bold">Masa Manfaat (Tahun, untuk penyusutan)</span><x-input type="number" min="1" max="100" wire:model="form.useful_life_years" placeholder="Contoh: 5 (Elektronik) / 20 (Gedung)" /></label>
+                    <label><span class="mb-2 block text-sm font-bold">Nilai Sisa / Residu (Rp)</span><x-input type="number" min="0" step="0.01" wire:model="form.residual_value" /></label>
                     <label><span class="mb-2 block text-sm font-bold">Sumber Perolehan</span><x-select wire:model.live="form.acquisition_source">@foreach($sources as $value=>$label)<option value="{{ $value }}">{{ $label }}</option>@endforeach</x-select></label>
                     @if(data_get($form,'acquisition_source')==='OTHER')<label><span class="mb-2 block text-sm font-bold">Sumber Lain dan Alasan</span><x-input wire:model="form.acquisition_source_detail" />@error('form.acquisition_source_detail')<span class="text-xs font-semibold text-rose-600">{{ $message }}</span>@enderror</label>@endif
                     <label><span class="mb-2 block text-sm font-bold">Status Kepemilikan</span><x-select wire:model="form.ownership_status">@foreach($ownershipStatuses as $value=>$label)<option value="{{ $value }}">{{ $label }}</option>@endforeach</x-select></label>
@@ -87,5 +94,26 @@
 
     @if($locationFormOpen)
         <x-modal maxWidth="max-w-xl"><form wire:submit="saveLocation"><header class="border-b border-stone-100 p-5"><h3 class="text-xl font-bold text-stone-900">Tambah Lokasi Aset</h3><p class="mt-1 text-sm text-stone-500">Lokasi akan tersedia untuk seluruh aset desa yang dipilih.</p></header><div class="space-y-4 p-5"><label><span class="mb-2 block text-sm font-bold">Kode Lokasi</span><x-input wire:model="locationForm.code" placeholder="Contoh: KANTOR-01" />@error('locationForm.code')<span class="text-xs font-semibold text-rose-600">{{ $message }}</span>@enderror</label><label><span class="mb-2 block text-sm font-bold">Nama Lokasi</span><x-input wire:model="locationForm.name" placeholder="Contoh: Kantor Desa · Ruang Pelayanan" /></label><label><span class="mb-2 block text-sm font-bold">Keterangan</span><x-textarea wire:model="locationForm.description" rows="3" /></label></div><footer class="flex justify-end gap-2 border-t border-stone-100 p-5"><x-button variant="secondary" wire:click="$set('locationFormOpen',false)">Batal</x-button><x-button type="submit">Simpan Lokasi</x-button></footer></form></x-modal>
+    @endif
+
+    @if($disposalFormOpen)
+        <x-modal maxWidth="max-w-xl">
+            <form wire:submit="saveDisposal">
+                <header class="border-b border-stone-100 p-5">
+                    <h3 class="text-xl font-bold text-stone-900">Pemindahtanganan / Penghapusan Aset</h3>
+                    <p class="mt-1 text-sm text-stone-500">Catat berita acara lelang, hibah, atau penghapusan barang rusak berat.</p>
+                </header>
+                <div class="space-y-4 p-5">
+                    <label><span class="mb-2 block text-sm font-bold">Metode</span><x-select wire:model="disposalForm.disposal_method">@foreach(\App\Models\VillageAsset::DISPOSAL_METHODS as $k=>$v)<option value="{{ $k }}">{{ $v }}</option>@endforeach</x-select></label>
+                    <label><span class="mb-2 block text-sm font-bold">Tanggal Berita Acara</span><x-input type="date" wire:model="disposalForm.disposed_at" /></label>
+                    <label><span class="mb-2 block text-sm font-bold">Nomor Berita Acara &amp; Alasan</span><x-textarea wire:model="disposalForm.disposal_notes" rows="3" placeholder="Contoh: BA-02/ASET/2026 — Kondisi rusak berat tidak ekonomis diperbaiki" /></label>
+                    @if($errors->any())<p class="text-sm font-semibold text-rose-600">{{ $errors->first() }}</p>@endif
+                </div>
+                <footer class="flex justify-end gap-2 border-t border-stone-100 p-5">
+                    <x-button variant="secondary" wire:click="$set('disposalFormOpen',false)">Batal</x-button>
+                    <x-button type="submit" variant="danger">Simpan Berita Acara</x-button>
+                </footer>
+            </form>
+        </x-modal>
     @endif
 </div>

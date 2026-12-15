@@ -3,8 +3,8 @@
         <div class="flex flex-wrap items-start justify-between gap-4 p-5 sm:p-6">
             <div class="min-w-0">
                 <span class="inline-flex items-center rounded-full bg-emerald-50 px-3 py-1 text-[0.62rem] font-bold uppercase tracking-[0.14em] text-emerald-700 ring-1 ring-emerald-100">Administrasi Desa</span>
-                <h2 class="mt-2.5 text-2xl font-bold tracking-tight text-stone-900 sm:text-[1.75rem]">{{ $mode === 'organization' ? 'Struktur Organisasi' : 'Aparat Pemerintah Desa' }}</h2>
-                <p class="mt-1.5 max-w-2xl text-sm leading-6 text-stone-500">{{ $mode === 'organization' ? 'Susunan perangkat aktif mengikuti role dan desa pada Manajemen Pengguna.' : 'Register SK dan riwayat aparat Pemerintah Desa.' }}</p>
+                <h2 class="mt-2.5 text-2xl font-bold tracking-tight text-stone-900 sm:text-[1.75rem]">{{ $mode === 'organization' ? 'Struktur Organisasi' : ($scopeTab === 'bpd' ? 'Badan Permusyawaratan Desa (BPD)' : ($scopeTab === 'history' ? 'Riwayat Jabatan Aparat' : 'Aparat Pemerintah Desa & Akun')) }}</h2>
+                <p class="mt-1.5 max-w-2xl text-sm leading-6 text-stone-500">{{ $mode === 'organization' ? 'Bagan hirarki perangkat aktif mulai dari Kepala Desa hingga pelaksana teknis dan kewilayahan.' : ($scopeTab === 'bpd' ? 'Register pengurus & anggota BPD (Ketua, Wakil Ketua, Sekretaris, dan Anggota BPD).' : ($scopeTab === 'history' ? 'Riwayat jabatan aparat yang masa jabatannya telah berakhir.' : 'Kelola data Kepala Desa dan perangkat desa beserta SK pengangkatan dan pembuatan akun login.')) }}</p>
             </div>
             <div class="flex flex-wrap gap-2">
                 @if($mode === 'register' && $printVillageId)<x-button variant="secondary" :href="route('village-officials.print', ['village_id' => $printVillageId, 'search' => $search, 'status' => $status])" target="_blank"><x-icon name="file" class="h-4 w-4" /> Cetak Buku</x-button>@endif
@@ -29,17 +29,152 @@
         </x-filter.bar>@endif
 
         @if($mode === 'organization' && $registerVillageId)
-            <div class="space-y-5 border-t border-stone-100 bg-stone-50/40 p-5 sm:p-6">
-                <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                    @forelse($roleAccounts as $account)
-                        <article class="flex items-center gap-3 rounded-2xl border border-stone-100 bg-white p-4 shadow-sm">
-                            <span class="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-emerald-50 text-sm font-black text-emerald-700">{{ str($account['name'])->substr(0, 1)->upper() }}</span>
-                            <span class="min-w-0"><span class="block truncate text-sm font-bold text-stone-900">{{ $account['name'] }}</span><span class="mt-0.5 block truncate text-xs font-semibold text-emerald-700">{{ $account['position'] }}</span></span>
-                        </article>
-                    @empty
-                        <div class="rounded-2xl border border-dashed border-stone-200 bg-white px-4 py-5 text-sm text-stone-500 sm:col-span-2 xl:col-span-3">Belum ada akun perangkat aktif untuk desa ini. Atur role dan desa melalui Manajemen Pengguna.</div>
-                    @endforelse
-                </div>
+            @php
+                $accounts = collect($roleAccounts);
+                $kades = $accounts->where('code', 'kepala_desa')->values();
+                $sekdes = $accounts->where('code', 'sekretaris_desa')->values();
+                $kaurs = $accounts->filter(fn ($a) => str_starts_with($a['code'] ?? '', 'kaur_'))->values();
+                $kasis = $accounts->filter(fn ($a) => str_starts_with($a['code'] ?? '', 'kasi_'))->values();
+                $others = $accounts->reject(fn ($a) => in_array($a['code'] ?? '', ['kepala_desa', 'sekretaris_desa'], true) || str_starts_with($a['code'] ?? '', 'kaur_') || str_starts_with($a['code'] ?? '', 'kasi_'))->values();
+            @endphp
+            <div class="space-y-2 border-t border-stone-100 bg-stone-50/40 p-5 sm:p-8">
+                @if($accounts->isEmpty())
+                    <div class="rounded-2xl border border-dashed border-stone-200 bg-white px-4 py-5 text-center text-sm text-stone-500">Belum ada akun perangkat aktif untuk desa ini. Atur role dan desa melalui tab Register Aparat &amp; SK atau Manajemen Pengguna.</div>
+                @else
+                    {{-- Level 1: Kepala Desa --}}
+                    <div class="flex flex-col items-center">
+                        <p class="mb-2 text-[0.65rem] font-bold uppercase tracking-[0.14em] text-emerald-700">Pimpinan Pemerintah Desa</p>
+                        <div class="flex flex-wrap justify-center gap-3">
+                            @forelse($kades as $account)
+                                @if(!empty($account['assignment_uid']))
+                                    <button type="button" wire:click="showDetail('{{ $account['assignment_uid'] }}')" class="group flex min-w-[16rem] cursor-pointer items-center gap-3 rounded-2xl border-2 border-emerald-500 bg-white px-5 py-4 text-left shadow-md shadow-emerald-950/5 transition hover:-translate-y-0.5 hover:border-emerald-600 hover:shadow-lg">
+                                        <span class="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-emerald-600 text-base font-black text-white">{{ str($account['name'])->substr(0, 1)->upper() }}</span>
+                                        <span class="min-w-0 flex-1">
+                                            <span class="block truncate text-sm font-bold text-stone-900 group-hover:text-emerald-800">{{ $account['official_name'] ?: $account['name'] }}</span>
+                                            @if(!empty($account['official_name']) && $account['official_name'] !== $account['name'])<span class="sr-only">{{ $account['name'] }}</span>@endif
+                                            <span class="mt-0.5 block truncate text-xs font-bold text-emerald-700">{{ $account['position'] }}</span>
+                                            <span class="mt-0.5 block text-[0.65rem] font-semibold text-stone-400 group-hover:text-emerald-600">Klik untuk lihat info →</span>
+                                        </span>
+                                    </button>
+                                @else
+                                    <article class="flex min-w-[16rem] items-center gap-3 rounded-2xl border-2 border-emerald-500 bg-white px-5 py-4 shadow-md shadow-emerald-950/5">
+                                        <span class="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-emerald-600 text-base font-black text-white">{{ str($account['name'])->substr(0, 1)->upper() }}</span>
+                                        <span class="min-w-0">
+                                            <span class="block truncate text-sm font-bold text-stone-900">{{ $account['name'] }}</span>
+                                            <span class="mt-0.5 block truncate text-xs font-bold text-emerald-700">{{ $account['position'] }}</span>
+                                        </span>
+                                    </article>
+                                @endif
+                            @empty
+                                <article class="rounded-2xl border border-dashed border-stone-300 bg-white px-5 py-3 text-xs font-semibold text-stone-400">Kepala Desa belum ditetapkan</article>
+                            @endforelse
+                        </div>
+                        <div class="h-6 w-0.5 bg-emerald-300"></div>
+                    </div>
+
+                    {{-- Level 2: Sekretaris Desa --}}
+                    <div class="flex flex-col items-center">
+                        <div class="flex flex-wrap justify-center gap-3">
+                            @forelse($sekdes as $account)
+                                @if(!empty($account['assignment_uid']))
+                                    <button type="button" wire:click="showDetail('{{ $account['assignment_uid'] }}')" class="group flex min-w-[15rem] cursor-pointer items-center gap-3 rounded-2xl border border-emerald-300 bg-white px-4 py-3.5 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-emerald-500 hover:shadow-md">
+                                        <span class="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-emerald-100 text-sm font-black text-emerald-800">{{ str($account['name'])->substr(0, 1)->upper() }}</span>
+                                        <span class="min-w-0 flex-1">
+                                            <span class="block truncate text-sm font-bold text-stone-900 group-hover:text-emerald-800">{{ $account['official_name'] ?: $account['name'] }}</span>
+                                            @if(!empty($account['official_name']) && $account['official_name'] !== $account['name'])<span class="sr-only">{{ $account['name'] }}</span>@endif
+                                            <span class="mt-0.5 block truncate text-xs font-semibold text-emerald-700">{{ $account['position'] }}</span>
+                                            <span class="mt-0.5 block text-[0.65rem] font-semibold text-stone-400 group-hover:text-emerald-600">Klik untuk lihat info →</span>
+                                        </span>
+                                    </button>
+                                @else
+                                    <article class="flex min-w-[15rem] items-center gap-3 rounded-2xl border border-emerald-300 bg-white px-4 py-3.5 shadow-sm">
+                                        <span class="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-emerald-100 text-sm font-black text-emerald-800">{{ str($account['name'])->substr(0, 1)->upper() }}</span>
+                                        <span class="min-w-0">
+                                            <span class="block truncate text-sm font-bold text-stone-900">{{ $account['name'] }}</span>
+                                            <span class="mt-0.5 block truncate text-xs font-semibold text-emerald-700">{{ $account['position'] }}</span>
+                                        </span>
+                                    </article>
+                                @endif
+                            @empty
+                                <article class="rounded-2xl border border-dashed border-stone-300 bg-white px-4 py-3 text-xs font-semibold text-stone-400">Sekretaris Desa belum ditetapkan</article>
+                            @endforelse
+                        </div>
+                        @if($kaurs->isNotEmpty() || $kasis->isNotEmpty())
+                            <div class="h-6 w-0.5 bg-emerald-300"></div>
+                            <div class="h-0.5 w-3/4 max-w-2xl bg-emerald-200"></div>
+                        @endif
+                    </div>
+
+                    {{-- Level 3: Kaur (Sekretariat) & Kasi (Pelaksana Teknis) --}}
+                    @if($kaurs->isNotEmpty() || $kasis->isNotEmpty())
+                        <div class="grid gap-6 pt-3 lg:grid-cols-2">
+                            <div class="rounded-2xl border border-stone-200/80 bg-white/80 p-4">
+                                <p class="mb-3 text-xs font-bold uppercase tracking-[0.12em] text-stone-500">Sekretariat Desa (Kaur)</p>
+                                <div class="grid gap-2.5 sm:grid-cols-2">
+                                    @forelse($kaurs as $account)
+                                        @if(!empty($account['assignment_uid']))
+                                            <button type="button" wire:click="showDetail('{{ $account['assignment_uid'] }}')" class="group flex cursor-pointer items-center gap-3 rounded-xl border border-stone-100 bg-white p-3 text-left shadow-sm transition hover:border-emerald-300 hover:bg-emerald-50/40">
+                                                <span class="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-emerald-50 text-xs font-black text-emerald-700">{{ str($account['name'])->substr(0, 1)->upper() }}</span>
+                                                <span class="min-w-0 flex-1"><span class="block truncate text-xs font-bold text-stone-900 group-hover:text-emerald-800">{{ $account['official_name'] ?: $account['name'] }}</span>@if(!empty($account['official_name']) && $account['official_name'] !== $account['name'])<span class="sr-only">{{ $account['name'] }}</span>@endif<span class="block truncate text-[0.7rem] font-semibold text-emerald-700">{{ $account['position'] }}</span></span>
+                                            </button>
+                                        @else
+                                            <article class="flex items-center gap-3 rounded-xl border border-stone-100 bg-white p-3 shadow-sm">
+                                                <span class="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-emerald-50 text-xs font-black text-emerald-700">{{ str($account['name'])->substr(0, 1)->upper() }}</span>
+                                                <span class="min-w-0"><span class="block truncate text-xs font-bold text-stone-900">{{ $account['name'] }}</span><span class="block truncate text-[0.7rem] font-semibold text-emerald-700">{{ $account['position'] }}</span></span>
+                                            </article>
+                                        @endif
+                                    @empty
+                                        <p class="text-xs text-stone-400 sm:col-span-2">Belum ada akun Kaur aktif.</p>
+                                    @endforelse
+                                </div>
+                            </div>
+                            <div class="rounded-2xl border border-stone-200/80 bg-white/80 p-4">
+                                <p class="mb-3 text-xs font-bold uppercase tracking-[0.12em] text-stone-500">Pelaksana Teknis (Kasi)</p>
+                                <div class="grid gap-2.5 sm:grid-cols-2">
+                                    @forelse($kasis as $account)
+                                        @if(!empty($account['assignment_uid']))
+                                            <button type="button" wire:click="showDetail('{{ $account['assignment_uid'] }}')" class="group flex cursor-pointer items-center gap-3 rounded-xl border border-stone-100 bg-white p-3 text-left shadow-sm transition hover:border-sky-300 hover:bg-sky-50/40">
+                                                <span class="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-sky-50 text-xs font-black text-sky-700">{{ str($account['name'])->substr(0, 1)->upper() }}</span>
+                                                <span class="min-w-0 flex-1"><span class="block truncate text-xs font-bold text-stone-900 group-hover:text-sky-800">{{ $account['official_name'] ?: $account['name'] }}</span>@if(!empty($account['official_name']) && $account['official_name'] !== $account['name'])<span class="sr-only">{{ $account['name'] }}</span>@endif<span class="block truncate text-[0.7rem] font-semibold text-sky-700">{{ $account['position'] }}</span></span>
+                                            </button>
+                                        @else
+                                            <article class="flex items-center gap-3 rounded-xl border border-stone-100 bg-white p-3 shadow-sm">
+                                                <span class="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-sky-50 text-xs font-black text-sky-700">{{ str($account['name'])->substr(0, 1)->upper() }}</span>
+                                                <span class="min-w-0"><span class="block truncate text-xs font-bold text-stone-900">{{ $account['name'] }}</span><span class="block truncate text-[0.7rem] font-semibold text-sky-700">{{ $account['position'] }}</span></span>
+                                            </article>
+                                        @endif
+                                    @empty
+                                        <p class="text-xs text-stone-400 sm:col-span-2">Belum ada akun Kasi aktif.</p>
+                                    @endforelse
+                                </div>
+                            </div>
+                        </div>
+                    @endif
+
+                    {{-- Level 4: Unsur Kewilayahan & Operasional --}}
+                    @if($others->isNotEmpty())
+                        <div class="pt-4">
+                            <div class="rounded-2xl border border-stone-200/80 bg-white/80 p-4">
+                                <p class="mb-3 text-xs font-bold uppercase tracking-[0.12em] text-stone-500">Unsur Kewilayahan &amp; Operasional</p>
+                                <div class="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+                                    @foreach($others as $account)
+                                        @if(!empty($account['assignment_uid']))
+                                            <button type="button" wire:click="showDetail('{{ $account['assignment_uid'] }}')" class="group flex cursor-pointer items-center gap-3 rounded-xl border border-stone-100 bg-white p-3 text-left shadow-sm transition hover:border-amber-300 hover:bg-amber-50/40">
+                                                <span class="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-amber-50 text-xs font-black text-amber-700">{{ str($account['name'])->substr(0, 1)->upper() }}</span>
+                                                <span class="min-w-0 flex-1"><span class="block truncate text-xs font-bold text-stone-900 group-hover:text-amber-800">{{ $account['official_name'] ?: $account['name'] }}</span>@if(!empty($account['official_name']) && $account['official_name'] !== $account['name'])<span class="sr-only">{{ $account['name'] }}</span>@endif<span class="block truncate text-[0.7rem] font-semibold text-amber-700">{{ $account['position'] }}</span></span>
+                                            </button>
+                                        @else
+                                            <article class="flex items-center gap-3 rounded-xl border border-stone-100 bg-white p-3 shadow-sm">
+                                                <span class="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-amber-50 text-xs font-black text-amber-700">{{ str($account['name'])->substr(0, 1)->upper() }}</span>
+                                                <span class="min-w-0"><span class="block truncate text-xs font-bold text-stone-900">{{ $account['name'] }}</span><span class="block truncate text-[0.7rem] font-semibold text-amber-700">{{ $account['position'] }}</span></span>
+                                            </article>
+                                        @endif
+                                    @endforeach
+                                </div>
+                            </div>
+                        </div>
+                    @endif
+                @endif
             </div>
         @endif
 
@@ -57,7 +192,7 @@
                             <td class="px-5 py-3.5"><p class="text-sm font-semibold text-stone-700">{{ $official->appointment_decision_number }}</p><p class="mt-1 text-xs text-stone-400">{{ $official->appointment_decision_date->translatedFormat('d F Y') }}</p></td>
                             <td class="whitespace-nowrap px-5 py-3.5 text-xs leading-5 text-stone-600">{{ $official->started_at->translatedFormat('d M Y') }}<br>s.d. {{ $official->ended_at?->translatedFormat('d M Y') ?? 'sekarang' }}</td>
                             <td class="px-5 py-3.5"><span class="inline-flex rounded-full px-2.5 py-1 text-xs font-bold ring-1 {{ $official->status === 'ACTIVE' ? 'bg-emerald-50 text-emerald-700 ring-emerald-100' : 'bg-stone-100 text-stone-600 ring-stone-200' }}">{{ $official->statusLabel() }}</span></td>
-                            <td class="px-5 py-3.5"><div class="flex justify-end gap-2"><x-button variant="soft" size="sm" wire:click="showDetail('{{ $official->uid }}')"><x-icon name="file" class="h-3.5 w-3.5" /> Detail</x-button>@if($canManage)<x-button variant="soft" size="sm" wire:click="openEdit('{{ $official->uid }}')"><x-icon name="pencil" class="h-3.5 w-3.5" /> Edit</x-button>@endif</div></td>
+                            <td class="px-5 py-3.5"><div class="flex flex-wrap justify-end gap-2"><x-button variant="soft" size="sm" wire:click="showDetail('{{ $official->uid }}')"><x-icon name="file" class="h-3.5 w-3.5" /> Detail</x-button>@if($canManage)<x-button variant="soft" size="sm" wire:click="openEdit('{{ $official->uid }}')"><x-icon name="pencil" class="h-3.5 w-3.5" /> Edit</x-button>@endif @if($scopeTab === 'officials' && $canManageAccounts && !$official->resident?->user)<x-button size="sm" variant="secondary" wire:click="openAccountModal('{{ $official->uid }}')">Buat Akun</x-button>@elseif($official->resident?->user)<span class="inline-flex items-center rounded-lg bg-emerald-50 px-2 py-1 text-[0.7rem] font-semibold text-emerald-700">{{ '@' . $official->resident->user->username }}</span>@endif</div></td>
                         </tr>
                     @empty
                         <tr class="border-t border-stone-100"><td colspan="8" class="px-5 py-16"><div class="mx-auto flex max-w-sm flex-col items-center text-center"><span class="grid h-16 w-16 place-items-center rounded-3xl bg-emerald-50 text-emerald-500 ring-1 ring-inset ring-emerald-100"><x-icon name="users" class="h-7 w-7" /></span><p class="mt-4 text-base font-bold text-stone-800">Belum ada catatan SK aparat</p><p class="mt-1 text-sm text-stone-500">Catat SK pengangkatan bila diperlukan untuk buku register resmi.</p>@if($canManage)<x-button wire:click="openCreate" class="mt-5"><x-icon name="file-plus" class="h-4 w-4" /> Tambah Catatan SK</x-button>@endif</div></td></tr>
@@ -70,42 +205,48 @@
     </section>
 
     @if($detail)
+        <div x-data="{ open: true }" x-show="open" wire:key="official-detail-modal-{{ $detail->uid }}" @keydown.escape.window="open = false; $wire.closeDetail()">
         <x-modal maxWidth="max-w-5xl"><div>
-            <header class="flex items-start justify-between gap-4 border-b border-stone-100 p-5 sm:px-6"><div><p class="text-xs font-bold uppercase tracking-[.16em] text-emerald-600">{{ $detail->position_name }} · {{ $detail->appointmentTypeLabel() }}</p><h3 class="mt-1 text-xl font-bold text-stone-900">{{ $detail->official_name }}</h3><p class="mt-1 text-sm text-stone-500">{{ $detail->resident_id ? 'Terhubung ke Data Penduduk' : 'Pejabat eksternal/manual' }}</p></div><x-button variant="ghost" size="sm" wire:click="$set('detailUid', null)" aria-label="Tutup detail" class="!p-2"><x-icon name="close" class="h-5 w-5" /></x-button></header>
+            <header class="flex items-start justify-between gap-4 border-b border-stone-100 p-5 sm:px-6"><div><p class="text-xs font-bold uppercase tracking-[.16em] text-emerald-600">{{ $detail->position_name }} · {{ $detail->appointmentTypeLabel() }}</p><h3 class="mt-1 text-xl font-bold text-stone-900">{{ $detail->official_name }}</h3><p class="mt-1 text-sm text-stone-500">{{ $detail->resident_id ? 'Terhubung ke Data Penduduk' : 'Pejabat eksternal/manual' }}</p></div><button type="button" @click="open = false; $wire.closeDetail()" aria-label="Tutup detail" class="grid h-9 w-9 cursor-pointer place-items-center rounded-xl text-stone-500 hover:bg-stone-100 hover:text-stone-900"><x-icon name="close" class="h-5 w-5" /></button></header>
             <div class="grid max-h-[68vh] gap-3 overflow-y-auto p-5 sm:grid-cols-2 lg:grid-cols-3 sm:p-6">
                 @foreach([['NIAP',$detail->niap ?: '—'],['NIP',$detail->nip ?: '—'],['Jenis Kelamin',$detail->gender === 'MALE' ? 'Laki-laki' : ($detail->gender === 'FEMALE' ? 'Perempuan' : '—')],['Tempat/Tanggal Lahir',trim(($detail->birth_place ?: '').($detail->birth_date ? ', '.$detail->birth_date->translatedFormat('d F Y') : '')) ?: '—'],['Agama',$detail->religionLabel()],['Pangkat/Golongan',$detail->rank_grade ?: '—'],['Pendidikan Terakhir',$detail->educationLabel()],['Mulai Menjabat',$detail->started_at->translatedFormat('d F Y')],['Berakhir',$detail->ended_at?->translatedFormat('d F Y') ?? 'Masih aktif']] as [$label,$value])<div class="rounded-2xl bg-stone-50 p-4"><p class="text-xs font-bold uppercase text-stone-400">{{ $label }}</p><p class="mt-2 text-sm font-semibold text-stone-800">{{ $value }}</p></div>@endforeach
                 <div class="rounded-2xl bg-stone-50 p-4 sm:col-span-2"><p class="text-xs font-bold uppercase text-stone-400">SK Pengangkatan</p><p class="mt-2 text-sm font-semibold text-stone-800">{{ $detail->appointment_decision_number }} · {{ $detail->appointment_decision_date->translatedFormat('d F Y') }}</p></div>
                 <div class="rounded-2xl bg-stone-50 p-4"><p class="text-xs font-bold uppercase text-stone-400">SK Pemberhentian</p><p class="mt-2 text-sm font-semibold text-stone-800">{{ $detail->dismissal_decision_number ? $detail->dismissal_decision_number.' · '.$detail->dismissal_decision_date?->translatedFormat('d F Y') : '—' }}</p></div>
                 <div class="rounded-2xl bg-stone-50 p-4 sm:col-span-2 lg:col-span-3"><p class="text-xs font-bold uppercase text-stone-400">Keterangan</p><p class="mt-2 whitespace-pre-line text-sm text-stone-700">{{ $detail->notes ?: 'Tidak ada keterangan tambahan.' }}</p></div>
             </div>
-            <footer class="flex flex-wrap items-center justify-between gap-3 border-t border-stone-100 p-5 sm:px-6"><p class="text-xs text-stone-400">Terakhir diperbarui oleh {{ $detail->updater?->name ?? $detail->creator?->name ?? '—' }} pada {{ $detail->updated_at->translatedFormat('d F Y, H:i') }}.</p><div class="flex flex-wrap gap-2"><x-button variant="secondary" wire:click="$set('detailUid', null)">Tutup</x-button>@if($canManage && $detail->resident?->user && $detail->status === 'ACTIVE')@if($detail->accessGrants->whereNull('revoked_at')->isNotEmpty())<x-button variant="warning" wire:click="revokeAccess('{{ $detail->uid }}')">Cabut Akses Jabatan</x-button>@else<x-button variant="secondary" wire:click="activateAccess('{{ $detail->uid }}')">Aktifkan Akses Akun</x-button>@endif @endif @if($canManage)<x-button wire:click="openEdit('{{ $detail->uid }}')"><x-icon name="pencil" class="h-4 w-4" /> Edit</x-button>@endif</div></footer>
+            <footer class="flex flex-wrap items-center justify-between gap-3 border-t border-stone-100 p-5 sm:px-6"><p class="text-xs text-stone-400">Terakhir diperbarui oleh {{ $detail->updater?->name ?? $detail->creator?->name ?? '—' }} pada {{ $detail->updated_at->translatedFormat('d F Y, H:i') }}.</p><div class="flex flex-wrap gap-2"><x-button type="button" variant="secondary" @click="open = false; $wire.closeDetail()">Tutup</x-button>@if($canManage && $detail->resident?->user && $detail->status === 'ACTIVE')@if($detail->accessGrants->whereNull('revoked_at')->isNotEmpty())<x-button variant="warning" wire:click="revokeAccess('{{ $detail->uid }}')">Cabut Akses Jabatan</x-button>@else<x-button variant="secondary" wire:click="activateAccess('{{ $detail->uid }}')">Aktifkan Akses Akun</x-button>@endif @endif @if($canManage)<x-button wire:click="openEdit('{{ $detail->uid }}')"><x-icon name="pencil" class="h-4 w-4" /> Edit</x-button>@endif</div></footer>
         </div></x-modal>
+        </div>
     @endif
 
     @if($formOpen)
+        @php
+            $positionCodeMap = $positions->pluck('code', 'id')->all();
+        @endphp
+        <div wire:key="official-form-modal-{{ $editingUid ?? 'new' }}" @keydown.escape.window="open = false; $wire.closeForm()" x-data="{ open: true, sourceType: @js(data_get($form, 'source_type', 'RESIDENT')), positionId: @js((string) data_get($form, 'position_id', '')), positionCodes: @js($positionCodeMap) }" x-show="open">
         <x-modal maxWidth="max-w-5xl"><form wire:submit="save">
-            <header class="flex items-start justify-between gap-4 border-b border-stone-100 p-5 sm:px-6"><div><p class="text-xs font-bold uppercase tracking-[.16em] text-emerald-700">Struktur Organisasi & Aparat Pemerintah Desa</p><h3 class="mt-1 text-xl font-bold text-stone-900">{{ $editingUid ? 'Edit' : 'Tambah' }} Penempatan Pejabat</h3><p class="mt-1 text-sm text-stone-500">Pilih data yang sudah tersedia; identitas penduduk akan diisi otomatis.</p></div><x-button variant="ghost" size="sm" wire:click="$set('formOpen', false)" aria-label="Tutup" class="!p-2"><x-icon name="close" class="h-5 w-5" /></x-button></header>
+            <header class="flex items-start justify-between gap-4 border-b border-stone-100 p-5 sm:px-6"><div><p class="text-xs font-bold uppercase tracking-[.16em] text-emerald-700">Struktur Organisasi & Aparat Pemerintah Desa</p><h3 class="mt-1 text-xl font-bold text-stone-900">{{ $editingUid ? 'Edit' : 'Tambah' }} Penempatan Pejabat</h3><p class="mt-1 text-sm text-stone-500">Pilih data yang sudah tersedia; identitas penduduk akan diisi otomatis.</p></div><button type="button" @click="open = false; $wire.closeForm()" aria-label="Tutup" class="grid h-9 w-9 cursor-pointer place-items-center rounded-xl text-stone-500 hover:bg-stone-100 hover:text-stone-900"><x-icon name="close" class="h-5 w-5" /></button></header>
             <div class="max-h-[68vh] space-y-5 overflow-y-auto p-5 sm:p-6">
                 @if($requiresVillageSelection && !$editingUid)<x-searchable-select label="Desa" search-model="villageSearch" select-action="selectVillage" :options="$villageOptions" :search-value="$villageSearch" :selected-value="data_get($form, 'village_id')" placeholder="Ketik nama atau kode desa..." empty-text="Desa tidak ditemukan dalam cakupan akses Anda." />@elseif($requiresVillageSelection)<label class="block"><span class="mb-2 block text-sm font-bold text-stone-700">Desa</span><x-input :value="$selectedVillageLabel" disabled /></label>@endif
 
                 <section class="rounded-2xl border border-stone-100 p-4"><h4 class="font-bold text-stone-800">Pejabat dan Jabatan</h4><div class="mt-4 grid gap-4 sm:grid-cols-2">
-                    <label><span class="mb-2 block text-sm font-semibold text-stone-700">Sumber Data</span><x-select wire:model.live="form.source_type"><option value="RESIDENT">Pilih dari Data Penduduk</option><option value="EXTERNAL">Pejabat eksternal/tidak terdaftar</option></x-select></label>
-                    <label><span class="mb-2 block text-sm font-semibold text-stone-700">Jabatan</span><x-select wire:model.live="form.position_id"><option value="">Pilih jabatan</option>@foreach($positions as $position)<option value="{{ $position->id }}">{{ $position->name }}{{ $position->organization_group === 'BPD' ? ' · BPD' : '' }}</option>@endforeach</x-select>@error('form.position_id')<span class="mt-1.5 block text-xs font-semibold text-rose-600">{{ $message }}</span>@enderror</label>
-                    @php($selectedPositionCode = $positions->firstWhere('id', (int)($form['position_id'] ?? 0))?->code)
-                    @if($selectedPositionCode === 'kepala_dusun')<label><span class="mb-2 block text-sm font-semibold text-stone-700">Dusun yang dipimpin</span><x-select wire:model="form.hamlet_id"><option value="">Pilih dusun</option>@foreach($hamletOptions as $item)<option value="{{ $item->id }}">{{ $item->name }}</option>@endforeach</x-select>@error('form.hamlet_id')<span class="text-xs text-rose-600">{{ $message }}</span>@enderror</label>@endif
-                    @if($selectedPositionCode === 'ketua_rw')<label><span class="mb-2 block text-sm font-semibold text-stone-700">RW yang dipimpin</span><x-select wire:model="form.community_unit_id"><option value="">Pilih RW</option>@foreach($communityUnitOptions as $item)<option value="{{ $item->id }}">RW {{ $item->number }} · {{ $item->hamlet?->name }}</option>@endforeach</x-select>@error('form.community_unit_id')<span class="text-xs text-rose-600">{{ $message }}</span>@enderror</label>@endif
-                    @if($selectedPositionCode === 'ketua_rt')<label><span class="mb-2 block text-sm font-semibold text-stone-700">RT yang dipimpin</span><x-select wire:model="form.neighborhood_unit_id"><option value="">Pilih RT</option>@foreach($neighborhoodUnitOptions as $item)<option value="{{ $item->id }}">RT {{ $item->rt }} / RW {{ $item->communityUnit?->number ?? $item->rw }} · {{ $item->hamlet?->name }}</option>@endforeach</x-select>@error('form.neighborhood_unit_id')<span class="text-xs text-rose-600">{{ $message }}</span>@enderror</label>@endif
-                    @if(data_get($form, 'source_type') === 'RESIDENT')
-                        <div class="sm:col-span-2"><x-searchable-select label="Penduduk" search-model="residentSearch" select-action="selectResident" :options="$residentOptions" :search-value="$residentSearch" :selected-value="data_get($form, 'resident_id')" placeholder="Cari nama atau NIK penduduk..." empty-text="Penduduk hidup tidak ditemukan di desa terpilih." />@error('form.resident_id')<span class="mt-1.5 block text-xs font-semibold text-rose-600">{{ $message }}</span>@enderror</div>
-                        @if($selectedResident)<div class="grid gap-2 rounded-2xl bg-emerald-50/70 p-4 text-sm sm:col-span-2 sm:grid-cols-3"><p><span class="block text-xs font-bold text-emerald-600">NIK</span>{{ $selectedResident->nik }}</p><p><span class="block text-xs font-bold text-emerald-600">Lahir</span>{{ $selectedResident->birth_place }}, {{ $selectedResident->birth_date?->format('d/m/Y') }}</p><p><span class="block text-xs font-bold text-emerald-600">Pendidikan</span>{{ $selectedResident->education ?: 'Belum dicatat' }}</p></div>@endif
-                    @else
-                        <label><span class="mb-2 block text-sm font-semibold text-stone-700">Nama Lengkap</span><x-input wire:model="form.official_name" />@error('form.official_name')<span class="mt-1.5 block text-xs font-semibold text-rose-600">{{ $message }}</span>@enderror</label>
+                    <label><span class="mb-2 block text-sm font-semibold text-stone-700">Sumber Data</span><x-select wire:model="form.source_type" x-model="sourceType"><option value="RESIDENT">Pilih dari Data Penduduk</option><option value="EXTERNAL">Input Manual (Bukan Penduduk Desa)</option></x-select></label>
+                    <label><span class="mb-2 block text-sm font-semibold text-stone-700">Jabatan</span><x-select wire:model="form.position_id" x-model="positionId"><option value="">Pilih jabatan</option>@foreach($positions as $position)<option value="{{ $position->id }}">{{ $position->name }}{{ $position->organization_group === 'BPD' ? ' · BPD' : '' }}</option>@endforeach</x-select>@error('form.position_id')<span class="mt-1.5 block text-xs font-semibold text-rose-600">{{ $message }}</span>@enderror</label>
+                    <label x-cloak x-show="positionCodes[positionId] === 'kepala_dusun'"><span class="mb-2 block text-sm font-semibold text-stone-700">Dusun yang dipimpin</span><x-select wire:model="form.hamlet_id"><option value="">Pilih dusun</option>@foreach($hamletOptions as $item)<option value="{{ $item->id }}">{{ $item->name }}</option>@endforeach</x-select>@error('form.hamlet_id')<span class="text-xs text-rose-600">{{ $message }}</span>@enderror</label>
+                    <label x-cloak x-show="positionCodes[positionId] === 'ketua_rw'"><span class="mb-2 block text-sm font-semibold text-stone-700">RW yang dipimpin</span><x-select wire:model="form.community_unit_id"><option value="">Pilih RW</option>@foreach($communityUnitOptions as $item)<option value="{{ $item->id }}">RW {{ $item->number }} · {{ $item->hamlet?->name }}</option>@endforeach</x-select>@error('form.community_unit_id')<span class="text-xs text-rose-600">{{ $message }}</span>@enderror</label>
+                    <label x-cloak x-show="positionCodes[positionId] === 'ketua_rt'"><span class="mb-2 block text-sm font-semibold text-stone-700">RT yang dipimpin</span><x-select wire:model="form.neighborhood_unit_id"><option value="">Pilih RT</option>@foreach($neighborhoodUnitOptions as $item)<option value="{{ $item->id }}">RT {{ $item->rt }} / RW {{ $item->communityUnit?->number ?? $item->rw }} · {{ $item->hamlet?->name }}</option>@endforeach</x-select>@error('form.neighborhood_unit_id')<span class="text-xs text-rose-600">{{ $message }}</span>@enderror</label>
+                    <div x-show="sourceType === 'RESIDENT'" class="sm:col-span-2 space-y-4">
+                        <div><x-searchable-select label="Penduduk" search-model="residentSearch" select-action="selectResident" :options="$residentOptions" :search-value="$residentSearch" :selected-value="data_get($form, 'resident_id')" placeholder="Cari nama atau NIK penduduk..." empty-text="Penduduk hidup tidak ditemukan di desa terpilih." />@error('form.resident_id')<span class="mt-1.5 block text-xs font-semibold text-rose-600">{{ $message }}</span>@enderror</div>
+                        @if($selectedResident)<div class="grid gap-2 rounded-2xl bg-emerald-50/70 p-4 text-sm sm:grid-cols-3"><p><span class="block text-xs font-bold text-emerald-600">NIK</span>{{ $selectedResident->nik }}</p><p><span class="block text-xs font-bold text-emerald-600">Lahir</span>{{ $selectedResident->birth_place }}, {{ $selectedResident->birth_date?->format('d/m/Y') }}</p><p><span class="block text-xs font-bold text-emerald-600">Pendidikan</span>{{ $selectedResident->education ?: 'Belum dicatat' }}</p></div>@endif
+                    </div>
+                    <div x-cloak x-show="sourceType !== 'RESIDENT'" class="sm:col-span-2 grid gap-4 sm:grid-cols-2">
+                        <label><span class="mb-2 block text-sm font-semibold text-stone-700">Nama Lengkap</span><x-input wire:model="form.official_name" placeholder="Nama lengkap pejabat" />@error('form.official_name')<span class="mt-1.5 block text-xs font-semibold text-rose-600">{{ $message }}</span>@enderror</label>
                         <label><span class="mb-2 block text-sm font-semibold text-stone-700">Jenis Kelamin</span><x-select wire:model="form.gender"><option value="">Pilih</option><option value="MALE">Laki-laki</option><option value="FEMALE">Perempuan</option></x-select></label>
                         <label><span class="mb-2 block text-sm font-semibold text-stone-700">Tempat Lahir</span><x-input wire:model="form.birth_place" /></label><label><span class="mb-2 block text-sm font-semibold text-stone-700">Tanggal Lahir</span><x-input type="date" wire:model="form.birth_date" /></label>
                         <label><span class="mb-2 block text-sm font-semibold text-stone-700">Agama</span><x-select wire:model="form.religion"><option value="">Pilih</option>@foreach($religions as $value => $label)<option value="{{ $value }}">{{ $label }}</option>@endforeach</x-select></label>
                         <label><span class="mb-2 block text-sm font-semibold text-stone-700">Pendidikan Terakhir</span><x-select wire:model="form.last_education"><option value="">Pilih</option>@foreach($educations as $value => $label)<option value="{{ $value }}">{{ $label }}</option>@endforeach</x-select></label>
                         <label class="sm:col-span-2"><span class="mb-2 block text-sm font-semibold text-stone-700">Alasan Input Manual</span><x-textarea wire:model="form.external_reason" rows="2" placeholder="Contoh: Penjabat ditugaskan dari kecamatan dan tidak tercatat sebagai penduduk desa" />@error('form.external_reason')<span class="mt-1.5 block text-xs font-semibold text-rose-600">{{ $message }}</span>@enderror</label>
-                    @endif
+                    </div>
                 </div></section>
 
                 <section class="rounded-2xl border border-stone-100 p-4"><h4 class="font-bold text-stone-800">Identitas Kepegawaian</h4><div class="mt-4 grid gap-4 sm:grid-cols-3"><label><span class="mb-2 block text-sm font-semibold text-stone-700">NIAP</span><x-input wire:model="form.niap" /></label><label><span class="mb-2 block text-sm font-semibold text-stone-700">NIP <span class="font-normal text-stone-400">(jika PNS)</span></span><x-input wire:model="form.nip" inputmode="numeric" /></label><label><span class="mb-2 block text-sm font-semibold text-stone-700">Pangkat/Golongan</span><x-select wire:model="form.rank_grade"><option value="">Tidak ada</option>@foreach($rankGrades as $value => $label)<option value="{{ $value }}">{{ $label }}</option>@endforeach</x-select></label></div></section>
@@ -115,8 +256,9 @@
                 <section class="rounded-2xl border border-stone-100 p-4"><h4 class="font-bold text-stone-800">Pemberhentian <span class="font-normal text-stone-400">(kosongkan bila masih aktif)</span></h4><p class="mt-1 text-xs text-stone-400">Status berubah otomatis menjadi Berakhir jika data pemberhentian diisi.</p><div class="mt-4 grid gap-4 sm:grid-cols-3"><label><span class="mb-2 block text-sm font-semibold text-stone-700">Nomor SK Pemberhentian</span><x-input wire:model="form.dismissal_decision_number" /></label><label><span class="mb-2 block text-sm font-semibold text-stone-700">Tanggal SK Pemberhentian</span><x-input type="date" wire:model="form.dismissal_decision_date" /></label><label><span class="mb-2 block text-sm font-semibold text-stone-700">Tanggal Berakhir</span><x-input type="date" wire:model="form.ended_at" /></label></div></section>
                 <label class="block"><span class="mb-2 block text-sm font-bold text-stone-700">Keterangan</span><x-textarea wire:model="form.notes" rows="3" placeholder="Catatan lain yang dianggap perlu" /></label>
             </div>
-            <footer class="flex flex-col gap-3 border-t border-stone-100 p-5 sm:flex-row sm:items-center sm:px-6"><div class="min-w-0 flex-1">@if($errors->any())<p class="text-sm font-semibold text-rose-600">Data belum tersimpan: {{ $errors->first() }}</p><p class="mt-1 text-xs text-stone-400">Periksa kolom bertanda merah, lalu coba kembali.</p>@else<p class="text-xs text-stone-400">Identitas penduduk disalin sebagai snapshot register dan perubahan dicatat dalam Audit Trail.</p>@endif</div><div class="flex shrink-0 justify-end gap-2"><x-button variant="secondary" wire:click="$set('formOpen', false)">Batal</x-button><x-button type="submit" wire:loading.attr="disabled" wire:target="save"><span wire:loading.remove wire:target="save" class="inline-flex items-center gap-2"><x-icon name="check" class="h-4 w-4" /> Simpan</span><span wire:loading wire:target="save">Menyimpan...</span></x-button></div></footer>
+            <footer class="flex flex-col gap-3 border-t border-stone-100 p-5 sm:flex-row sm:items-center sm:px-6"><div class="min-w-0 flex-1">@if($errors->any())<p class="text-sm font-semibold text-rose-600">Data belum tersimpan: {{ $errors->first() }}</p><p class="mt-1 text-xs text-stone-400">Periksa kolom bertanda merah, lalu coba kembali.</p>@else<p class="text-xs text-stone-400">Identitas penduduk disalin sebagai snapshot register dan perubahan dicatat dalam Audit Trail.</p>@endif</div><div class="flex shrink-0 justify-end gap-2"><x-button type="button" variant="secondary" wire:click="closeForm">Batal</x-button><x-button type="submit" wire:loading.attr="disabled" wire:target="save"><span wire:loading.remove wire:target="save" class="inline-flex items-center gap-2"><x-icon name="check" class="h-4 w-4" /> Simpan</span><span wire:loading wire:target="save">Menyimpan...</span></x-button></div></footer>
         </form></x-modal>
+        </div>
     @endif
 
     @if($importModalOpen)
@@ -165,6 +307,32 @@
                         <span wire:loading wire:target="executeImport">Memproses...</span>
                     </x-button>
                 </div>
+            </form>
+        </x-modal>
+    @endif
+
+    @if($accountModalOpen)
+        <x-modal maxWidth="max-w-xl">
+            <form wire:submit="createOfficialAccount">
+                <header class="flex items-start justify-between gap-4 border-b border-stone-100 p-5 sm:px-6">
+                    <div>
+                        <p class="text-xs font-bold uppercase tracking-[.16em] text-emerald-700">Akun Login Aparat</p>
+                        <h3 class="mt-1 text-xl font-bold text-stone-900">Buat Akun Aparat Desa</h3>
+                    </div>
+                    <x-button type="button" variant="ghost" size="sm" wire:click="$set('accountModalOpen', false)" class="!p-2"><x-icon name="close" class="h-5 w-5" /></x-button>
+                </header>
+                <div class="space-y-4 p-5 sm:p-6">
+                    <label class="block"><span class="mb-1.5 block text-sm font-semibold text-stone-700">Nama Pengguna</span><x-input wire:model="accountForm.name" /></label>
+                    <label class="block"><span class="mb-1.5 block text-sm font-semibold text-stone-700">Username</span><x-input wire:model="accountForm.username" /></label>
+                    <label class="block"><span class="mb-1.5 block text-sm font-semibold text-stone-700">Email</span><x-input type="email" wire:model="accountForm.email" /></label>
+                    <label class="block"><span class="mb-1.5 block text-sm font-semibold text-stone-700">Role / Hak Akses</span><x-select wire:model="accountForm.role_code">@foreach($roleOptions as $r)<option value="{{ $r->code }}">{{ $r->name }}</option>@endforeach</x-select></label>
+                    <label class="block"><span class="mb-1.5 block text-sm font-semibold text-stone-700">Password Awal (min. 8 karakter)</span><x-input type="password" wire:model="accountForm.password" /></label>
+                    @if($errors->any())<p class="text-sm font-semibold text-rose-600">{{ $errors->first() }}</p>@endif
+                </div>
+                <footer class="flex justify-end gap-2 border-t border-stone-100 p-5 sm:px-6">
+                    <x-button type="button" variant="secondary" wire:click="$set('accountModalOpen', false)">Batal</x-button>
+                    <x-button type="submit">Buat Akun</x-button>
+                </footer>
             </form>
         </x-modal>
     @endif

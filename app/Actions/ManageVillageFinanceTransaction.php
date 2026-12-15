@@ -61,11 +61,7 @@ class ManageVillageFinanceTransaction
                 'manual_payee_reason' => $manualReason,
                 'description' => trim((string) $data['description']),
                 'notes' => $data['notes'] ?? null,
-                'tax_type' => ($data['tax_type'] ?? null) ?: null,
-                'tax_amount' => max(0, (float) ($data['tax_amount'] ?? 0)),
-                'tax_billing_code' => trim((string) ($data['tax_billing_code'] ?? '')) ?: null,
-                'tax_remitted_at' => ($data['tax_remitted_at'] ?? null) ?: null,
-                'spj_document_path' => $data['spj_document_path'] ?? null,
+                ...$this->extractTaxAndSpjFields($type, $data),
                 'created_by' => $actor->id,
             ]);
             $transaction->lines()->create(['village_budget_line_id' => $line->id, 'amount' => $amount, 'notes' => $data['line_notes'] ?? null]);
@@ -102,11 +98,7 @@ class ManageVillageFinanceTransaction
                 'payee_type' => $payee?->getMorphClass(), 'payee_id' => $payee?->getKey(),
                 'payee_name_snapshot' => $snapshot, 'manual_payee_reason' => $manualReason,
                 'description' => trim((string) $data['description']), 'notes' => $data['notes'] ?? null,
-                'tax_type' => ($data['tax_type'] ?? null) ?: null,
-                'tax_amount' => max(0, (float) ($data['tax_amount'] ?? 0)),
-                'tax_billing_code' => trim((string) ($data['tax_billing_code'] ?? '')) ?: null,
-                'tax_remitted_at' => ($data['tax_remitted_at'] ?? null) ?: null,
-                'spj_document_path' => $data['spj_document_path'] ?? $transaction->spj_document_path,
+                ...$this->extractTaxAndSpjFields($transaction->transaction_type, $data, $transaction->spj_document_path),
                 'review_notes' => null,
             ]);
             $transaction->lines()->delete();
@@ -127,18 +119,6 @@ class ManageVillageFinanceTransaction
             $transaction->update(['status' => 'SUBMITTED', 'submitted_by' => $actor->id, 'submitted_at' => now(), 'review_notes' => null]);
             $this->transition($actor, $transaction, 'SUBMITTED', $from, 'SUBMITTED', 'Pengeluaran diajukan kepada Kepala Desa.');
         });
-    }
-
-    public function verifySpj(User $actor, VillageFinanceTransaction $transaction): void
-    {
-        $this->authorize($actor, 'pengeluaran_keuangan.approve', (int) $transaction->village_id);
-        abort_unless($transaction->spj_document_path, 422, 'Bukti SPJ/kwitansi belum diunggah.');
-        $transaction->update([
-            'spj_verified_at' => now(),
-            'spj_verified_by' => $actor->id,
-        ]);
-        $this->transition($actor, $transaction, 'SPJ_VERIFIED', $transaction->status, $transaction->status, 'Bukti SPJ/kwitansi diverifikasi.');
-        $this->activity->handle($actor, 'FINANCE_SPJ_VERIFIED', "SPJ transaksi {$transaction->transaction_number} diverifikasi.", $transaction, null, null, (int) $transaction->village_id);
     }
 
     public function approveExpense(User $actor, VillageFinanceTransaction $transaction): void
@@ -335,6 +315,53 @@ class ManageVillageFinanceTransaction
             'EXPENSE' => 'pengeluaran_keuangan',
             default => throw ValidationException::withMessages(['transaction_type' => 'Jenis transaksi tidak valid.']),
         };
+    }
+
+    public function verifySpj(User $actor, VillageFinanceTransaction $transaction): VillageFinanceTransaction
+    {
+        $this->authorize($actor, 'pengeluaran_keuangan.approve', (int) $transaction->village_id);
+        abort_unless($transaction->transaction_type === 'EXPENSE' && ! empty($transaction->spj_document_path), 422, 'Dokumen SPJ/kwitansi belum diunggah.');
+
+        $transaction->update([
+            'spj_verified_at' => now(),
+            'spj_verified_by' => $actor->id,
+        ]);
+
+        $this->activity->handle($actor, 'FINANCE_SPJ_VERIFIED', "SPJ {$transaction->transaction_number} diverifikasi.", $transaction, null, ['spj_verified_at' => now()->toDateTimeString()], (int) $transaction->village_id);
+
+        return $transaction->fresh();
+    }
+
+    /** @param array<string, mixed> $data
+     * @return array<string, mixed>
+     */
+    private function extractTaxAndSpjFields(string $type, array $data, ?string $existingSpjPath = null): array
+    {
+        if ($type !== 'EXPENSE') {
+            return [
+                'tax_type' => null,
+                'tax_amount' => 0,
+                'tax_billing_code' => null,
+                'tax_ntpn' => null,
+                'tax_paid_at' => null,
+                'spj_document_path' => $existingSpjPath,
+            ];
+        }
+
+        $taxType = ($data['tax_type'] ?? 'NONE') ?: 'NONE';
+        if (! array_key_exists($taxType, VillageFinanceTransaction::TAX_TYPES)) {
+            $taxType = 'NONE';
+        }
+        $taxAmount = $taxType === 'NONE' ? 0 : round(max(0, (float) ($data['tax_amount'] ?? 0)), 2);
+
+        return [
+            'tax_type' => $taxType === 'NONE' ? null : $taxType,
+            'tax_amount' => $taxAmount,
+            'tax_billing_code' => $taxType === 'NONE' ? null : (trim((string) ($data['tax_billing_code'] ?? '')) ?: null),
+            'tax_ntpn' => $taxType === 'NONE' ? null : (trim((string) ($data['tax_ntpn'] ?? '')) ?: null),
+            'tax_paid_at' => $taxType === 'NONE' ? null : (($data['tax_paid_at'] ?? null) ?: null),
+            'spj_document_path' => $data['spj_document_path'] ?? $existingSpjPath,
+        ];
     }
 
     private function authorize(User $actor, string $permission, int $villageId): void

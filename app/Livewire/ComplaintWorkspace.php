@@ -355,6 +355,7 @@ class ComplaintWorkspace extends Component
         return view('livewire.complaint-workspace', [
             'routing' => $routing,
             'canActOnAssignment' => $canActOnAssignment,
+            'canManageDrafts' => $actor->hasPermission($actor->isCitizen() ? 'pengaduan.submit' : 'pengaduan.register'),
             ...$table, 'detail' => $detail,
             'categories' => ComplaintCategory::query()->where('is_active', true)->where(fn (Builder $q) => $q->whereNull('village_id')->orWhere('village_id', $this->villageId))->orderBy('name')->get(),
             'villageOptions' => $this->villageOptions($scope),

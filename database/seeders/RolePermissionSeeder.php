@@ -82,7 +82,7 @@ class RolePermissionSeeder extends Seeder
             // technical administration is not clinical validation authority.
             'super_admin' => $permissions->keys()->reject(fn (string $code) => str_starts_with($code, 'stunting.'))->all(),
             'admin_kabupaten' => [
-                'master_data.view', 'population.view',
+                'population.view',
                 'administrasi_penduduk.view', 'administrasi_penduduk.export',
                 'dokumen_penduduk.view', 'dokumen_penduduk.download',
                 'pelayanan_publik.view', 'administrasi_desa.view', 'keuangan_desa.view', 'agenda_desa.view', 'agenda_desa.manage_regency',
@@ -92,7 +92,7 @@ class RolePermissionSeeder extends Seeder
                 'laporan.view', 'laporan.export',
             ],
             'admin_kecamatan' => [
-                'master_data.view', 'population.view',
+                'population.view',
                 'administrasi_penduduk.view', 'administrasi_penduduk.export',
                 'dokumen_penduduk.view', 'dokumen_penduduk.download',
                 'pelayanan_publik.view', 'administrasi_desa.view', 'keuangan_desa.view', 'agenda_desa.view', 'agenda_desa.manage_district',
@@ -102,7 +102,7 @@ class RolePermissionSeeder extends Seeder
                 'laporan.view', 'laporan.export',
             ],
             'kepala_desa' => [
-                'master_data.view', 'population.view', 'population.approve',
+                'population.view', 'population.approve',
                 'administrasi_penduduk.view', 'administrasi_penduduk.export',
                 'dokumen_penduduk.view', 'dokumen_penduduk.process', 'dokumen_penduduk.download',
                 'gis_penduduk.view',
@@ -119,7 +119,7 @@ class RolePermissionSeeder extends Seeder
                 'laporan.view', 'laporan.export',
             ],
             'sekretaris_desa' => [
-                'master_data.view', 'population.view',
+                'population.view',
                 'administrasi_penduduk.view', 'administrasi_penduduk.manage', 'administrasi_penduduk.finalize', 'administrasi_penduduk.export',
                 'dokumen_penduduk.view', 'dokumen_penduduk.create', 'dokumen_penduduk.process', 'dokumen_penduduk.upload', 'dokumen_penduduk.download',
                 'gis_penduduk.view',
@@ -149,7 +149,6 @@ class RolePermissionSeeder extends Seeder
                 'laporan.view', 'laporan.export',
             ],
             'kaur_tata_usaha' => [
-                'master_data.view',
                 'dokumen_penduduk.view', 'dokumen_penduduk.create', 'dokumen_penduduk.process', 'dokumen_penduduk.upload', 'dokumen_penduduk.download',
                 'pelayanan_publik.view', 'pelayanan_publik.verify',
                 'administrasi_desa.view', 'administrasi_dashboard.view', 'keuangan_desa.view',
@@ -177,7 +176,7 @@ class RolePermissionSeeder extends Seeder
             ],
             'kaur_keuangan' => [],
             'kaur_perencanaan' => [
-                'master_data.view', 'population.view',
+                'population.view',
                 'administrasi_desa.view', 'administrasi_dashboard.view',
                 'peraturan_desa.view', 'keputusan_kepala_desa.view', 'aparatur_pemerintah_desa.view',
                 'tanah_di_desa.view', 'tanah_di_desa.view_identity',
@@ -195,21 +194,21 @@ class RolePermissionSeeder extends Seeder
                 'laporan.view', 'laporan.export',
             ],
             'kasi_kesejahteraan' => [
-                'master_data.view', 'population.view',
+                'population.view',
                 'kesehatan_penduduk.view', 'kesehatan_penduduk.manage',
                 'pelayanan_publik.view', 'pelayanan_publik.verify',
                 'administrasi_desa.view', 'peraturan_desa.view', 'keputusan_kepala_desa.view',
                 'aparatur_pemerintah_desa.view', 'laporan_administrasi.view', 'laporan.view',
             ],
             'kasi_pelayanan' => [
-                'master_data.view', 'population.view',
+                'population.view',
                 'administrasi_penduduk.view', 'administrasi_penduduk.manage', 'administrasi_penduduk.export',
                 'dokumen_penduduk.view', 'dokumen_penduduk.create', 'dokumen_penduduk.process', 'dokumen_penduduk.download',
                 'pelayanan_publik.view', 'pelayanan_publik.create', 'pelayanan_publik.update', 'pelayanan_publik.verify',
                 'administrasi_desa.view', 'peraturan_desa.view', 'keputusan_kepala_desa.view', 'laporan.view',
             ],
             'kepala_dusun' => [
-                'master_data.view', 'population.view',
+                'population.view',
                 'administrasi_penduduk.view',
                 'gis_penduduk.view', 'gis_penduduk.manage',
                 'pelayanan_publik.view', 'pelayanan_publik.create',
@@ -217,7 +216,7 @@ class RolePermissionSeeder extends Seeder
                 'gis_wilayah.view', 'pengumuman.view', 'laporan.view',
             ],
             'inspektorat' => [
-                'master_data.view', 'population.view',
+                'population.view',
                 'administrasi_penduduk.view', 'administrasi_penduduk.export',
                 'pelayanan_publik.view', 'administrasi_desa.view', 'keuangan_desa.view',
                 'administrasi_dashboard.view', 'peraturan_desa.view', 'keputusan_kepala_desa.view',

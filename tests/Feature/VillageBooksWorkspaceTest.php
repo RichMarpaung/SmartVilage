@@ -71,8 +71,8 @@ class VillageBooksWorkspaceTest extends TestCase
         $this->activate('operator_desa', 'village');
 
         Livewire::test(VillageBooksWorkspace::class)
-            ->assertSee('8 Modul')
-            ->assertSee('14 Buku')
+            ->assertSee('13 Modul')
+            ->assertSee('46 Buku')
             ->call('openBook', 'administration_regulations')
             ->assertSet('activeBook', 'administration_regulations')
             ->assertSee('Semua Buku Desa')

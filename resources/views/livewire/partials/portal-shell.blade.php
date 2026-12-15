@@ -4,7 +4,7 @@
 @endphp
 
 @unless ($unwrapRoot ?? false)
-<div x-data="{ sidebarOpen: false }" @keydown.escape.window="sidebarOpen = false" class="min-h-screen bg-[radial-gradient(circle_at_top_left,_#dff5e5,_transparent_36%),linear-gradient(135deg,_#f7fbf5,_#eef7f1)]">
+<div x-data="{ sidebarOpen: false, sidebarHidden: (() => { try { return localStorage.getItem('sv_sidebar_hidden') === '1'; } catch (e) { return false; } })(), toggleSidebar() { this.sidebarHidden = !this.sidebarHidden; try { localStorage.setItem('sv_sidebar_hidden', this.sidebarHidden ? '1' : '0'); } catch (e) {} } }" @keydown.escape.window="sidebarOpen = false" class="min-h-screen bg-[radial-gradient(circle_at_top_left,_#dff5e5,_transparent_36%),linear-gradient(135deg,_#f7fbf5,_#eef7f1)]">
 @endunless
     {{-- Backdrop navigasi untuk mobile/tablet (<lg) --}}
     <div x-cloak x-show="sidebarOpen" x-transition.opacity @click="sidebarOpen = false" class="fixed inset-0 z-40 bg-emerald-950/40 backdrop-blur-sm lg:hidden"></div>
@@ -12,7 +12,8 @@
     <div class="flex min-h-screen">
         {{-- Sidebar terpadu: drawer pada mobile (<lg) dan sticky sepanjang layar pada desktop (lg+) --}}
         <aside x-bind:class="sidebarOpen ? 'fixed inset-y-0 left-0 z-50 flex max-w-[82%] shadow-2xl' : 'sticky top-0 hidden lg:flex'"
-               class="sticky top-0 hidden h-screen w-72 shrink-0 flex-col overflow-hidden border-r p-4 shadow-xl shadow-emerald-950/10 lg:flex {{ $hasVillageSidebar ? 'border-emerald-900 bg-emerald-950' : 'bg-smart-grid border-white/70 bg-white/75 backdrop-blur-xl' }}">
+               x-bind:style="(!sidebarOpen && sidebarHidden) ? 'display: none' : ''"
+               class="sticky top-0 hidden h-screen w-64 shrink-0 flex-col overflow-hidden border-r p-4 shadow-xl shadow-emerald-950/10 lg:flex {{ $hasVillageSidebar ? 'border-emerald-900 bg-emerald-950' : 'bg-smart-grid border-white/70 bg-white/75 backdrop-blur-xl' }}">
             @if ($hasVillageSidebar)
                 <img src="{{ asset('images/village-sidebar-smart-bg.webp') }}" alt="" aria-hidden="true" class="pointer-events-none absolute inset-0 h-full w-full object-cover object-center">
                 <div aria-hidden="true" class="pointer-events-none absolute inset-0 bg-gradient-to-b from-emerald-950/45 via-emerald-950/58 to-emerald-950/72"></div>
@@ -61,7 +62,10 @@
             {{-- Header: fixed (sticky) di atas, tidak ikut scroll --}}
             <header class="sticky top-0 z-30 border-b border-white/70 bg-white/80 px-4 py-4 backdrop-blur-xl sm:px-6 lg:px-8">
                 <div class="flex items-center gap-3">
-                    <button type="button" @click="sidebarOpen = true" class="grid h-11 w-11 shrink-0 cursor-pointer place-items-center rounded-2xl bg-white text-stone-700 shadow-sm transition hover:text-emerald-700 lg:hidden">
+                    <button type="button" @click="sidebarOpen = true" class="grid h-11 w-11 shrink-0 cursor-pointer place-items-center rounded-2xl bg-white text-stone-700 shadow-sm transition hover:text-emerald-700 lg:hidden" aria-label="Buka navigasi">
+                        <x-icon name="menu" class="h-5 w-5" />
+                    </button>
+                    <button type="button" @click="toggleSidebar()" class="hidden h-10 w-10 shrink-0 cursor-pointer place-items-center rounded-2xl border border-white/60 bg-white/70 text-stone-600 shadow-sm ring-1 ring-white/40 transition hover:border-emerald-200 hover:text-emerald-700 lg:grid" x-bind:title="sidebarHidden ? 'Tampilkan sidebar' : 'Sembunyikan sidebar'" aria-label="Sembunyikan atau tampilkan sidebar">
                         <x-icon name="menu" class="h-5 w-5" />
                     </button>
 
@@ -80,7 +84,49 @@
                     <div class="flex shrink-0 items-center gap-2.5">
                         {{-- Desktop: tombol terpisah --}}
                         @if($role !== 'citizen')
-                            <button type="button" class="relative hidden h-11 w-11 cursor-pointer place-items-center rounded-2xl border border-white/60 bg-white/70 text-stone-600 shadow-sm ring-1 ring-white/40 transition hover:border-emerald-200 hover:text-emerald-700 lg:grid" title="Notifikasi"><x-icon name="bell" class="h-5 w-5" /></button>
+                            @php
+                                $notifList = $headerNotifications ?? [];
+                                $notifCount = collect($notifList)->sum('count');
+                            @endphp
+                            <div class="relative hidden lg:block" x-data="{ notifOpen: false }" @click.outside="notifOpen = false" @keydown.escape.window="notifOpen = false" @open-notifications-panel.window="notifOpen = true">
+                                <button type="button" @click="notifOpen = !notifOpen" class="relative grid h-11 w-11 cursor-pointer place-items-center rounded-2xl border border-white/60 bg-white/70 text-stone-600 shadow-sm ring-1 ring-white/40 transition hover:border-emerald-200 hover:text-emerald-700" title="Notifikasi" aria-label="Notifikasi" :aria-expanded="notifOpen">
+                                    <x-icon name="bell" class="h-5 w-5" />
+                                    @if($notifCount > 0)
+                                        <span class="absolute -right-1 -top-1 grid min-w-[1.15rem] h-[1.15rem] place-items-center rounded-full bg-rose-500 px-1 text-[10px] font-bold leading-none text-white ring-2 ring-white">{{ $notifCount > 99 ? '99+' : $notifCount }}</span>
+                                    @endif
+                                </button>
+                                <div x-show="notifOpen" x-cloak x-transition.origin.top.right
+                                     class="absolute right-0 z-40 mt-2 w-80 overflow-hidden rounded-2xl border border-stone-100 bg-white shadow-xl shadow-stone-900/10">
+                                    <div class="flex items-center justify-between border-b border-stone-100 px-4 py-3">
+                                        <p class="text-sm font-bold text-stone-900">Notifikasi</p>
+                                        <span class="rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">{{ count($notifList) }} item</span>
+                                    </div>
+                                    <div class="max-h-80 divide-y divide-stone-100 overflow-y-auto">
+                                        @forelse($notifList as $notif)
+                                            <button type="button"
+                                                @click="notifOpen = false"
+                                                wire:click="{{ $notif['action'] === 'agendas' ? 'openDashboardAgendas' : "showPage('".$notif['target']."')" }}"
+                                                class="flex w-full cursor-pointer items-start gap-3 px-4 py-3 text-left transition hover:bg-emerald-50/60">
+                                                <span class="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-xl {{ match($notif['tone']) { 'rose' => 'bg-rose-50 text-rose-600', 'amber' => 'bg-amber-50 text-amber-600', 'sky' => 'bg-sky-50 text-sky-600', default => 'bg-emerald-50 text-emerald-600' } }}">
+                                                    <x-icon name="bell" class="h-4 w-4" />
+                                                </span>
+                                                <span class="min-w-0 flex-1">
+                                                    <span class="flex items-center justify-between gap-2">
+                                                        <span class="truncate text-xs font-bold text-stone-900">{{ $notif['title'] }}</span>
+                                                        <span class="shrink-0 rounded-full bg-stone-100 px-2 py-0.5 text-[11px] font-bold text-stone-700">{{ $notif['count'] }}</span>
+                                                    </span>
+                                                    <span class="mt-0.5 block text-xs leading-relaxed text-stone-500">{{ $notif['detail'] }}</span>
+                                                </span>
+                                            </button>
+                                        @empty
+                                            <div class="px-4 py-8 text-center">
+                                                <p class="text-sm font-semibold text-stone-700">Tidak ada notifikasi baru</p>
+                                                <p class="mt-1 text-xs text-stone-400">Semua antrean yang memerlukan tindak lanjut Anda sudah tertangani.</p>
+                                            </div>
+                                        @endforelse
+                                    </div>
+                                </div>
+                            </div>
                         @endif
 
                         <div class="hidden items-center gap-3 rounded-2xl border border-white/60 bg-white/70 py-1.5 pl-1.5 pr-3 shadow-sm ring-1 ring-white/40 lg:flex">
@@ -111,7 +157,20 @@
                                     <p class="truncate text-xs text-stone-500">{{ $accountRoleLabel }}{{ $scopeLabel ? ' · '.$scopeLabel : '' }}</p>
                                 </div>
                                 @if($role !== 'citizen')
-                                    <button type="button" class="flex w-full cursor-pointer items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-stone-700 transition hover:bg-emerald-50 hover:text-emerald-800"><x-icon name="bell" class="h-4 w-4" /> Notifikasi</button>
+                                    @php $mobileNotifList = $headerNotifications ?? []; @endphp
+                                    @if(count($mobileNotifList) > 0)
+                                        <div class="border-b border-stone-100 py-1">
+                                            <p class="px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-stone-400">Notifikasi</p>
+                                            @foreach($mobileNotifList as $notif)
+                                                <button type="button" @click="menuOpen = false" wire:click="{{ $notif['action'] === 'agendas' ? 'openDashboardAgendas' : "showPage('".$notif['target']."')" }}" class="flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-xs font-semibold text-stone-700 transition hover:bg-emerald-50 hover:text-emerald-800">
+                                                    <span class="truncate">{{ $notif['title'] }}</span>
+                                                    <span class="shrink-0 rounded-full bg-rose-50 px-2 py-0.5 text-[11px] font-bold text-rose-700">{{ $notif['count'] }}</span>
+                                                </button>
+                                            @endforeach
+                                        </div>
+                                    @else
+                                        <div class="border-b border-stone-100 px-3 py-2 text-xs text-stone-400">Tidak ada notifikasi baru</div>
+                                    @endif
                                 @endif
                                 <form method="POST" action="{{ route('logout') }}">
                                     @csrf

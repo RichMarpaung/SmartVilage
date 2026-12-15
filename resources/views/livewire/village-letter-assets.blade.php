@@ -46,7 +46,10 @@
             </div>
             <div><h4 class="mb-2 text-sm font-bold">Pratinjau template</h4><iframe title="Pratinjau perubahan template kop" sandbox="" srcdoc="{{ $templatePreview }}" class="h-[36rem] w-full rounded-xl border border-stone-200 bg-white"></iframe><p class="mt-2 text-xs text-stone-500">Ukuran cetak mengikuti margin dalam mm. Tampilan di layar mengikuti lebar pratinjau.</p></div>
         </div>
-        <footer class="flex justify-end gap-2 border-t border-stone-100 p-5"><x-button type="button" variant="secondary" wire:click="$set('settingsOpen', false)">Batal</x-button><x-button type="submit" wire:loading.attr="disabled">Simpan Template</x-button></footer>
+        <footer class="flex flex-wrap items-center justify-between gap-3 border-t border-stone-100 p-5">
+            <div class="min-w-0 flex-1">@if($errors->any())<p role="alert" class="text-sm font-medium text-rose-600">{{ $errors->first() }}</p>@endif</div>
+            <div class="flex gap-2"><x-button type="button" variant="secondary" wire:click="$set('settingsOpen', false)">Batal</x-button><x-button type="submit" wire:loading.attr="disabled" wire:target="saveSettings,templateLogo,templateRightLogo"><span wire:loading.remove wire:target="saveSettings">Simpan Template</span><span wire:loading wire:target="saveSettings">Menyimpan...</span></x-button></div>
+        </footer>
     </form></x-modal>@endif
     @if($contentOpen)<x-modal maxWidth="max-w-5xl"><form wire:submit="saveContentTemplate">
         <header class="border-b border-stone-100 p-5"><h3 class="text-xl font-bold">Teks Template {{ $templateTypes[$contentType] }}</h3></header>

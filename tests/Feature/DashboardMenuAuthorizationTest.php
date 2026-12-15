@@ -22,29 +22,35 @@ class DashboardMenuAuthorizationTest extends TestCase
 
     public function test_read_only_master_user_cannot_mutate_master_data_from_ui_or_livewire_actions(): void
     {
-        $user = $this->activate('admin_kabupaten', 'regency');
-        $province = Province::query()->firstOrFail();
+        foreach ([
+            ['admin_kabupaten', 'regency'],
+            ['admin_kecamatan', 'district'],
+            ['kepala_desa', 'village'],
+            ['operator_desa', 'village'],
+        ] as [$username, $portal]) {
+            $this->activate($username, $portal);
 
-        $component = Livewire::test(Dashboard::class)
+            $menus = collect(Livewire::test(Dashboard::class)->get('config')['menus']);
+            $this->assertFalse($menus->contains(fn (array $menu): bool => ($menu['key'] ?? null) === 'master'), "Menu Master tidak boleh tampil untuk {$username}");
+
+            Livewire::test(Dashboard::class)
+                ->call('showPage', 'master_provinces')
+                ->assertNotFound();
+
+            $this->get('/master/desa')->assertNotFound();
+            $this->get('/master/referensi')->assertNotFound();
+        }
+
+        $this->activate('super_admin', 'super-admin');
+        $superMenus = collect(Livewire::test(Dashboard::class)->get('config')['menus']);
+        $this->assertTrue($superMenus->contains(fn (array $menu): bool => ($menu['key'] ?? null) === 'master'));
+
+        Livewire::test(Dashboard::class)
             ->call('showPage', 'master_provinces')
             ->assertSet('activePage', 'master_provinces')
-            ->assertDontSee('Tambah Data')
-            ->assertDontSee('Edit')
-            ->assertDontSee('Hapus');
+            ->assertSee('Data Provinsi');
 
-        $component->call('openCreateMaster')->assertForbidden();
-
-        Livewire::test(Dashboard::class)
-            ->call('showPage', 'master_provinces')
-            ->call('openEditMaster', $province->uid)
-            ->assertForbidden();
-
-        Livewire::test(Dashboard::class)
-            ->call('showPage', 'master_provinces')
-            ->call('deleteMaster', $province->uid)
-            ->assertForbidden();
-
-        $this->assertSame($province->name, $province->fresh()->name);
+        $this->get('/master/referensi')->assertOk();
     }
 
     public function test_operational_menu_has_one_canonical_entry_for_each_public_service_workflow(): void
@@ -90,7 +96,14 @@ class DashboardMenuAuthorizationTest extends TestCase
         $menus = collect($config['menus']);
 
         $this->assertFalse($menus->contains(fn (array $menu): bool => ($menu['active'] ?? true) === false));
-        $this->assertSame(1, $menus
+        $this->assertSame(0, $menus
+            ->flatMap(fn (array $menu) => collect([$menu])->merge($menu['children'] ?? []))
+            ->where('label', 'Data Desa')
+            ->count());
+
+        $this->activate('super_admin', 'super-admin');
+        $superMenus = collect(Livewire::test(Dashboard::class)->get('config')['menus']);
+        $this->assertSame(1, $superMenus
             ->flatMap(fn (array $menu) => collect([$menu])->merge($menu['children'] ?? []))
             ->where('label', 'Data Desa')
             ->count());
@@ -133,6 +146,57 @@ class DashboardMenuAuthorizationTest extends TestCase
         ))->pluck('key')->values()->all();
 
         $this->assertSame('complaints', $superSocietyKeys[0] ?? null);
+    }
+
+    public function test_super_admin_can_access_all_portal_modules_without_403(): void
+    {
+        $this->activate('super_admin', 'super-admin');
+
+        foreach ([
+            '/dashboard',
+            '/pelayanan-publik',
+            '/pelayanan-publik/permohonan',
+            '/pengaduan/daftar',
+            '/kependudukan/penduduk',
+            '/administrasi-desa/profil',
+            '/keuangan-desa/anggaran',
+            '/keuangan-desa/aset',
+            '/kesehatan/ringkasan',
+            '/stunting/ringkasan',
+            '/umkm/usaha',
+            '/bumdes/dashboard',
+            '/bansos/dashboard',
+            '/pengaturan/pengguna',
+        ] as $path) {
+            $response = $this->get($path);
+            $this->assertNotSame(403, $response->getStatusCode(), "Super Admin tidak boleh mendapat 403 pada {$path}");
+            $this->assertNotSame(500, $response->getStatusCode(), "Super Admin mendapat 500 pada {$path}");
+        }
+    }
+
+    public function test_prodeskel_placeholder_menus_are_classified_and_accessible(): void
+    {
+        $this->activate('kepala_desa', 'village');
+
+        $component = Livewire::test(Dashboard::class);
+        $menus = collect($component->get('config')['menus'])->values();
+
+        foreach (['PEMERINTAHAN', 'EKONOMI DESA', 'SUMBER DAYA ALAM', 'PRASARANA & SARANA', 'MASYARAKAT'] as $section) {
+            $this->assertTrue(
+                $menus->contains(fn (array $menu): bool => ($menu['section'] ?? null) === $section),
+                "Section {$section} harus tampil di sidebar."
+            );
+        }
+
+        foreach (\App\Support\ProdeskelSections::keys() as $key) {
+            $item = \App\Support\ProdeskelSections::find($key);
+            $component->call('showPage', $key)
+                ->assertSet('activePage', $key)
+                ->assertSee($item['label'])
+                ->assertSee('Menunggu Pengisian Modul');
+
+            $this->get('/'.$item['path'])->assertOk();
+        }
     }
 
     private function activate(string $username, string $portalRole): User

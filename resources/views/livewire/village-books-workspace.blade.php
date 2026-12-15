@@ -54,6 +54,8 @@
                 <livewire:village-finance section="finance_cash_book" :key="'book-finance-cash'" />
             @elseif($activeBook === 'finance_inventory')
                 <livewire:village-inventories :key="'book-village-inventories'" />
+            @elseif(\App\Support\VillageRegisterCatalog::findGroup($activeBook) !== null)
+                <livewire:village-register-books :group-key="$activeBook" :key="'book-register-'.$activeBook" />
             @endif
         </div>
     @else

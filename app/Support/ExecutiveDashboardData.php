@@ -353,7 +353,7 @@ class ExecutiveDashboardData
                     'title' => 'Balita Berisiko Tinggi Gizi Buruk & Stunting',
                     'message' => $criticalStuntingCount.' balita terdeteksi z-score gizi buruk atau sangat pendek (perlu intervensi khusus).',
                     'action_label' => 'Buka Intervensi Stunting',
-                    'page' => 'stunting_dashboard',
+                    'page' => 'stunting_overview',
                     'badge' => 'Kritis',
                     'icon' => 'spark',
                 ];

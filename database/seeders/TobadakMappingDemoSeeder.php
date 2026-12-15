@@ -66,6 +66,15 @@ class TobadakMappingDemoSeeder extends Seeder
 
         // 10. Pengaduan Warga Tobadak (6 titik, termasuk darurat & rapat untuk uji klaster)
         $this->seedComplaints($village, $areas, $families, $operator);
+
+        // 11. Pertanahan Desa Tobadak (Tanah Pemerintah / Kas Desa & Pemilik Luar Desa + Poligon GIS)
+        $this->call(TobadakLandSeeder::class);
+
+        // 12. Pemerintahan Desa Tobadak (Struktur Hirarki, Aparat & SK, BPD, Lembaga & Anggota, Riwayat)
+        $this->call(VillageGovernmentDemoSeeder::class);
+
+        // 13. Pembukuan Tambahan Desa (RAB, Pembangunan, BPD, Pelayanan & NTCR)
+        $this->call(VillageBooksDemoSeeder::class);
     }
 
     /**
