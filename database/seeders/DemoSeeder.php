@@ -33,6 +33,7 @@ class DemoSeeder extends Seeder
                 MamujuTengahComplaintDemoSeeder::class,
                 SocialAssistanceDemoSeeder::class,
                 PublicServiceLettersDemoSeeder::class,
+                PopulationStatusDemoSeeder::class,
             ]);
         }
     }

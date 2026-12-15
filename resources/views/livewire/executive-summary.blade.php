@@ -1,4 +1,16 @@
 @php
+    $visibility = $overview['visibility'] ?? [
+        'population' => true,
+        'services' => true,
+        'finance' => true,
+        'complaints' => true,
+        'spatial' => true,
+        'healthSocial' => true,
+        'economy' => true,
+        'archives' => true,
+        'ews' => true,
+        'sdgs' => true,
+    ];
     $kpis = $overview['kpis'] ?? [];
     $demo = $overview['demographics'] ?? ['total' => 0, 'male' => 0, 'female' => 0, 'malePct' => 50, 'femalePct' => 50, 'completenessPct' => 0, 'familyCards' => 0, 'pendingVerification' => 0];
     $trend = $overview['serviceTrend'] ?? ['months' => [], 'completed' => 0, 'processing' => 0, 'needsAction' => 0, 'avgLabel' => ''];
@@ -108,33 +120,39 @@
                 <x-icon name="chart" class="h-4 w-4" />
                 Ringkasan Kinerja
             </button>
-            <button type="button" wire:click="setTab('ews')"
-                    class="inline-flex items-center gap-2 rounded-2xl px-4 py-2 text-xs font-bold transition {{ $activeTab === 'ews' ? 'bg-emerald-600 text-white shadow-md shadow-emerald-950/10' : 'bg-stone-50 text-stone-600 hover:bg-stone-100' }}">
-                <x-icon name="bell" class="h-4 w-4" />
-                Peringatan Dini (EWS)
-                @if (($ews['criticalCount'] ?? 0) > 0)
-                    <span class="rounded-full bg-rose-500 px-2 py-0.5 text-[0.65rem] font-bold text-white animate-pulse">
-                        {{ $ews['criticalCount'] }} Kritis
+            @if($visibility['ews'] ?? true)
+                <button type="button" wire:click="setTab('ews')"
+                        class="inline-flex items-center gap-2 rounded-2xl px-4 py-2 text-xs font-bold transition {{ $activeTab === 'ews' ? 'bg-emerald-600 text-white shadow-md shadow-emerald-950/10' : 'bg-stone-50 text-stone-600 hover:bg-stone-100' }}">
+                    <x-icon name="bell" class="h-4 w-4" />
+                    Peringatan Dini (EWS)
+                    @if (($ews['criticalCount'] ?? 0) > 0)
+                        <span class="rounded-full bg-rose-500 px-2 py-0.5 text-[0.65rem] font-bold text-white animate-pulse">
+                            {{ $ews['criticalCount'] }} Kritis
+                        </span>
+                    @elseif (($ews['warningCount'] ?? 0) > 0)
+                        <span class="rounded-full bg-amber-500 px-2 py-0.5 text-[0.65rem] font-bold text-white">
+                            {{ $ews['warningCount'] }}
+                        </span>
+                    @endif
+                </button>
+            @endif
+            @if($visibility['sdgs'] ?? true)
+                <button type="button" wire:click="setTab('sdgs')"
+                        class="inline-flex items-center gap-2 rounded-2xl px-4 py-2 text-xs font-bold transition {{ $activeTab === 'sdgs' ? 'bg-emerald-600 text-white shadow-md shadow-emerald-950/10' : 'bg-stone-50 text-stone-600 hover:bg-stone-100' }}">
+                    <x-icon name="spark" class="h-4 w-4" />
+                    SDGs Desa
+                    <span class="rounded-full bg-emerald-100 px-2 py-0.5 text-[0.65rem] font-bold text-emerald-800">
+                        {{ $sdgs['score'] ?? 0 }}%
                     </span>
-                @elseif (($ews['warningCount'] ?? 0) > 0)
-                    <span class="rounded-full bg-amber-500 px-2 py-0.5 text-[0.65rem] font-bold text-white">
-                        {{ $ews['warningCount'] }}
-                    </span>
-                @endif
-            </button>
-            <button type="button" wire:click="setTab('sdgs')"
-                    class="inline-flex items-center gap-2 rounded-2xl px-4 py-2 text-xs font-bold transition {{ $activeTab === 'sdgs' ? 'bg-emerald-600 text-white shadow-md shadow-emerald-950/10' : 'bg-stone-50 text-stone-600 hover:bg-stone-100' }}">
-                <x-icon name="spark" class="h-4 w-4" />
-                SDGs Desa
-                <span class="rounded-full bg-emerald-100 px-2 py-0.5 text-[0.65rem] font-bold text-emerald-800">
-                    {{ $sdgs['score'] ?? 0 }}%
-                </span>
-            </button>
-            <button type="button" wire:click="setTab('spatial')"
-                    class="inline-flex items-center gap-2 rounded-2xl px-4 py-2 text-xs font-bold transition {{ $activeTab === 'spatial' ? 'bg-emerald-600 text-white shadow-md shadow-emerald-950/10' : 'bg-stone-50 text-stone-600 hover:bg-stone-100' }}">
-                <x-icon name="map" class="h-4 w-4" />
-                Peta Spasial & GIS
-            </button>
+                </button>
+            @endif
+            @if($visibility['spatial'] ?? true)
+                <button type="button" wire:click="setTab('spatial')"
+                        class="inline-flex items-center gap-2 rounded-2xl px-4 py-2 text-xs font-bold transition {{ $activeTab === 'spatial' ? 'bg-emerald-600 text-white shadow-md shadow-emerald-950/10' : 'bg-stone-50 text-stone-600 hover:bg-stone-100' }}">
+                    <x-icon name="map" class="h-4 w-4" />
+                    Peta Spasial & GIS
+                </button>
+            @endif
         </div>
 
         <div wire:loading.delay class="mt-3 text-sm font-semibold text-emerald-700">Memperbarui ringkasan data eksekutif...</div>
@@ -335,25 +353,29 @@
                 </div>
             @endif
 
-            {{-- Baris 1: 6 Kartu KPI Utama --}}
-            <div class="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6">
-                @foreach($kpis as $kpi)
-                    <a href="{{ \App\Support\PortalPages::url($kpi['page']) }}"
-                       class="group flex items-center gap-3.5 rounded-[1.4rem] border border-emerald-100/70 bg-white/95 p-4 shadow-md shadow-emerald-950/5 transition hover:-translate-y-0.5 hover:border-emerald-300 hover:shadow-lg">
-                        <span class="grid h-12 w-12 shrink-0 place-items-center rounded-2xl ring-1 {{ $kpiTones[$kpi['tone']] ?? $kpiTones['emerald'] }}">
-                            <x-icon :name="$kpi['icon']" class="h-6 w-6" />
-                        </span>
-                        <div class="min-w-0 flex-1">
-                            <p class="truncate text-xs font-bold text-stone-500">{{ $kpi['label'] }}</p>
-                            <p class="mt-0.5 text-2xl font-extrabold tabular-nums tracking-tight text-stone-900">{{ $kpi['value'] }}</p>
-                            <p class="truncate text-[0.7rem] font-semibold text-stone-400">{{ $kpi['unit'] }}</p>
-                        </div>
-                    </a>
-                @endforeach
-            </div>
+            {{-- Baris 1: Kartu KPI Utama Sesuai Hak Akses --}}
+            @if(!empty($kpis))
+                <div class="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3 {{ count($kpis) > 3 ? '2xl:grid-cols-6' : '' }}">
+                    @foreach($kpis as $kpi)
+                        <a href="{{ \App\Support\PortalPages::url($kpi['page']) }}"
+                           class="group flex items-center gap-3.5 rounded-[1.4rem] border border-emerald-100/70 bg-white/95 p-4 shadow-md shadow-emerald-950/5 transition hover:-translate-y-0.5 hover:border-emerald-300 hover:shadow-lg">
+                            <span class="grid h-12 w-12 shrink-0 place-items-center rounded-2xl ring-1 {{ $kpiTones[$kpi['tone']] ?? $kpiTones['emerald'] }}">
+                                <x-icon :name="$kpi['icon']" class="h-6 w-6" />
+                            </span>
+                            <div class="min-w-0 flex-1">
+                                <p class="truncate text-xs font-bold text-stone-500">{{ $kpi['label'] }}</p>
+                                <p class="mt-0.5 text-2xl font-extrabold tabular-nums tracking-tight text-stone-900">{{ $kpi['value'] }}</p>
+                                <p class="truncate text-[0.7rem] font-semibold text-stone-400">{{ $kpi['unit'] }}</p>
+                            </div>
+                        </a>
+                    @endforeach
+                </div>
+            @endif
 
             {{-- Baris 2: Kependudukan (Donut Chart) · Layanan Persuratan (Line Chart) · Keuangan Desa (APBDes Bars) --}}
+            @if(($visibility['population'] ?? true) || ($visibility['services'] ?? true) || ($visibility['finance'] ?? true))
             <div class="grid gap-5 xl:grid-cols-3">
+                @if($visibility['population'] ?? true)
                 {{-- Panel 1: Kependudukan & DDK --}}
                 <article class="flex flex-col justify-between rounded-[1.6rem] border border-emerald-100/80 bg-white/95 p-5 shadow-md shadow-emerald-950/5">
                     <div>
@@ -429,7 +451,9 @@
                         </div>
                     </div>
                 </article>
+                @endif
 
+                @if($visibility['services'] ?? true)
                 {{-- Panel 2: Layanan Persuratan (6-Month Line Chart) --}}
                 <article class="flex flex-col justify-between rounded-[1.6rem] border border-emerald-100/80 bg-white/95 p-5 shadow-md shadow-emerald-950/5">
                     <div>
@@ -500,7 +524,9 @@
                         <span>{{ $trend['avgLabel'] }}</span>
                     </div>
                 </article>
+                @endif
 
+                @if($visibility['finance'] ?? true)
                 {{-- Panel 3: Keuangan Desa (APBDes & Pajak) --}}
                 <article class="flex flex-col justify-between rounded-[1.6rem] border border-emerald-100/80 bg-white/95 p-5 shadow-md shadow-emerald-950/5">
                     <div>
@@ -557,7 +583,9 @@
                         </div>
                     </div>
                 </article>
+                @endif
             </div>
+            @endif
 
             @if(isset($sections['population']))
                 @php
@@ -866,7 +894,9 @@
             @endif
 
             {{-- Baris 3: Peta Potensi & Layanan Desa · Kesehatan & Perlindungan Sosial · Ekonomi & Potensi Desa --}}
+            @if(($visibility['spatial'] ?? true) || ($visibility['healthSocial'] ?? true) || ($visibility['economy'] ?? true))
             <div class="grid gap-5 xl:grid-cols-[1.2fr_0.9fr_0.9fr]">
+                @if($visibility['spatial'] ?? true)
                 {{-- Panel Peta Potensi & Layanan Desa --}}
                 <article class="flex flex-col justify-between rounded-[1.6rem] border border-emerald-100/80 bg-white/95 p-5 shadow-md shadow-emerald-950/5">
                     <div class="flex items-center justify-between gap-2">
@@ -946,7 +976,9 @@
                         <span class="inline-flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-full bg-emerald-600"></span> Lahan Pertanian</span>
                     </div>
                 </article>
+                @endif
 
+                @if($visibility['healthSocial'] ?? true)
                 {{-- Panel Kesehatan & Perlindungan Sosial --}}
                 <article class="flex flex-col justify-between rounded-[1.6rem] border border-emerald-100/80 bg-white/95 p-5 shadow-md shadow-emerald-950/5">
                     <div>
@@ -992,7 +1024,9 @@
                         <a href="{{ \App\Support\PortalPages::url('bansos_programs') }}" class="hover:underline">Modul Bansos →</a>
                     </div>
                 </article>
+                @endif
 
+                @if($visibility['economy'] ?? true)
                 {{-- Panel Ekonomi & Potensi Desa --}}
                 <article class="flex flex-col justify-between rounded-[1.6rem] border border-emerald-100/80 bg-white/95 p-5 shadow-md shadow-emerald-950/5">
                     <div>
@@ -1037,10 +1071,13 @@
                         <span class="text-sm font-extrabold tabular-nums text-emerald-800">{{ number_format($economy['recordedAssets'], 0, ',', '.') }} unit</span>
                     </a>
                 </article>
+                @endif
             </div>
+            @endif
 
             {{-- Baris 4: Prioritas Tindak Lanjut & Kualitas Data Modul --}}
-            <div class="grid gap-5 xl:grid-cols-[1.25fr_0.75fr]">
+            <div class="grid gap-5 {{ !empty($followUps) && (!empty($dataQuality) || !empty($sections)) ? 'xl:grid-cols-[1.25fr_0.75fr]' : '' }}">
+                @if(!empty($followUps))
                 {{-- Tabel Prioritas Tindak Lanjut --}}
                 <article class="overflow-hidden rounded-[1.6rem] border border-emerald-100/80 bg-white/95 shadow-md shadow-emerald-950/5">
                     <div class="border-b border-stone-100 px-5 py-4">
@@ -1086,6 +1123,7 @@
                         </table>
                     </div>
                 </article>
+                @endif
 
                 {{-- Kualitas & Kesiapan Basis Data --}}
                 <article class="flex flex-col justify-between rounded-[1.6rem] border border-emerald-100/80 bg-white/95 p-5 shadow-md shadow-emerald-950/5">

@@ -32,6 +32,20 @@ final class PopulationData
         'residence_permit_expiry_date', 'residing_since',
     ];
 
+    public const ARCHIVE_REASONS = [
+        'MOVED' => 'Pindah Keluar',
+        'DECEASED' => 'Meninggal Dunia',
+        'DUPLICATE' => 'Data Ganda',
+        'INVALID_DATA' => 'Salah Input / Data Tidak Valid',
+        'OTHER' => 'Lainnya',
+    ];
+
+    public const RESIDENT_STATUSES = [
+        'PERMANENT' => 'Tetap',
+        'TEMPORARY' => 'Sementara',
+        'MOVED' => 'Pindah',
+    ];
+
     public const LABELS = [
         'nik' => 'NIK', 'family_card_number' => 'Nomor KK', 'family_card_id' => 'Kartu Keluarga', 'full_name' => 'Nama Lengkap', 'nickname' => 'Nama Panggilan',
         'photo_path' => 'Foto', 'gender' => 'Jenis Kelamin', 'blood_type' => 'Golongan Darah',

@@ -260,6 +260,59 @@ class ExecutiveSummaryTest extends TestCase
             ->assertSee('notifOpen = !notifOpen', false);
     }
 
+    public function test_petugas_loket_dashboard_only_displays_permitted_modules(): void
+    {
+        $petugas = $this->activate('petugas_loket', 'village');
+        $resident = \App\Models\Resident::query()->where('village_id', $petugas->scope_id)->firstOrFail();
+
+        \App\Models\OutgoingLetter::query()->create([
+            'village_id' => $petugas->scope_id,
+            'resident_id' => $resident->id,
+            'letter_type' => 'HEIR',
+            'letter_date' => now(),
+            'recipient_name' => $resident->full_name,
+            'subject' => 'Permohonan Ahli Waris',
+            'body' => 'Isi surat.',
+            'status' => 'IN_PRECHECK',
+            'created_by' => $petugas->id,
+        ]);
+
+        \App\Models\OutgoingLetter::query()->create([
+            'village_id' => $petugas->scope_id,
+            'resident_id' => $resident->id,
+            'letter_type' => 'POWER_ATT_HEIR',
+            'letter_date' => now(),
+            'recipient_name' => $resident->full_name,
+            'subject' => 'Kuasa Ahli Waris',
+            'body' => 'Isi surat.',
+            'status' => 'NUMBERED',
+            'created_by' => $petugas->id,
+        ]);
+
+        Livewire::test(ExecutiveSummary::class)
+            ->assertViewHas('overview', function (array $overview): bool {
+                $trend = $overview['serviceTrend'];
+
+                return $trend['completed'] >= 1
+                    && $trend['processing'] >= 1
+                    && collect($trend['months'])->sum('count') >= 2;
+            })
+            ->assertSee('Layanan Selesai')
+            ->assertSee('Pengaduan Terbuka')
+            ->assertSee('Layanan & Persuratan', false)
+            ->assertSee('Persuratan &amp; Layanan', false)
+            ->assertSee('Pengaduan Masyarakat')
+            ->assertDontSee('Kepala Keluarga')
+            ->assertDontSee('Realisasi APBDes')
+            ->assertDontSee('UMKM Aktif')
+            ->assertDontSee('Kependudukan &amp; DDK', false)
+            ->assertDontSee('Keuangan Desa')
+            ->assertDontSee('Kesehatan &amp; Perlindungan Sosial', false)
+            ->assertDontSee('Ekonomi &amp; Potensi Desa', false)
+            ->assertDontSee('SDGs Desa')
+            ->assertDontSee('Bantuan Sosial');
+    }
+
     private function activate(string $username, string $portal): User
     {
         $user = User::where('username', $username)->firstOrFail();

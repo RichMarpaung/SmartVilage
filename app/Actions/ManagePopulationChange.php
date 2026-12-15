@@ -92,24 +92,34 @@ class ManagePopulationChange
         });
     }
 
-    public function archive(User $user, Resident $resident): PopulationChangeRequest
+    public function archive(User $user, Resident $resident, ?string $archiveReason = null, ?string $archiveNote = null): PopulationChangeRequest
     {
         abort_unless($user->hasPermission('population.delete'), 403);
         abort_unless(app(PopulationScope::class)->allowsResident($user, $resident), 403);
 
-        return DB::transaction(function () use ($user, $resident): PopulationChangeRequest {
+        return DB::transaction(function () use ($user, $resident, $archiveReason, $archiveNote): PopulationChangeRequest {
             $resident = Resident::query()->lockForUpdate()->findOrFail($resident->id);
             $this->ensureNoPendingRequest($resident);
+
+            $archivePayload = array_filter([
+                'archive_reason' => $archiveReason ? trim($archiveReason) : null,
+                'archive_note' => $archiveNote ? trim($archiveNote) : null,
+            ], fn ($value) => $value !== null && $value !== '');
 
             $request = PopulationChangeRequest::query()->create([
                 'resident_id' => $resident->id,
                 'type' => 'ARCHIVE',
                 'status' => 'PENDING',
                 'before_payload' => PopulationData::fromModel($resident),
+                'proposed_payload' => $archivePayload !== [] ? $archivePayload : null,
                 'source_type' => 'MANUAL',
                 'submitted_by' => $user->id,
             ]);
-            $this->audit($user, 'population.resident.submit_archive', 'Mengajukan pengarsipan data penduduk.', $resident, $request);
+            $reasonLabel = $archiveReason ? (PopulationData::ARCHIVE_REASONS[$archiveReason] ?? $archiveReason) : null;
+            $auditMessage = $reasonLabel
+                ? "Mengajukan pengarsipan data penduduk ({$reasonLabel})."
+                : 'Mengajukan pengarsipan data penduduk.';
+            $this->audit($user, 'population.resident.submit_archive', $auditMessage, $resident, $request);
 
             return $request;
         });
@@ -159,7 +169,10 @@ class ManagePopulationChange
 
             if ($request->type === 'ARCHIVE') {
                 $familyCardNumber = $resident->family_card_number;
+                $proposed = $request->proposed_payload ?? [];
                 $resident->archived_by = $reviewer->id;
+                $resident->archive_reason = $proposed['archive_reason'] ?? $resident->archive_reason;
+                $resident->archive_note = $proposed['archive_note'] ?? $resident->archive_note;
                 $resident->save();
                 $resident->delete();
                 if ($resident->user) {

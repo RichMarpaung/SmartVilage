@@ -47,7 +47,7 @@
         </div>
 
         <x-filter.bar>
-            <x-filter.tabs :options="['active' => 'Data Aktif', 'pending' => 'Menunggu', 'deceased' => 'Meninggal', 'archived' => 'Arsip']" :value="$mode" property="mode" label="Status data penduduk" />
+            <x-filter.tabs :options="['active' => 'Data Aktif', 'pending' => 'Menunggu', 'moved' => 'Pindah', 'deceased' => 'Meninggal', 'archived' => 'Arsip']" :value="$mode" property="mode" label="Status data penduduk" />
             <x-filter.summary :total="$table['total']" :from="$table['from']" :to="$table['to']" />
         </x-filter.bar>
 
@@ -189,13 +189,32 @@
                                 @endif
                             </td>
                             <td class="px-5 py-3.5">
-                                @if ($resident->life_status === 'DECEASED' && ! $resident->trashed())
+                                @if ($resident->trashed())
+                                    <div class="space-y-1">
+                                        <span class="inline-flex items-center gap-1.5 rounded-full bg-rose-50 px-3 py-1 text-xs font-bold text-rose-700 ring-1 ring-rose-200">
+                                            Diarsipkan{{ $resident->archive_reason ? ' · '.(\App\Support\PopulationData::ARCHIVE_REASONS[$resident->archive_reason] ?? $resident->archive_reason) : '' }}
+                                        </span>
+                                        @if ($resident->archive_note)
+                                            <p class="max-w-[14rem] truncate text-[0.7rem] text-stone-500" title="{{ $resident->archive_note }}">{{ $resident->archive_note }}</p>
+                                        @endif
+                                    </div>
+                                @elseif ($resident->life_status === 'DECEASED')
                                     <span class="inline-flex items-center gap-1.5 rounded-full bg-stone-200 px-3 py-1 text-xs font-bold text-stone-700 ring-1 ring-stone-300">
                                         <span class="h-1.5 w-1.5 rounded-full bg-stone-500"></span>
                                         Meninggal
                                     </span>
+                                @elseif ($resident->resident_status === 'MOVED')
+                                    <span class="inline-flex items-center gap-1.5 rounded-full bg-sky-50 px-3 py-1 text-xs font-bold text-sky-700 ring-1 ring-sky-200">
+                                        <span class="h-1.5 w-1.5 rounded-full bg-sky-500"></span>
+                                        Pindah
+                                    </span>
                                 @else
-                                    <x-workflow-status :status="$pendingRequest ? $pendingRequest->status : $resident->verification_status" :context="$pendingRequest ? 'population_change' : 'resident_verification'" :label="$statusLabel" />
+                                    <div class="flex flex-wrap items-center gap-1.5">
+                                        <x-workflow-status :status="$pendingRequest ? $pendingRequest->status : $resident->verification_status" :context="$pendingRequest ? 'population_change' : 'resident_verification'" :label="$statusLabel" />
+                                        @if ($resident->resident_status === 'TEMPORARY')
+                                            <span class="rounded-full bg-amber-50 px-2.5 py-0.5 text-[0.7rem] font-bold text-amber-800 ring-1 ring-amber-200">Sementara</span>
+                                        @endif
+                                    </div>
                                 @endif
                             </td>
                             <td class="px-5 py-3.5">
@@ -214,9 +233,9 @@
                                         </x-button>
                                     @endif
                                     @if ($canDelete && ! $resident->trashed() && $resident->life_status === 'ALIVE' && $resident->verification_status === 'VERIFIED' && ! $pendingRequest)
-                                        <x-confirm-dialog action="requestArchive('{{ $resident->uid }}')" title="Ajukan pengarsipan?" message="Data penduduk akan masuk ke proses verifikasi pengarsipan dan belum langsung dihapus dari data resmi." confirm-label="Ajukan arsip" variant="danger">
-                                            <x-slot:trigger><x-button variant="danger" size="sm"><x-icon name="trash" class="h-3.5 w-3.5" /> Arsipkan</x-button></x-slot:trigger>
-                                        </x-confirm-dialog>
+                                        <x-button variant="danger" size="sm" wire:click="openArchiveModal('{{ $resident->uid }}')">
+                                            <x-icon name="trash" class="h-3.5 w-3.5" /> Arsipkan
+                                        </x-button>
                                     @endif
                                 </div>
                             </td>
@@ -448,7 +467,18 @@
                 </div>
                 <div class="min-h-0 flex-1 overflow-y-auto p-5">
                     @if ($reviewRequest->type === 'ARCHIVE')
-                        <div class="rounded-2xl border border-rose-100 bg-rose-50 p-4 text-sm font-semibold leading-6 text-rose-700">Persetujuan akan mengarsipkan data penduduk dan menonaktifkan akun warga yang terhubung. Riwayat data tetap disimpan.</div>
+                        <div class="space-y-3">
+                            <div class="rounded-2xl border border-rose-100 bg-rose-50 p-4 text-sm font-semibold leading-6 text-rose-700">Persetujuan akan mengarsipkan data penduduk dan menonaktifkan akun warga yang terhubung. Riwayat data tetap disimpan.</div>
+                            @if (! empty($proposed['archive_reason']) || ! empty($proposed['archive_note']))
+                                <div class="rounded-2xl border border-stone-200 bg-stone-50/70 p-4 text-sm">
+                                    <p class="text-xs font-bold uppercase tracking-wider text-stone-400">Alasan &amp; Keterangan Pengarsipan</p>
+                                    <p class="mt-1 font-bold text-stone-900">{{ \App\Support\PopulationData::ARCHIVE_REASONS[$proposed['archive_reason'] ?? ''] ?? ($proposed['archive_reason'] ?? '-') }}</p>
+                                    @if (! empty($proposed['archive_note']))
+                                        <p class="mt-1 text-stone-600">{{ $proposed['archive_note'] }}</p>
+                                    @endif
+                                </div>
+                            @endif
+                        </div>
                     @else
                         <div class="grid gap-3">
                             <div class="hidden grid-cols-[12rem_1fr_1fr] gap-3 px-3 text-xs font-bold uppercase tracking-[0.12em] text-stone-400 sm:grid"><span>Field</span><span>Data Saat Ini</span><span>Usulan</span></div>
@@ -479,5 +509,43 @@
                 </div>
             </div>
         </div>
+    @endif
+
+    @if ($archiveModalOpen)
+        <x-modal>
+            <form wire:submit="submitArchive" class="flex max-h-[90vh] flex-col overflow-hidden">
+                <header class="flex shrink-0 items-start justify-between gap-4 border-b border-stone-100 p-5">
+                    <div>
+                        <p class="text-xs font-bold uppercase tracking-[0.16em] text-rose-600">Pengarsipan Penduduk</p>
+                        <h3 class="mt-1 text-xl font-bold text-stone-900">{{ $archiveTargetName }}</h3>
+                        <p class="mt-1 text-sm text-stone-500">Pilih status/alasan pengarsipan dan berikan keterangan yang jelas.</p>
+                    </div>
+                    <button type="button" wire:click="closeArchiveModal" class="grid h-10 w-10 cursor-pointer place-items-center rounded-xl text-stone-500 transition hover:bg-stone-100">
+                        <x-icon name="close" class="h-5 w-5" />
+                    </button>
+                </header>
+                <div class="min-h-0 flex-1 space-y-4 overflow-y-auto p-5">
+                    <label class="block">
+                        <span class="mb-2 block text-sm font-bold text-stone-700">Alasan / Status Pengarsipan</span>
+                        <x-select wire:model="archiveReason">
+                            <option value="">Pilih alasan pengarsipan</option>
+                            @foreach (\App\Support\PopulationData::ARCHIVE_REASONS as $value => $label)
+                                <option value="{{ $value }}">{{ $label }}</option>
+                            @endforeach
+                        </x-select>
+                        @error('archiveReason')<span class="mt-2 block text-sm font-semibold text-rose-600">{{ $message }}</span>@enderror
+                    </label>
+                    <label class="block">
+                        <span class="mb-2 block text-sm font-bold text-stone-700">Keterangan Pengarsipan</span>
+                        <x-textarea wire:model="archiveNote" rows="3" placeholder="Jelaskan alasan pengarsipan data penduduk ini..." />
+                        @error('archiveNote')<span class="mt-2 block text-sm font-semibold text-rose-600">{{ $message }}</span>@enderror
+                    </label>
+                </div>
+                <footer class="flex shrink-0 flex-wrap justify-end gap-3 border-t border-stone-100 bg-stone-50/70 p-5">
+                    <x-button variant="secondary" wire:click="closeArchiveModal">Batal</x-button>
+                    <x-button type="submit" variant="danger">Ajukan Pengarsipan</x-button>
+                </footer>
+            </form>
+        </x-modal>
     @endif
 </div>

@@ -130,6 +130,25 @@ class ManageMovementRegistration
             $registration->update(['status' => 'APPROVED', 'approved_by' => $approver->id, 'approved_at' => now(), 'reviewed_by' => $approver->id, 'reviewed_at' => now(), 'review_note' => null]);
             app(IssueLetterNumber::class)->handle($approver, $registration);
             $registration->refresh();
+            if ($registration->resident_id) {
+                $resident = \App\Models\Resident::withTrashed()->lockForUpdate()->find($registration->resident_id);
+                if ($resident) {
+                    if ($registration->movement_type === 'OUTGOING' && $resident->resident_status !== 'MOVED') {
+                        $resident->update([
+                            'resident_status' => 'MOVED',
+                            'source_updated_at' => now(),
+                        ]);
+                        if ($resident->family_card_number) {
+                            \App\Models\FamilyCard::reconcileHead($resident->family_card_number);
+                        }
+                    } elseif ($registration->movement_type === 'INCOMING' && $resident->resident_status === 'MOVED') {
+                        $resident->update([
+                            'resident_status' => 'PERMANENT',
+                            'source_updated_at' => now(),
+                        ]);
+                    }
+                }
+            }
             app(RecordPopulationRegisterEvent::class)->handle($approver, $registration->fresh());
             app(VillageLetterPresentation::class)->for($registration->fresh());
             $this->audit($approver, 'population.movement.approve', 'Pengajuan perpindahan disetujui sebagai surat desa.', $registration);

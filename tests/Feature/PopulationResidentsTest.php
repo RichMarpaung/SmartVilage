@@ -538,4 +538,90 @@ class PopulationResidentsTest extends TestCase
             ->assertSee('Kesehatan & Jaminan Sosial (BPJS)', false)
             ->assertSee('Hipertensi Primer');
     }
+
+    public function test_approving_outgoing_movement_updates_resident_status_to_moved_and_shows_in_moved_tab(): void
+    {
+        $operator = User::query()->where('username', 'operator_desa')->firstOrFail();
+        $kepalaDesa = User::query()->where('username', 'kepala_desa')->firstOrFail();
+        $resident = Resident::query()->where('nik', '7312020101900001')->firstOrFail();
+
+        $movement = \App\Models\MovementRegistration::query()->create([
+            'registration_number' => 'MOV-TEST-001',
+            'movement_type' => 'OUTGOING',
+            'resident_id' => $resident->id,
+            'nik' => $resident->nik,
+            'family_card_number' => $resident->family_card_number,
+            'full_name' => $resident->full_name,
+            'gender' => $resident->gender,
+            'citizenship' => $resident->citizenship,
+            'family_relationship' => $resident->family_relationship,
+            'birth_place' => $resident->birth_place,
+            'birth_date' => $resident->birth_date,
+            'religion' => $resident->religion,
+            'marital_status' => $resident->marital_status,
+            'origin_village_id' => $resident->village_id,
+            'origin_address' => $resident->current_address,
+            'destination_village_id' => \App\Models\Village::query()->whereKeyNot($resident->village_id)->value('id'),
+            'destination_address' => 'Jl. Merdeka No. 10 Makassar',
+            'movement_date' => now()->toDateString(),
+            'movement_reason' => 'Pekerjaan',
+            'reporter_name' => $resident->full_name,
+            'reporter_relationship' => 'SELF',
+            'status' => 'VERIFIED',
+            'approval_required' => true,
+            'submitted_by' => $operator->id,
+        ]);
+
+        app(\App\Actions\ManageMovementRegistration::class)->approve($kepalaDesa, $movement);
+
+        $this->assertSame('MOVED', $resident->fresh()->resident_status);
+
+        $this->actingAs($operator);
+
+        Livewire::test(PopulationResidents::class)
+            ->assertSet('mode', 'active')
+            ->assertDontSee($resident->full_name)
+            ->set('mode', 'moved')
+            ->assertSee($resident->full_name)
+            ->assertSee('Pindah');
+    }
+
+    public function test_operator_must_provide_reason_and_note_when_archiving_resident(): void
+    {
+        $operator = User::query()->where('username', 'operator_desa')->firstOrFail();
+        $kasi = User::query()->where('username', 'kasi_pemerintahan')->firstOrFail();
+        $resident = Resident::query()->where('nik', '7312020101900001')->firstOrFail();
+
+        $this->actingAs($operator);
+
+        Livewire::test(PopulationResidents::class)
+            ->call('openArchiveModal', $resident->uid)
+            ->assertSet('archiveModalOpen', true)
+            ->call('submitArchive')
+            ->assertHasErrors(['archiveReason', 'archiveNote'])
+            ->set('archiveReason', 'MOVED')
+            ->set('archiveNote', 'Penduduk sudah pindah domisili ke luar daerah.')
+            ->call('submitArchive')
+            ->assertHasNoErrors()
+            ->assertSet('archiveModalOpen', false);
+
+        $request = PopulationChangeRequest::query()
+            ->where('resident_id', $resident->id)
+            ->where('type', 'ARCHIVE')
+            ->latest()
+            ->firstOrFail();
+
+        app(\App\Actions\ManagePopulationChange::class)->approve($kasi, $request);
+
+        $archived = Resident::withTrashed()->findOrFail($resident->id);
+        $this->assertTrue($archived->trashed());
+        $this->assertSame('MOVED', $archived->archive_reason);
+        $this->assertSame('Penduduk sudah pindah domisili ke luar daerah.', $archived->archive_note);
+
+        Livewire::test(PopulationResidents::class)
+            ->set('mode', 'archived')
+            ->assertSee($resident->full_name)
+            ->assertSee('Pindah Keluar')
+            ->assertSee('Penduduk sudah pindah domisili ke luar daerah.');
+    }
 }

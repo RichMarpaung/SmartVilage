@@ -55,6 +55,16 @@ class PopulationResidents extends Component
 
     public string $diseaseFilter = '';
 
+    public bool $archiveModalOpen = false;
+
+    public ?string $archiveUid = null;
+
+    public string $archiveTargetName = '';
+
+    public string $archiveReason = '';
+
+    public string $archiveNote = '';
+
     public int $page = 1;
 
     public bool $formOpen = false;
@@ -125,7 +135,7 @@ class PopulationResidents extends Component
 
     public function updatedMode(): void
     {
-        abort_unless(in_array($this->mode, ['active', 'pending', 'deceased', 'archived'], true), 404);
+        abort_unless(in_array($this->mode, ['active', 'pending', 'moved', 'deceased', 'archived'], true), 404);
         $this->page = 1;
     }
 
@@ -449,6 +459,54 @@ class PopulationResidents extends Component
         $this->flash++;
     }
 
+    public function openArchiveModal(string $uid): void
+    {
+        $this->authorizePermission('population.delete');
+        $resident = $this->findScopedResident($uid);
+        abort_if($resident->trashed() || $resident->verification_status !== 'VERIFIED', 422);
+
+        $this->archiveUid = $resident->uid;
+        $this->archiveTargetName = $resident->full_name;
+        $this->archiveReason = '';
+        $this->archiveNote = '';
+        $this->resetValidation(['archiveReason', 'archiveNote']);
+        $this->archiveModalOpen = true;
+    }
+
+    public function closeArchiveModal(): void
+    {
+        $this->archiveModalOpen = false;
+        $this->archiveUid = null;
+        $this->archiveTargetName = '';
+        $this->archiveReason = '';
+        $this->archiveNote = '';
+        $this->resetValidation(['archiveReason', 'archiveNote']);
+    }
+
+    public function submitArchive(ManagePopulationChange $workflow): void
+    {
+        $this->authorizePermission('population.delete');
+        $validated = $this->validate([
+            'archiveReason' => ['required', Rule::in(array_keys(PopulationData::ARCHIVE_REASONS))],
+            'archiveNote' => ['required', 'string', 'min:5', 'max:1000'],
+        ], [
+            'archiveReason.required' => 'Pilih alasan/status pengarsipan.',
+            'archiveNote.required' => 'Isi keterangan pengarsipan.',
+            'archiveNote.min' => 'Keterangan pengarsipan minimal 5 karakter.',
+        ]);
+
+        $resident = $this->findScopedResident((string) $this->archiveUid);
+        abort_if($resident->trashed() || $resident->verification_status !== 'VERIFIED', 422);
+
+        $workflow->archive($this->user(), $resident, $validated['archiveReason'], $validated['archiveNote']);
+        $this->closeArchiveModal();
+        $this->notice = 'Pengarsipan diajukan untuk verifikasi Kasi Pemerintahan.';
+        $this->error = null;
+        $this->flash++;
+        $this->mode = 'pending';
+        $this->page = 1;
+    }
+
     public function requestArchive(string $uid, ManagePopulationChange $workflow): void
     {
         $this->authorizePermission('population.delete');
@@ -629,7 +687,7 @@ class PopulationResidents extends Component
             $form.'village_id' => ['required', 'integer', Rule::exists('villages', 'id')],
             $form.'hamlet_id' => ['nullable', 'integer', Rule::exists('hamlets', 'id')],
             $form.'neighborhood_unit_id' => ['nullable', 'integer', Rule::exists('neighborhood_units', 'id')],
-            $form.'resident_status' => ['required', Rule::in(['PERMANENT', 'TEMPORARY'])],
+            $form.'resident_status' => ['required', Rule::in(['PERMANENT', 'TEMPORARY', 'MOVED'])],
             $form.'stay_status' => ['nullable', Rule::in(array_keys($this->staticOptions()['stay_status']))],
             $form.'residing_since' => ['nullable', 'date', 'before_or_equal:today'],
             $form.'contact_phone' => ['nullable', 'string', 'regex:/^[0-9+().\-\s]{8,32}$/'],
@@ -736,7 +794,9 @@ class PopulationResidents extends Component
             ->with(['changeRequests' => fn ($query) => $query->where('status', 'PENDING')->latest()]);
 
         if ($this->mode === 'active') {
-            $query->where('verification_status', 'VERIFIED')->where('life_status', 'ALIVE');
+            $query->where('verification_status', 'VERIFIED')->where('life_status', 'ALIVE')->where('resident_status', '!=', 'MOVED');
+        } elseif ($this->mode === 'moved') {
+            $query->where('life_status', 'ALIVE')->where('resident_status', 'MOVED');
         } elseif ($this->mode === 'deceased') {
             $query->where('life_status', 'DECEASED');
         } elseif ($this->mode === 'pending') {
@@ -794,9 +854,9 @@ class PopulationResidents extends Component
 
         $aggregates = (clone $base)
             ->selectRaw("
-                COUNT(CASE WHEN verification_status = 'VERIFIED' AND life_status = 'ALIVE' THEN 1 END) as verified,
-                COUNT(CASE WHEN verification_status = 'VERIFIED' AND life_status = 'ALIVE' AND gender = 'MALE' THEN 1 END) as male,
-                COUNT(CASE WHEN verification_status = 'VERIFIED' AND life_status = 'ALIVE' AND gender = 'FEMALE' THEN 1 END) as female
+                COUNT(CASE WHEN verification_status = 'VERIFIED' AND life_status = 'ALIVE' AND resident_status != 'MOVED' THEN 1 END) as verified,
+                COUNT(CASE WHEN verification_status = 'VERIFIED' AND life_status = 'ALIVE' AND resident_status != 'MOVED' AND gender = 'MALE' THEN 1 END) as male,
+                COUNT(CASE WHEN verification_status = 'VERIFIED' AND life_status = 'ALIVE' AND resident_status != 'MOVED' AND gender = 'FEMALE' THEN 1 END) as female
             ")
             ->first();
 
@@ -1057,7 +1117,8 @@ class PopulationResidents extends Component
                 'RETIRED' => 'Pensiunan',
             ],
             'literacy_code' => ['LATIN' => 'L — Latin', 'REGIONAL' => 'D — Daerah', 'ARABIC' => 'A — Arab', 'ARABIC_LATIN' => 'AL — Arab dan Latin', 'ARABIC_REGIONAL' => 'AD — Arab dan Daerah', 'ARABIC_LATIN_REGIONAL' => 'ALD — Arab, Latin, dan Daerah'],
-            'resident_status' => ['PERMANENT' => 'Tetap', 'TEMPORARY' => 'Sementara'],
+            'resident_status' => PopulationData::RESIDENT_STATUSES,
+            'archive_reasons' => PopulationData::ARCHIVE_REASONS,
             'stay_status' => ['OWN_HOUSE' => 'Rumah Milik Sendiri', 'RENT' => 'Sewa/Kontrak', 'WITH_FAMILY' => 'Menumpang Keluarga', 'OFFICIAL_RESIDENCE' => 'Rumah Dinas', 'OTHER' => 'Lainnya'],
             'life_status' => ['ALIVE' => 'Hidup', 'DECEASED' => 'Meninggal'],
             'bpjs_status' => [

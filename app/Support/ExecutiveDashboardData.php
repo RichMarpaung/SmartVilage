@@ -54,7 +54,7 @@ class ExecutiveDashboardData
             return $this->computeData($user, $villageId, $districtId);
         }
 
-        $cacheKey = "exec_dash_v3_{$user->id}_".($villageId ?? 'all').'_'.($districtId ?? 'all');
+        $cacheKey = "exec_dash_v4_{$user->id}_".($villageId ?? 'all').'_'.($districtId ?? 'all');
 
         return Cache::remember($cacheKey, 30, function () use ($user, $villageId, $districtId) {
             return $this->computeData($user, $villageId, $districtId);
@@ -85,7 +85,7 @@ class ExecutiveDashboardData
 
         if ($user->hasPermission('population.view')) {
             $scope = app(PopulationScope::class);
-            $baseResidents = $scope->applyResidents($user, Resident::query())->whereIn('village_id', clone $ids)->where('life_status', 'ALIVE');
+            $baseResidents = $scope->applyResidents($user, Resident::query())->whereIn('village_id', clone $ids)->where('life_status', 'ALIVE')->where('resident_status', '!=', 'MOVED');
 
             $resStats = (clone $baseResidents)->selectRaw("
                 COUNT(*) as total_all,
@@ -126,6 +126,13 @@ class ExecutiveDashboardData
                 DeathRegistration::query()->whereHas('resident', fn (Builder $q) => $q->whereIn('village_id', clone $ids)),
                 MovementRegistration::query()->where(fn (Builder $q) => $q->whereIn('origin_village_id', clone $ids)->orWhereIn('destination_village_id', clone $ids)),
             ];
+            $serviceLetterTypes = array_unique(array_merge(
+                ['SKTM', 'DOMICILE', 'KTP_REQUEST', 'KK_REQUEST', 'BUSINESS', 'HEIR', 'MARRIAGE_INTRO'],
+                PublicServiceCatalog::codes(),
+            ));
+            $serviceLettersQuery = OutgoingLetter::query()
+                ->whereIn('village_id', clone $ids)
+                ->whereIn('letter_type', $serviceLetterTypes);
             $monthStartUtc = $now->copy()->startOfMonth()->utc();
             $nowUtc = $now->copy()->utc();
 
@@ -142,7 +149,20 @@ class ExecutiveDashboardData
                 $serviceCompletedTotal += (int) ($stat->completed_total_cnt ?? 0);
                 $serviceNeedsAction += (int) ($stat->needs_action_cnt ?? 0);
             }
-            $sections['services'] = $this->section('Pelayanan', 'Kelahiran, kematian, dan perpindahan', 'public_service_applications', [
+
+            $letterServiceStat = (clone $serviceLettersQuery)->selectRaw("
+                COUNT(CASE WHEN status IN ('IN_PRECHECK', 'IN_REVIEW', 'PENDING_APPROVAL', 'APPROVED') THEN 1 END) as pending_cnt,
+                COUNT(CASE WHEN status IN ('SIGNED', 'NUMBERED', 'DISTRIBUTED', 'ARCHIVED') AND COALESCE(approved_at, signed_at, updated_at) >= ? AND COALESCE(approved_at, signed_at, updated_at) <= ? THEN 1 END) as completed_month_cnt,
+                COUNT(CASE WHEN status IN ('SIGNED', 'NUMBERED', 'DISTRIBUTED', 'ARCHIVED') THEN 1 END) as completed_total_cnt,
+                COUNT(CASE WHEN status = 'REVISION_REQUIRED' THEN 1 END) as needs_action_cnt
+            ", [$monthStartUtc, $nowUtc])->first();
+
+            $servicePending += (int) ($letterServiceStat->pending_cnt ?? 0);
+            $serviceCompletedMonth += (int) ($letterServiceStat->completed_month_cnt ?? 0);
+            $serviceCompletedTotal += (int) ($letterServiceStat->completed_total_cnt ?? 0);
+            $serviceNeedsAction += (int) ($letterServiceStat->needs_action_cnt ?? 0);
+
+            $sections['services'] = $this->section('Pelayanan', 'Kelahiran, kematian, perpindahan, dan surat layanan', 'public_service_applications', [
                 'Perlu diproses · saat ini' => $servicePending, 'Selesai · bulan ini' => $serviceCompletedMonth,
             ]);
 
@@ -152,10 +172,10 @@ class ExecutiveDashboardData
                 $dates = (clone $query)->where('created_at', '>=', $sixMonthsAgo)->pluck('created_at');
                 $allDates = $allDates->concat($dates);
             }
-            if ($user->hasPermission('surat_keluar.view')) {
-                $dates = OutgoingLetter::query()->whereIn('village_id', clone $ids)->where('created_at', '>=', $sixMonthsAgo)->pluck('created_at');
-                $allDates = $allDates->concat($dates);
-            }
+            $outgoingTrendQuery = $user->hasPermission('surat_keluar.view')
+                ? OutgoingLetter::query()->whereIn('village_id', clone $ids)
+                : (clone $serviceLettersQuery);
+            $allDates = $allDates->concat($outgoingTrendQuery->where('created_at', '>=', $sixMonthsAgo)->pluck('created_at'));
             $groupedMonths = $allDates->groupBy(fn ($dt) => Carbon::parse($dt)->format('Y-m'));
 
             for ($i = 5; $i >= 0; $i--) {
@@ -531,7 +551,100 @@ class ExecutiveDashboardData
         $warningCount = collect($ewsAlerts)->where('level', 'WARNING')->count();
         $sdgsAvgScore = ! empty($sdgsScores) ? (int) round(collect($sdgsScores)->avg('score')) : 75;
 
+        $visibility = [
+            'population' => isset($sections['population']),
+            'services' => isset($sections['services']) || $user->hasPermission('surat_keluar.view'),
+            'finance' => isset($sections['finance']) || $user->hasPermission('pajak_retribusi.view'),
+            'complaints' => isset($sections['complaints']),
+            'spatial' => $user->hasPermission('tanah_di_desa.view') || $user->hasPermission('gis_wilayah.view') || $user->hasPermission('wilayah_administrasi.view'),
+            'healthSocial' => $user->hasPermission('stunting.view') || $user->hasPermission('kesehatan_penduduk.view') || $user->hasPermission('bansos.view'),
+            'economy' => $user->hasPermission('bumdes.view') || $user->hasPermission('pertanian.view') || $user->hasPermission('perikanan.view') || $user->hasPermission('pariwisata.view') || $user->hasPermission('umkm.view') || $user->hasPermission('aset_desa.view') || $user->hasPermission('inventaris_desa.view'),
+            'archives' => $user->hasPermission('surat_masuk.view') || $user->hasPermission('arsip_digital.view'),
+            'ews' => $user->hasPermission('stunting.view') || $user->hasPermission('pengaduan.view') || $user->hasPermission('tanah_di_desa.view') || $user->hasPermission('apbdes.view') || $user->hasPermission('pajak_retribusi.view') || $user->hasPermission('pelayanan_publik.view'),
+            'sdgs' => isset($sections['population']) || $user->hasPermission('stunting.view') || $user->hasPermission('bansos.view') || $user->hasPermission('apbdes.view'),
+        ];
+
+        $kpis = array_values(array_filter([
+            $visibility['population'] ? ['label' => 'Penduduk', 'value' => number_format($activeResidents, 0, ',', '.'), 'unit' => 'jiwa', 'icon' => 'users', 'tone' => 'emerald', 'page' => 'population_residents'] : null,
+            $visibility['population'] ? ['label' => 'Kepala Keluarga', 'value' => number_format($activeCards, 0, ',', '.'), 'unit' => 'KK', 'icon' => 'family', 'tone' => 'teal', 'page' => 'population_family_cards'] : null,
+            $visibility['services'] ? ['label' => 'Layanan Selesai', 'value' => number_format($serviceCompletedTotal ?: $serviceCompletedMonth, 0, ',', '.'), 'unit' => 'permohonan', 'icon' => 'file', 'tone' => 'sky', 'page' => 'public_service_applications'] : null,
+            $user->hasPermission('apbdes.view') ? ['label' => 'Realisasi APBDes', 'value' => number_format($absorptionPct, 0, ',', '.').'%', 'unit' => 'serapan tahun ini', 'icon' => 'chart', 'tone' => 'lime', 'page' => 'finance_budget'] : null,
+            $user->hasPermission('umkm.view') ? ['label' => 'UMKM Aktif', 'value' => number_format($umkmActive, 0, ',', '.'), 'unit' => 'usaha', 'icon' => 'building', 'tone' => 'amber', 'page' => 'umkm_businesses'] : null,
+            $visibility['complaints'] ? ['label' => 'Pengaduan Terbuka', 'value' => number_format($complaintsWaiting + $complaintsInProgress, 0, ',', '.'), 'unit' => 'laporan', 'icon' => 'bell', 'tone' => 'rose', 'page' => 'complaint_list'] : null,
+        ]));
+
+        $followUps = array_values(array_filter([
+            $visibility['services'] ? [
+                'module' => 'Persuratan & Layanan',
+                'icon' => 'file',
+                'info' => ($servicePending + $serviceNeedsAction) > 0
+                    ? ($servicePending + $serviceNeedsAction).' berkas menunggu verifikasi / tindak lanjut'
+                    : 'Seluruh berkas layanan telah terverifikasi',
+                'status' => ($servicePending + $serviceNeedsAction) > 0 ? 'Perlu verifikasi' : 'Terkendali',
+                'tone' => ($servicePending + $serviceNeedsAction) > 0 ? 'amber' : 'emerald',
+                'page' => 'public_service_applications',
+            ] : null,
+            $visibility['complaints'] ? [
+                'module' => 'Pengaduan Masyarakat',
+                'icon' => 'bell',
+                'info' => ($complaintsWaiting + $complaintsInProgress) > 0
+                    ? $complaintsWaiting.' menunggu tindak lanjut · '.$complaintsInProgress.' sedang diproses'
+                    : 'Tidak ada antrean pengaduan terbuka',
+                'status' => $complaintsWaiting > 0 ? 'Prioritas' : (($complaintsInProgress > 0) ? 'Diproses' : 'Terkendali'),
+                'tone' => $complaintsWaiting > 0 ? 'rose' : (($complaintsInProgress > 0) ? 'amber' : 'emerald'),
+                'page' => 'complaint_list',
+            ] : null,
+            $user->hasPermission('bansos.view') ? [
+                'module' => 'Bantuan Sosial',
+                'icon' => 'spark',
+                'info' => $bansosPending > 0
+                    ? $bansosPending.' pengajuan penerima perlu validasi'
+                    : $bansosApproved.' penerima aktif telah tervalidasi',
+                'status' => $bansosPending > 0 ? 'Tinjau' : 'Tervalidasi',
+                'tone' => $bansosPending > 0 ? 'sky' : 'emerald',
+                'page' => 'bansos_recipients',
+            ] : null,
+            $visibility['population'] ? [
+                'module' => 'Kependudukan & KK',
+                'icon' => 'users',
+                'info' => $pendingResidents > 0
+                    ? $pendingResidents.' data penduduk / mutasi menunggu verifikasi'
+                    : number_format($activeResidents, 0, ',', '.').' penduduk aktif terverifikasi',
+                'status' => $pendingResidents > 0 ? 'Perlu verifikasi' : 'Terverifikasi',
+                'tone' => $pendingResidents > 0 ? 'amber' : 'emerald',
+                'page' => 'population_residents',
+            ] : null,
+        ]));
+
+        $dataQuality = array_values(array_filter([
+            $visibility['population'] ? [
+                'label' => 'Basis Data Kependudukan & KK',
+                'detail' => $activeResidents > 0 ? $completenessPct.'% penduduk aktif telah terverifikasi' : 'Belum ada data penduduk',
+                'status' => $activeResidents > 0 ? 'Terverifikasi' : 'Belum terisi',
+                'connected' => $activeResidents > 0,
+            ] : null,
+            $visibility['archives'] ? [
+                'label' => 'Persuratan & Arsip Digital',
+                'detail' => ($incomingCount + $archiveCount) > 0 ? ($incomingCount + $archiveCount).' dokumen teregistrasi di sistem' : 'Siap menerima registrasi surat & arsip',
+                'status' => ($incomingCount + $archiveCount) > 0 ? 'Aktif' : 'Siap digunakan',
+                'connected' => ($incomingCount + $archiveCount) > 0,
+            ] : null,
+            $visibility['spatial'] ? [
+                'label' => 'GIS Wilayah & Persil Tanah',
+                'detail' => $parcelCount > 0 ? number_format($parcelCount, 0, ',', '.').' persil tanah desa tercatat' : 'Belum ada persil tanah terpetakan',
+                'status' => $parcelCount > 0 ? 'Tersinkron' : 'Perlu pendataan',
+                'connected' => $parcelCount > 0,
+            ] : null,
+            $user->hasPermission('apbdes.view') ? [
+                'label' => 'APBDes & Buku Kas Desa',
+                'detail' => $availableBudgets > 0 ? $availableBudgets.' desa memiliki APBDes disetujui ('.$now->year.')' : 'APBDes tahun '.$now->year.' belum disahkan',
+                'status' => $availableBudgets > 0 ? 'Aktif' : 'Belum disahkan',
+                'connected' => $availableBudgets > 0,
+            ] : null,
+        ]));
+
         $overview = [
+            'visibility' => $visibility,
             'ews' => [
                 'criticalCount' => $criticalCount,
                 'warningCount' => $warningCount,
@@ -541,14 +654,7 @@ class ExecutiveDashboardData
                 'score' => $sdgsAvgScore,
                 'goals' => $sdgsScores,
             ],
-            'kpis' => [
-                ['label' => 'Penduduk', 'value' => number_format($activeResidents, 0, ',', '.'), 'unit' => 'jiwa', 'icon' => 'users', 'tone' => 'emerald', 'page' => 'population_residents'],
-                ['label' => 'Kepala Keluarga', 'value' => number_format($activeCards, 0, ',', '.'), 'unit' => 'KK', 'icon' => 'family', 'tone' => 'teal', 'page' => 'population_family_cards'],
-                ['label' => 'Layanan Selesai', 'value' => number_format($serviceCompletedTotal ?: $serviceCompletedMonth, 0, ',', '.'), 'unit' => 'permohonan', 'icon' => 'file', 'tone' => 'sky', 'page' => 'public_service_applications'],
-                ['label' => 'Realisasi APBDes', 'value' => number_format($absorptionPct, 0, ',', '.').'%', 'unit' => 'serapan tahun ini', 'icon' => 'chart', 'tone' => 'lime', 'page' => 'finance_budget'],
-                ['label' => 'UMKM Aktif', 'value' => number_format($umkmActive, 0, ',', '.'), 'unit' => 'usaha', 'icon' => 'building', 'tone' => 'amber', 'page' => 'umkm_businesses'],
-                ['label' => 'Pengaduan Terbuka', 'value' => number_format($complaintsWaiting + $complaintsInProgress, 0, ',', '.'), 'unit' => 'laporan', 'icon' => 'bell', 'tone' => 'rose', 'page' => 'complaint_list'],
-            ],
+            'kpis' => $kpis,
             'demographics' => [
                 'total' => $activeResidents,
                 'male' => $maleResidents,
@@ -605,74 +711,8 @@ class ExecutiveDashboardData
                 'tourismDestinations' => $tourismDestinations,
                 'recordedAssets' => $recordedAssets,
             ],
-            'followUps' => [
-                [
-                    'module' => 'Persuratan & Layanan',
-                    'icon' => 'file',
-                    'info' => ($servicePending + $serviceNeedsAction) > 0
-                        ? ($servicePending + $serviceNeedsAction).' berkas menunggu verifikasi / tindak lanjut'
-                        : 'Seluruh berkas layanan telah terverifikasi',
-                    'status' => ($servicePending + $serviceNeedsAction) > 0 ? 'Perlu verifikasi' : 'Terkendali',
-                    'tone' => ($servicePending + $serviceNeedsAction) > 0 ? 'amber' : 'emerald',
-                    'page' => 'public_service_applications',
-                ],
-                [
-                    'module' => 'Pengaduan Masyarakat',
-                    'icon' => 'bell',
-                    'info' => ($complaintsWaiting + $complaintsInProgress) > 0
-                        ? $complaintsWaiting.' menunggu tindak lanjut · '.$complaintsInProgress.' sedang diproses'
-                        : 'Tidak ada antrean pengaduan terbuka',
-                    'status' => $complaintsWaiting > 0 ? 'Prioritas' : (($complaintsInProgress > 0) ? 'Diproses' : 'Terkendali'),
-                    'tone' => $complaintsWaiting > 0 ? 'rose' : (($complaintsInProgress > 0) ? 'amber' : 'emerald'),
-                    'page' => 'complaint_list',
-                ],
-                [
-                    'module' => 'Bantuan Sosial',
-                    'icon' => 'spark',
-                    'info' => $bansosPending > 0
-                        ? $bansosPending.' pengajuan penerima perlu validasi'
-                        : $bansosApproved.' penerima aktif telah tervalidasi',
-                    'status' => $bansosPending > 0 ? 'Tinjau' : 'Tervalidasi',
-                    'tone' => $bansosPending > 0 ? 'sky' : 'emerald',
-                    'page' => 'bansos_recipients',
-                ],
-                [
-                    'module' => 'Kependudukan & KK',
-                    'icon' => 'users',
-                    'info' => $pendingResidents > 0
-                        ? $pendingResidents.' data penduduk / mutasi menunggu verifikasi'
-                        : number_format($activeResidents, 0, ',', '.').' penduduk aktif terverifikasi',
-                    'status' => $pendingResidents > 0 ? 'Perlu verifikasi' : 'Terverifikasi',
-                    'tone' => $pendingResidents > 0 ? 'amber' : 'emerald',
-                    'page' => 'population_residents',
-                ],
-            ],
-            'dataQuality' => [
-                [
-                    'label' => 'Basis Data Kependudukan & KK',
-                    'detail' => $activeResidents > 0 ? $completenessPct.'% penduduk aktif telah terverifikasi' : 'Belum ada data penduduk',
-                    'status' => $activeResidents > 0 ? 'Terverifikasi' : 'Belum terisi',
-                    'connected' => $activeResidents > 0,
-                ],
-                [
-                    'label' => 'Persuratan & Arsip Digital',
-                    'detail' => ($incomingCount + $archiveCount) > 0 ? ($incomingCount + $archiveCount).' dokumen teregistrasi di sistem' : 'Siap menerima registrasi surat & arsip',
-                    'status' => ($incomingCount + $archiveCount) > 0 ? 'Aktif' : 'Siap digunakan',
-                    'connected' => ($incomingCount + $archiveCount) > 0,
-                ],
-                [
-                    'label' => 'GIS Wilayah & Persil Tanah',
-                    'detail' => $parcelCount > 0 ? number_format($parcelCount, 0, ',', '.').' persil tanah desa tercatat' : 'Belum ada persil tanah terpetakan',
-                    'status' => $parcelCount > 0 ? 'Tersinkron' : 'Perlu pendataan',
-                    'connected' => $parcelCount > 0,
-                ],
-                [
-                    'label' => 'APBDes & Buku Kas Desa',
-                    'detail' => $availableBudgets > 0 ? $availableBudgets.' desa memiliki APBDes disetujui ('.$now->year.')' : 'APBDes tahun '.$now->year.' belum disahkan',
-                    'status' => $availableBudgets > 0 ? 'Aktif' : 'Belum disahkan',
-                    'connected' => $availableBudgets > 0,
-                ],
-            ],
+            'followUps' => $followUps,
+            'dataQuality' => $dataQuality,
         ];
 
         return [

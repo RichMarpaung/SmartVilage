@@ -29,7 +29,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
     'bpjs_number', 'bpjs_status', 'chronic_disease', 'healthcare_facility', 'npwp_number',
     'has_disability', 'disability_description',
     'verification_status', 'verified_at', 'verified_by', 'source_type', 'source_reference',
-    'source_updated_at', 'archived_by',
+    'source_updated_at', 'archived_by', 'archive_reason', 'archive_note',
 ])]
 class Resident extends Model
 {
