@@ -48,13 +48,27 @@ class LetterWorkflow
         'power_att_docs' => 'Surat Kuasa Pengambilan Dokumen',
     ];
 
+    /**
+     * @return array<string, string>
+     */
+    public static function types(): array
+    {
+        $types = self::TYPES;
+
+        foreach (PublicServiceCatalog::all() as $code => $item) {
+            $types[strtolower($code)] = $item['name'];
+        }
+
+        return $types;
+    }
+
     public function type(Model $source): string
     {
         return match ($source::class) {
             BirthRegistration::class => 'birth',
             DeathRegistration::class => 'death',
             MovementRegistration::class => 'movement',
-            OutgoingLetter::class => isset(LetterTemplate::TYPES[$key = strtolower((string) $source->letter_type)])
+            OutgoingLetter::class => isset(LetterTemplate::types()[$key = strtolower((string) $source->letter_type)])
                 ? $key
                 : 'outgoing',
         };

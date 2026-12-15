@@ -746,6 +746,9 @@ class Dashboard extends Component
         if ($this->hasPermission('profil_desa.view')) {
             $pages->push(...ProdeskelSections::keys());
         }
+        if ($this->hasPermission('lembaga_desa.view')) {
+            $pages->push('administration_organizations');
+        }
 
         if ($this->canViewMasterData() || $this->hasPermission('gis_wilayah.view')) {
             $pages->push('master_gis');
@@ -898,6 +901,7 @@ class Dashboard extends Component
         $user = $this->currentUser();
         $children = collect([
             ['permission' => 'pemerintah_desa.view', 'key' => 'administration_government', 'label' => 'Pemerintah Desa', 'icon' => 'users', 'legacy_labels' => ['Struktur Organisasi', 'Aparat Pemerintah Desa']],
+            ['permission' => 'lembaga_desa.view', 'key' => 'administration_organizations', 'label' => 'Lembaga & Unit Desa', 'icon' => 'building'],
             ['permission' => 'wilayah_administrasi.view', 'key' => 'administration_regions', 'label' => 'Wilayah Administrasi', 'icon' => 'map', 'legacy_labels' => ['Wilayah & Peta Desa']],
             ['permission' => 'pajak_retribusi.view', 'key' => 'administration_revenues', 'label' => 'Pajak & Retribusi', 'icon' => 'chart'],
             ['permission' => 'laporan_administrasi.view', 'key' => 'administration_reports', 'label' => 'Laporan Administrasi', 'icon' => 'chart'],

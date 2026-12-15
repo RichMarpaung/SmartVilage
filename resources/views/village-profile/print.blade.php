@@ -435,6 +435,26 @@
             </tbody>
         </table>
 
+        <h3 class="subchapter">D. Sarana &amp; Lembaga Pendidikan ({{ number_format($report['infrastructure']['educations_count']) }} Lembaga &bull; {{ number_format($report['infrastructure']['education_teachers_total']) }} Guru &bull; {{ number_format($report['infrastructure']['education_students_total']) }} Siswa)</h3>
+        <table>
+            <thead><tr><th>Kategori</th><th>Jenjang</th><th>Nama Lembaga</th><th>Akreditasi</th><th>Kepemilikan</th><th class="num">Guru</th><th class="num">Siswa</th></tr></thead>
+            <tbody>
+                @forelse($report['infrastructure']['educations'] as $edu)
+                    <tr>
+                        <td>{{ $edu['category'] }}</td>
+                        <td>{{ $edu['level'] }}</td>
+                        <td>{{ $edu['name'] }}</td>
+                        <td>{{ $edu['accreditation'] }}</td>
+                        <td>{{ $edu['ownership'] }}</td>
+                        <td class="num">{{ number_format($edu['teachers']) }}</td>
+                        <td class="num">{{ number_format($edu['students']) }}</td>
+                    </tr>
+                @empty
+                    <tr><td colspan="7" class="center muted">Belum ada data lembaga pendidikan terdata.</td></tr>
+                @endforelse
+            </tbody>
+        </table>
+
         {{-- BAB V. KEUANGAN, PAJAK & ADMINISTRASI PEMERINTAHAN --}}
         <h2 class="chapter page-break">V. Keuangan Desa, Pajak &amp; Kelengkapan Administrasi</h2>
 

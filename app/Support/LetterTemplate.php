@@ -41,6 +41,20 @@ class LetterTemplate
 
     public const TOKENS = ['{desa}', '{jenis_desa}', '{kecamatan}', '{kabupaten}', '{penandatangan}', '{jabatan}', '{tanggal}', '{arah_pindah}'];
 
+    /**
+     * @return array<string, string>
+     */
+    public static function types(): array
+    {
+        $types = self::TYPES;
+
+        foreach (PublicServiceCatalog::all() as $code => $item) {
+            $types[strtolower($code)] = $item['name'];
+        }
+
+        return $types;
+    }
+
     public static function defaults(): array
     {
         return ['logo_layout' => 'single', 'right_logo_source' => 'none', 'right_logo_size_mm' => 19,
@@ -78,7 +92,7 @@ class LetterTemplate
         if ($catalog = PublicServiceCatalog::find($code)) {
             return [
                 'title' => $catalog['title'],
-                'opening' => 'Yang bertanda tangan di bawah ini, {penandatangan}, selaku {jabatan} {desa}, menerangkan bahwa:',
+                'opening' => $catalog['opening'] ?? 'Yang bertanda tangan di bawah ini, {penandatangan}, selaku {jabatan} {desa}, menerangkan bahwa:',
                 'closing' => $catalog['closing'],
             ];
         }

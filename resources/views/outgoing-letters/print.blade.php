@@ -26,6 +26,7 @@
             default => $letter->subject,
         });
         $sktmDetails = $letter->sktm_details ?? [];
+        $extraFieldItems = is_array($sktmDetails['extra_fields'] ?? null) ? $sktmDetails['extra_fields'] : [];
     @endphp
 
     @if(!$isIssued)
@@ -59,6 +60,15 @@
             <tr><td class="label">Alamat Sesuai KTP/KK</td><td class="colon">:</td><td>{{ $resident->address ?? $resident->familyCard?->address ?? $resident->current_address ?? '—' }}</td></tr>
         </table>
 
+        @if(!empty($extraFieldItems))
+            <div class="section">Rincian Pengantar:</div>
+            <table class="details">
+                @foreach($extraFieldItems as $item)
+                    <tr><td class="label">{{ $item['label'] ?? '-' }}</td><td class="colon">:</td><td>{{ $item['value'] ?? '—' }}</td></tr>
+                @endforeach
+            </table>
+        @endif
+
         @if($letter->body)
             <div style="white-space:pre-line;text-align:justify;margin:6px 0;">{{ $letter->body }}</div>
         @endif
@@ -82,6 +92,15 @@
         </table>
 
         <div class="section">II. Isi Pernyataan:</div>
+        @if(!empty($extraFieldItems))
+            <div class="section">Rincian Pengantar:</div>
+            <table class="details">
+                @foreach($extraFieldItems as $item)
+                    <tr><td class="label">{{ $item['label'] ?? '-' }}</td><td class="colon">:</td><td>{{ $item['value'] ?? '—' }}</td></tr>
+                @endforeach
+            </table>
+        @endif
+
         @if($letter->body)
             <div style="white-space:pre-line;text-align:justify;margin:6px 0;">{{ $letter->body }}</div>
         @endif
@@ -136,6 +155,15 @@
         @endif
 
         <div class="section">III. Objek dan Kewenangan Kuasa:</div>
+        @if(!empty($extraFieldItems))
+            <div class="section">Rincian Pengantar:</div>
+            <table class="details">
+                @foreach($extraFieldItems as $item)
+                    <tr><td class="label">{{ $item['label'] ?? '-' }}</td><td class="colon">:</td><td>{{ $item['value'] ?? '—' }}</td></tr>
+                @endforeach
+            </table>
+        @endif
+
         @if($letter->body)
             <div style="white-space:pre-line;text-align:justify;margin:6px 0;">{{ $letter->body }}</div>
         @endif
@@ -177,8 +205,73 @@
             </tr>
         </table>
 
+    @elseif($categoryKey === 'perjanjian')
+        {{-- FORMAT 5: SURAT PERJANJIAN & KESEPAKATAN --}}
+        <p style="white-space:pre-line">{{ $catalog['opening'] ?? 'Pada hari ini, para pihak yang bertanda tangan di bawah ini sepakat mengadakan perjanjian sebagai berikut:' }}</p>
+
+        <div class="section">I. Identitas Pihak Pertama:</div>
+        <table class="details">
+            <tr><td class="label">Nama Lengkap</td><td class="colon">:</td><td><strong>{{ $resident->name }}</strong></td></tr>
+            <tr><td class="label">NIK</td><td class="colon">:</td><td>{{ $resident->nik }}</td></tr>
+            <tr><td class="label">Pekerjaan</td><td class="colon">:</td><td>{{ $resident->occupation ?? '—' }}</td></tr>
+            <tr><td class="label">Alamat Sesuai KTP/KK</td><td class="colon">:</td><td>{{ $resident->address ?? $resident->familyCard?->address ?? $resident->current_address ?? '—' }}</td></tr>
+        </table>
+
+        @if(!empty($extraFieldItems))
+            <div class="section">II. Pihak Kedua &amp; Rincian Kesepakatan:</div>
+            <table class="details">
+                @foreach($extraFieldItems as $item)
+                    <tr><td class="label">{{ $item['label'] ?? '-' }}</td><td class="colon">:</td><td>{{ $item['value'] ?? '—' }}</td></tr>
+                @endforeach
+            </table>
+        @endif
+
+        @if($letter->body)
+            <div class="section">{{ !empty($extraFieldItems) ? 'III.' : 'II.' }} Isi Perjanjian:</div>
+            <div style="white-space:pre-line;text-align:justify;margin:6px 0;">{{ $letter->body }}</div>
+        @endif
+
+        <p style="white-space:pre-line">{{ $catalog['closing'] ?? 'Demikian surat perjanjian/kesepakatan ini dibuat dengan penuh kesadaran dan tanpa paksaan dari pihak mana pun untuk dipatuhi oleh kedua belah pihak.' }}</p>
+
+        @php
+            $secondPartyName = collect($extraFieldItems)->first(fn ($item) => str_contains(strtolower($item['key'] ?? ''), 'second_party') || str_contains(strtolower($item['label'] ?? ''), 'pihak kedua'))['value'] ?? '(Nama Pihak Kedua)';
+        @endphp
+        <table class="signature-dual">
+            <tr>
+                <td>
+                    <p>Pihak Kedua,</p>
+                    <div class="signature-space"></div>
+                    <p><strong><u>{{ $secondPartyName }}</u></strong></p>
+                </td>
+                <td>
+                    <p>{{ $presentation['village'] }}{{ $presentation['date'] ? ', '.$presentation['date'] : '' }}</p>
+                    <p>Pihak Pertama,</p>
+                    <div style="height: 25mm; display:flex; align-items:flex-end; justify-content:center; text-align:center;">
+                        <span style="font-size:8pt;color:#999;border:1px dashed #ccc;padding:2px 8px;display:inline-block;margin-top:10mm;">Materai Rp10.000</span>
+                    </div>
+                    <p style="margin-top:5mm;"><strong><u>{{ $resident->name }}</u></strong></p>
+                </td>
+            </tr>
+            <tr>
+                <td colspan="2" style="padding-top:15px;text-align:center;">
+                    <p>Mengetahui,</p>
+                    <p>{{ $presentation['signer_position'] }} {{ $presentation['village'] }},</p>
+                    @if(!empty($presentation['signature_image']))
+                        <div style="margin: 3mm auto; width: 75mm; text-align: center;">
+                            <img src="{{ $presentation['signature_image'] }}" style="width: {{ $presentation['signature_size_mm'] }}mm; max-height: {{ $presentation['signature_size_mm'] }}mm" alt="QR Verifikasi / TTE">
+                            <div style="font-size: 6.5pt; color: #78716c; margin-top: 1mm;">Scan untuk verifikasi resmi</div>
+                        </div>
+                    @else
+                        <div class="signature-space"></div>
+                    @endif
+                    <p><strong><u>{{ $presentation['signer_name'] }}</u></strong></p>
+                    @if($presentation['signer_identifier'])<p>{{ $presentation['signer_identifier'] }}</p>@endif
+                </td>
+            </tr>
+        </table>
+
     @else
-        {{-- FORMAT 1: SURAT KETERANGAN UMUM & KHUSUS --}}
+        {{-- FORMAT 1: SURAT KETERANGAN UMUM, NIKAH, REKOMENDASI & IZIN --}}
         <p style="white-space:pre-line">{{ $presentation['content_template']['opening'] ?? ($catalog['opening'] ?? ('Yang bertanda tangan di bawah ini, '.$presentation['signer_position'].' '.$presentation['village'].', Kecamatan '.$presentation['district'].', Kabupaten '.$presentation['regency'].', menerangkan bahwa:')) }}</p>
 
         <div class="section">1. Identitas Penduduk:</div>
@@ -194,8 +287,17 @@
             <tr><td class="label">Alamat Sesuai KTP/KK</td><td class="colon">:</td><td>{{ $resident->address ?? $resident->familyCard?->address ?? $resident->current_address ?? '—' }}</td></tr>
         </table>
 
+        @if(!empty($extraFieldItems))
+            <div class="section">2. Rincian Keterangan / Objek:</div>
+            <table class="details">
+                @foreach($extraFieldItems as $item)
+                    <tr><td class="label">{{ $item['label'] ?? '-' }}</td><td class="colon">:</td><td>{{ $item['value'] ?? '—' }}</td></tr>
+                @endforeach
+            </table>
+        @endif
+
         @if($letter->body)
-            <div class="section">2. Keterangan:</div>
+            <div class="section">{{ !empty($extraFieldItems) ? '3.' : '2.' }} Keterangan:</div>
             <div style="white-space:pre-line;text-align:justify;margin:6px 0;">{{ $letter->body }}</div>
         @endif
 

@@ -82,7 +82,7 @@ class VillageLetterAssets extends Component
     public function openContentTemplate(string $type): void
     {
         $this->authorizeManage();
-        abort_unless(isset(LetterTemplate::TYPES[$type]), 404);
+        abort_unless(isset(LetterTemplate::types()[$type]), 404);
         $setting = VillageLetterSetting::where('village_id', $this->villageId)->first();
         $this->contentType = $type;
         $this->contentForm = $setting?->letter_templates[$type] ?? LetterTemplate::contentDefaults($type);
@@ -100,7 +100,7 @@ class VillageLetterAssets extends Component
 
     public function updatedPreviewType(): void
     {
-        abort_unless(isset(LetterTemplate::TYPES[$this->previewType]), 422);
+        abort_unless(isset(LetterTemplate::types()[$this->previewType]), 422);
     }
 
     public function openSignature(?int $id = null): void
@@ -177,7 +177,7 @@ class VillageLetterAssets extends Component
         $setting = VillageLetterSetting::where('village_id', $this->villageId)->first();
         $header = [...LetterTemplate::defaults(), ...($setting?->header_template ?? [])];
         $content = null;
-        $type = isset(LetterTemplate::TYPES[$this->previewType]) ? $this->previewType : 'sktm';
+        $type = isset(LetterTemplate::types()[$this->previewType]) ? $this->previewType : 'sktm';
         if ($this->settingsOpen) {
             try {
                 $header = LetterTemplate::validateHeader($this->settings);
@@ -196,7 +196,7 @@ class VillageLetterAssets extends Component
         $templatePreview = LetterTemplate::preview($this->villageId, $header, $type, $content, $logoImage, $signatureAlignment, $rightLogoImage);
 
         return view('livewire.village-letter-assets', [
-            'autoIdentity' => LetterTemplate::villagePresentation($this->villageId), 'setting' => $setting, 'templatePreview' => $templatePreview, 'templateTypes' => LetterTemplate::TYPES,
+            'autoIdentity' => LetterTemplate::villagePresentation($this->villageId), 'setting' => $setting, 'templatePreview' => $templatePreview, 'templateTypes' => LetterTemplate::types(),
             'rows' => $query->orderBy('id')->forPage($this->page, 10)->get(), 'total' => $total, 'lastPage' => $last,
             'from' => $total ? ($this->page - 1) * 10 + 1 : 0, 'to' => min($this->page * 10, $total),
             'canManage' => $this->actor()->hasPermission('profil_desa.manage') || $this->actor()->hasPermission('profil_desa.approve'),

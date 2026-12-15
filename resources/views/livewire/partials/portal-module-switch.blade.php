@@ -80,6 +80,8 @@
 @elseif (in_array($activePage, ['administration_regions', 'administration_area_maps']))
     <span class="sr-only">{{ 'Wilayah & Peta Desa' }}</span>
     <livewire:administrative-regions />
+@elseif ($activePage === 'administration_organizations')
+    <livewire:village-organizations />
 @elseif (str_starts_with($activePage, 'administration_'))
     <livewire:administration-workspace :section="$activePage" :key="'administration-workspace'" />
 @elseif (in_array($activePage, ['public_service_dashboard', 'public_service_applications', 'public_service_verification', 'public_service_approval', 'public_service_documents']))
@@ -134,6 +136,8 @@
     <livewire:citizen-registration-review />
 @elseif (str_starts_with($activePage, 'user_'))
     <livewire:user-management :section="$activePage" :key="$activePage" />
+@elseif ($activePage === 'prodeskel_education')
+    <livewire:village-education-manager />
 @elseif (in_array($activePage, ['prodeskel_infra_transport', 'prodeskel_infra_utilities', 'prodeskel_infra_public'], true))
     <livewire:village-infrastructure-manager :section="$activePage" :key="$activePage" />
 @elseif (\App\Support\ProdeskelSections::find($activePage) !== null)

@@ -60,7 +60,7 @@ class LetterWorkflowSettings extends Component
     public function edit(string $type): void
     {
         $this->authorizeVillage();
-        abort_unless(isset(LetterWorkflow::TYPES[$type]), 404);
+        abort_unless(isset(LetterWorkflow::types()[$type]), 404);
         $setting = LetterWorkflowSetting::where('village_id', $this->villageId)->where('letter_type', $type)->first();
         $codes = $type === 'outgoing' ? ['kaur_tata_usaha', 'sekretaris_desa'] : ['kasi_pemerintahan'];
         $this->form = ['letter_type' => $type, 'verifier_position_ids' => $setting?->verifier_position_ids ?? collect($codes)->map(fn ($code) => Position::where('code', $code)->value('id'))->all(), 'signer_position_id' => $setting?->signer_position_id ?? Position::where('code', 'kepala_desa')->value('id')];
@@ -140,7 +140,7 @@ class LetterWorkflowSettings extends Component
         $last = max(1, (int) ceil($total / 10));
         $this->page = max(1, min($this->page, $last));
 
-        return view('livewire.letter-workflow-settings', ['types' => LetterWorkflow::TYPES, 'settings' => $settings,
+        return view('livewire.letter-workflow-settings', ['types' => LetterWorkflow::types(), 'settings' => $settings,
             'positions' => Position::where('is_active', true)->orderBy('sort_order')->get(),
             'runs' => $q->latest('id')->forPage($this->page, 10)->get(), 'total' => $total, 'lastPage' => $last,
             'from' => $total ? ($this->page - 1) * 10 + 1 : 0, 'to' => min($this->page * 10, $total),

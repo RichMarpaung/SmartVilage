@@ -301,37 +301,26 @@
             <div class="border-t border-stone-100 bg-stone-50/50 p-4 sm:px-6">
                 <div class="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
                     {{-- Kategori Pills --}}
+                    @php
+                        $categoryCounts = collect($serviceCatalog)->groupBy('category_key')->map->count();
+                        $catalogCategories = array_merge(
+                            ['pencatatan_sipil' => 'Pencatatan Sipil'],
+                            \App\Support\PublicServiceCatalog::CATEGORIES
+                        );
+                    @endphp
                     <div class="flex flex-wrap gap-1.5">
                         <button type="button" @click="catFilter = 'all'"
                             :class="catFilter === 'all' ? 'bg-emerald-600 text-white shadow-sm font-bold' : 'bg-white text-stone-600 hover:bg-stone-100 border border-stone-200'"
                             class="inline-flex cursor-pointer items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition">
                             Semua Layanan ({{ count($serviceCatalog) }})
                         </button>
-                        <button type="button" @click="catFilter = 'pencatatan_sipil'"
-                            :class="catFilter === 'pencatatan_sipil' ? 'bg-emerald-600 text-white shadow-sm font-bold' : 'bg-white text-stone-600 hover:bg-stone-100 border border-stone-200'"
-                            class="inline-flex cursor-pointer items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition">
-                            Pencatatan Sipil (3)
-                        </button>
-                        <button type="button" @click="catFilter = 'keterangan'"
-                            :class="catFilter === 'keterangan' ? 'bg-emerald-600 text-white shadow-sm font-bold' : 'bg-white text-stone-600 hover:bg-stone-100 border border-stone-200'"
-                            class="inline-flex cursor-pointer items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition">
-                            Surat Keterangan (9)
-                        </button>
-                        <button type="button" @click="catFilter = 'pengantar'"
-                            :class="catFilter === 'pengantar' ? 'bg-emerald-600 text-white shadow-sm font-bold' : 'bg-white text-stone-600 hover:bg-stone-100 border border-stone-200'"
-                            class="inline-flex cursor-pointer items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition">
-                            Surat Pengantar (4)
-                        </button>
-                        <button type="button" @click="catFilter = 'pernyataan'"
-                            :class="catFilter === 'pernyataan' ? 'bg-emerald-600 text-white shadow-sm font-bold' : 'bg-white text-stone-600 hover:bg-stone-100 border border-stone-200'"
-                            class="inline-flex cursor-pointer items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition">
-                            Surat Pernyataan (6)
-                        </button>
-                        <button type="button" @click="catFilter = 'kuasa'"
-                            :class="catFilter === 'kuasa' ? 'bg-emerald-600 text-white shadow-sm font-bold' : 'bg-white text-stone-600 hover:bg-stone-100 border border-stone-200'"
-                            class="inline-flex cursor-pointer items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition">
-                            Surat Kuasa (3)
-                        </button>
+                        @foreach($catalogCategories as $catKey => $catLabel)
+                            <button type="button" @click="catFilter = '{{ $catKey }}'"
+                                :class="catFilter === '{{ $catKey }}' ? 'bg-emerald-600 text-white shadow-sm font-bold' : 'bg-white text-stone-600 hover:bg-stone-100 border border-stone-200'"
+                                class="inline-flex cursor-pointer items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition">
+                                {{ $catLabel }} ({{ $categoryCounts->get($catKey, 0) }})
+                            </button>
+                        @endforeach
                     </div>
 
                     {{-- Kotak Pencarian --}}
@@ -364,13 +353,16 @@
                                     'pencatatan_sipil' => 'bg-rose-50 text-rose-800 ring-rose-600/20',
                                     'keterangan' => 'bg-emerald-50 text-emerald-800 ring-emerald-600/20',
                                     'pengantar' => 'bg-sky-50 text-sky-800 ring-sky-600/20',
+                                    'nikah' => 'bg-pink-50 text-pink-800 ring-pink-600/20',
                                     'pernyataan' => 'bg-amber-50 text-amber-800 ring-amber-600/20',
                                     'kuasa' => 'bg-purple-50 text-purple-800 ring-purple-600/20',
+                                    'rekomendasi' => 'bg-indigo-50 text-indigo-800 ring-indigo-600/20',
+                                    'perjanjian' => 'bg-teal-50 text-teal-800 ring-teal-600/20',
                                     default => 'bg-stone-50 text-stone-700 ring-stone-600/20',
                                 };
                             @endphp
                             <tr class="hover:bg-emerald-50/40 transition"
-                                x-show="(catFilter === 'all' || catFilter === '{{ $service['category_key'] ?? 'keterangan' }}') && ('{{ strtolower(($service['name'] ?? '').' '.($service['description'] ?? '').' '.($service['code'] ?? '')) }}'.includes(searchCatalog.toLowerCase()))">
+                                x-show="(catFilter === 'all' || catFilter === '{{ $service['category_key'] ?? 'keterangan' }}') && (@js(strtolower(($service['name'] ?? '').' '.($service['description'] ?? '').' '.($service['code'] ?? ''))).includes(searchCatalog.toLowerCase()))">
                                 <td class="px-4 py-3 text-center font-bold text-stone-400">{{ $service['number'] ?? $loop->iteration }}</td>
                                 <td class="px-4 py-3">
                                     <div class="space-y-1">
@@ -414,7 +406,7 @@
             </div>
 
             <div class="border-t border-stone-100 bg-stone-50/50 p-4 sm:px-6 flex flex-wrap items-center justify-between gap-3 text-xs text-stone-500">
-                <p>Tersedia <strong>{{ count($serviceCatalog) }} Layanan Resmi</strong> (3 Pencatatan Sipil &amp; 22 Persuratan Desa).</p>
+                <p>Tersedia <strong>{{ count($serviceCatalog) }} Layanan Resmi</strong> (3 Pencatatan Sipil &amp; {{ max(0, count($serviceCatalog) - 3) }} Persuratan Desa).</p>
                 <p>Layanan persuratan otomatis tercatat di antrean <strong>Pelayanan Publik</strong> &amp; <strong>Surat Keluar</strong>.</p>
             </div>
         </section>
@@ -484,68 +476,25 @@
                     </div>
 
                     {{-- Form Tambahan Khusus Berdasarkan Jenis Surat --}}
-                    @if($orderServiceCode === 'BUSINESS')
-                        <div class="grid gap-3 sm:grid-cols-2">
-                            <div>
-                                <label class="block text-xs font-bold text-stone-700 mb-1">Nama Usaha</label>
-                                <x-input wire:model="orderSpecific.business_name" placeholder="Contoh: Toko Berkah Mandiri" />
-                            </div>
-                            <div>
-                                <label class="block text-xs font-bold text-stone-700 mb-1">Jenis / Bidang Usaha</label>
-                                <x-input wire:model="orderSpecific.business_type" placeholder="Contoh: Perdagangan Sembako" />
-                            </div>
-                            <div class="sm:col-span-2">
-                                <label class="block text-xs font-bold text-stone-700 mb-1">Alamat Tempat Usaha</label>
-                                <x-input wire:model="orderSpecific.business_address" placeholder="Contoh: Dusun Topoyo RT 02" />
-                            </div>
-                        </div>
-                    @elseif($orderServiceCode === 'INCOME')
-                        <div>
-                            <label class="block text-xs font-bold text-stone-700 mb-1">Taksiran Rata-rata Penghasilan per Bulan</label>
-                            <x-input wire:model="orderSpecific.income_amount" placeholder="Contoh: Rp 2.500.000 (Dua Juta Lima Ratus Ribu Rupiah)" />
-                        </div>
-                    @elseif($orderServiceCode === 'MARRIAGE_INTRO')
-                        <div>
-                            <label class="block text-xs font-bold text-stone-700 mb-1">Nama Lengkap Calon Pasangan</label>
-                            <x-input wire:model="orderSpecific.prospective_spouse_name" placeholder="Ketik nama lengkap calon pasangan nikah" />
-                        </div>
-                    @elseif($orderServiceCode === 'HEIR' || $orderServiceCode === 'STMT_HEIR' || $orderServiceCode === 'POWER_ATT_HEIR')
-                        <div>
-                            <label class="block text-xs font-bold text-stone-700 mb-1">Keterangan Pewaris & Ahli Waris</label>
-                            <x-textarea wire:model="orderSpecific.heir_notes" rows="2" placeholder="Nama almarhum/almarhumah pewaris, tanggal wafat, dan daftar ahli waris" />
-                        </div>
-                    @elseif($orderServiceCode === 'LOSS')
-                        <div>
-                            <label class="block text-xs font-bold text-stone-700 mb-1">Rincian Dokumen / Barang yang Hilang</label>
-                            <x-input wire:model="orderSpecific.lost_item" placeholder="Contoh: KTP Asli, Ijazah SMA, BPKB Sepeda Motor No Polisi..." />
-                        </div>
-                    @elseif($orderServiceCode === 'LAND' || $orderServiceCode === 'POWER_ATT_LAND')
-                        <div class="grid gap-3 sm:grid-cols-2">
-                            <div>
-                                <label class="block text-xs font-bold text-stone-700 mb-1">Letak / Lokasi Bidang Tanah</label>
-                                <x-input wire:model="orderSpecific.land_location" placeholder="Contoh: Dusun Marisa, batas utara jalan..." />
-                            </div>
-                            <div>
-                                <label class="block text-xs font-bold text-stone-700 mb-1">Luas Bidang Tanah</label>
-                                <x-input wire:model="orderSpecific.land_area" placeholder="Contoh: 500 m² (25m x 20m)" />
-                            </div>
-                        </div>
-                    @elseif(str_starts_with($orderServiceCode ?? '', 'POWER_ATT_'))
-                        <div class="grid gap-3 sm:grid-cols-2">
-                            <div>
-                                <label class="block text-xs font-bold text-stone-700 mb-1">Nama Penerima Kuasa</label>
-                                <x-input wire:model="orderSpecific.attorney_name" placeholder="Nama lengkap orang yang diberi kuasa" />
-                            </div>
-                            <div>
-                                <label class="block text-xs font-bold text-stone-700 mb-1">NIK Penerima Kuasa</label>
-                                <x-input wire:model="orderSpecific.attorney_nik" placeholder="NIK penerima kuasa" />
-                            </div>
-                            @if($orderServiceCode === 'POWER_ATT_DOCS')
-                                <div class="sm:col-span-2">
-                                    <label class="block text-xs font-bold text-stone-700 mb-1">Nama Dokumen yang Dikuasakan untuk Diambil</label>
-                                    <x-input wire:model="orderSpecific.doc_type" placeholder="Contoh: Kartu Keluarga Asli / KTP-el / Surat Keterangan" />
+                    @php
+                        $extraFields = $currentCatalog['extra_fields'] ?? [];
+                    @endphp
+                    @if(! empty($extraFields))
+                        <div class="grid gap-3 sm:grid-cols-2 rounded-2xl border border-stone-100 bg-stone-50/70 p-3.5">
+                            <p class="sm:col-span-2 text-[11px] font-bold uppercase tracking-wider text-stone-500">Rincian Tambahan Template Surat</p>
+                            @foreach($extraFields as $field)
+                                @php
+                                    $isTextarea = ($field['type'] ?? 'text') === 'textarea';
+                                @endphp
+                                <div class="{{ $isTextarea ? 'sm:col-span-2' : '' }}">
+                                    <label class="block text-xs font-bold text-stone-700 mb-1">{{ $field['label'] }}</label>
+                                    @if($isTextarea)
+                                        <x-textarea wire:model="orderSpecific.{{ $field['key'] }}" rows="2" placeholder="{{ $field['placeholder'] ?? '' }}" />
+                                    @else
+                                        <x-input wire:model="orderSpecific.{{ $field['key'] }}" placeholder="{{ $field['placeholder'] ?? '' }}" />
+                                    @endif
                                 </div>
-                            @endif
+                            @endforeach
                         </div>
                     @endif
 

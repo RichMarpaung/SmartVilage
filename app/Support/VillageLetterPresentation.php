@@ -127,7 +127,7 @@ class VillageLetterPresentation
             $payload['logo_disk'] = 'local';
         }
         $contentType = app(LetterWorkflow::class)->type($source);
-        if (isset(LetterTemplate::TYPES[$contentType])) {
+        if (isset(LetterTemplate::types()[$contentType])) {
             $payload['content_template'] = LetterTemplate::resolveContent($setting?->letter_templates[$contentType] ?? LetterTemplate::contentDefaults($contentType), $payload,
                 $source instanceof MovementRegistration && $source->movement_type === 'ARRIVAL' ? 'PINDAH DATANG' : 'PINDAH KELUAR');
         }

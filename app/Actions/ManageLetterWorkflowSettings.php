@@ -27,7 +27,7 @@ class ManageLetterWorkflowSettings
     {
         $this->authorize($actor, $villageId);
         $data = validator($input, [
-            'letter_type' => ['required', Rule::in(array_keys(LetterWorkflow::TYPES))],
+            'letter_type' => ['required', Rule::in(array_keys(LetterWorkflow::types()))],
             'verifier_position_ids' => ['required', 'array', 'min:1', 'max:5'],
             'verifier_position_ids.*' => ['required', 'integer', 'distinct', 'exists:positions,id'],
             'signer_position_id' => ['required', 'integer', 'exists:positions,id'],

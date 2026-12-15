@@ -27,16 +27,19 @@ class PublicServiceOrderAndResponseTest extends TestCase
 
     public function test_public_service_catalog_contains_25_services_matching_citizen_catalog(): void
     {
-        $this->assertCount(22, PublicServiceCatalog::all());
+        $this->assertCount(84, PublicServiceCatalog::all());
 
         $operator = $this->activate('operator_pelayanan');
 
         Livewire::test(PublicServices::class)
             ->assertOk()
-            ->assertViewHas('serviceCatalog', fn (array $catalog): bool => count($catalog) === 25)
-            ->assertSee('Daftar Layanan Aktif · 25 Layanan Pelayanan Publik')
-            ->assertSee('Semua Layanan (25)')
+            ->assertViewHas('serviceCatalog', fn (array $catalog): bool => count($catalog) === 87)
+            ->assertSee('Daftar Layanan Aktif · 87 Layanan Pelayanan Publik')
+            ->assertSee('Semua Layanan (87)')
             ->assertSee('Pencatatan Sipil (3)')
+            ->assertSee('Formulir Nikah (N1–N6)')
+            ->assertSee('Rekomendasi &amp; Izin', false)
+            ->assertSee('Perjanjian &amp; Kesepakatan', false)
             ->assertSee('Katalog Layanan Surat')
             ->assertSee('Surat Kelahiran')
             ->assertSee('Surat Kematian')
@@ -60,8 +63,8 @@ class PublicServiceOrderAndResponseTest extends TestCase
             ->assertSee('Surat Pernyataan Ahli Waris')
             ->assertSee('Surat Pernyataan Tanggung Jawab')
             ->assertSee('Surat Pernyataan Kesanggupan')
-            ->assertSee('Surat Kuasa Jual Tanah')
-            ->assertSee('Surat Kuasa Ahli Waris')
+            ->assertSee('Surat Kuasa Khusus Menjual Tanah')
+            ->assertSee('Surat Kuasa Khusus Ahli Waris')
             ->assertSee('Surat Kuasa Pengambilan Dokumen')
             ->assertSee('Pesan Layanan');
     }
@@ -262,6 +265,49 @@ class PublicServiceOrderAndResponseTest extends TestCase
 
         $letter->refresh();
         $this->assertSame('NUMBERED', $letter->status);
+    }
+
+    public function test_new_catalog_categories_persist_extra_fields_and_render_pdf(): void
+    {
+        $operator = $this->activate('operator_pelayanan');
+        $resident = Resident::query()
+            ->where('village_id', $operator->scope_id)
+            ->where('life_status', 'ALIVE')
+            ->firstOrFail();
+
+        Livewire::test(PublicServices::class)
+            ->call('openOrderModal', 'NIKAH_N1')
+            ->assertSee('Nama Calon Mempelai Pasangan')
+            ->set('orderResidentId', $resident->id)
+            ->set('orderPurpose', 'Pendaftaran nikah di KUA Tobadak')
+            ->set('orderSpecific.prospective_spouse_name', 'Siti Aminah')
+            ->call('submitOrder')
+            ->assertHasNoErrors();
+
+        $nikahLetter = OutgoingLetter::query()->where('letter_type', 'NIKAH_N1')->latest('id')->firstOrFail();
+        $this->assertSame('Siti Aminah', $nikahLetter->sktm_details['extra_fields'][0]['value'] ?? null);
+        $this->assertStringContainsString('Siti Aminah', $nikahLetter->body);
+        $this->assertPdfResponse(
+            $this->get(route('outgoing-letters.print', $nikahLetter->uid)),
+            "surat-keluar-{$nikahLetter->uid}.pdf"
+        );
+
+        Livewire::test(PublicServices::class)
+            ->call('openOrderModal', 'AGREE_SALE')
+            ->assertSee('Nama & NIK Pihak Pembeli (Pihak Kedua)')
+            ->set('orderResidentId', $resident->id)
+            ->set('orderPurpose', 'Jual beli lahan kebun')
+            ->set('orderSpecific.second_party_name', 'Budi Santoso')
+            ->set('orderSpecific.object_detail', 'Sebidang tanah kebun 500 m2 senilai Rp 50.000.000')
+            ->call('submitOrder')
+            ->assertHasNoErrors();
+
+        $agreeLetter = OutgoingLetter::query()->where('letter_type', 'AGREE_SALE')->latest('id')->firstOrFail();
+        $this->assertCount(2, $agreeLetter->sktm_details['extra_fields'] ?? []);
+        $this->assertPdfResponse(
+            $this->get(route('outgoing-letters.print', $agreeLetter->uid)),
+            "surat-keluar-{$agreeLetter->uid}.pdf"
+        );
     }
 
     private function activate(string $username): User

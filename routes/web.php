@@ -179,6 +179,7 @@ Route::middleware(['auth', 'active-user', 'private-response'])->group(function (
     Route::get('/kependudukan/buku-administrasi-penduduk/{book}/cetak', PrintPopulationAdministrationBookController::class)->name('population-administration-books.print');
     Route::get('/laporan/ekspor/{uid}/unduh', DownloadReportExportController::class)->name('report-exports.download');
     Route::get('/administrasi-desa/surat-masuk/lampiran/{uid}', ShowIncomingLetterAttachmentController::class)->name('incoming-letter-attachments.show');
+    Route::get('/administrasi-desa/lembaga-desa/{uid}/akta', \App\Http\Controllers\ShowVillageOrganizationDeedController::class)->name('village-organizations.deed');
     Route::get('/administrasi-desa/peraturan/cetak', PrintVillageRegulationBookController::class)->name('village-regulations.print');
     Route::get('/administrasi-desa/buku-administrasi-umum/{book}/cetak', PrintGeneralAdministrationBookController::class)->name('general-administration-books.print');
     Route::get('/buku-desa/register/{book}/cetak', PrintVillageRegisterBookController::class)->name('village-register-books.print');

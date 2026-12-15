@@ -31,8 +31,9 @@ class PopulationLetterData
         $type = $input['letter_type'] ?? 'DOMICILE';
         $catalog = PublicServiceCatalog::find($type);
         $name = $catalog['name'] ?? 'Surat Pelayanan';
+        $extraFieldDefs = $catalog['extra_fields'] ?? [];
 
-        $data = validator($input, [
+        $rules = [
             'resident_id' => 'required|integer',
             'purpose' => 'required|string|min:3|max:500',
             'subject' => 'nullable|string|max:255',
@@ -49,7 +50,16 @@ class PopulationLetterData
             'attorney_name' => 'nullable|string|max:255',
             'attorney_nik' => 'nullable|string|max:30',
             'doc_type' => 'nullable|string|max:255',
-        ])->validate();
+        ];
+
+        foreach ($extraFieldDefs as $field) {
+            $key = $field['key'] ?? null;
+            if ($key && ! isset($rules[$key])) {
+                $rules[$key] = 'nullable|string|max:1000';
+            }
+        }
+
+        $data = validator($input, $rules)->validate();
 
         $resident = Resident::where('village_id', $villageId)
             ->where('life_status', 'ALIVE')
@@ -70,6 +80,31 @@ class PopulationLetterData
 
         $purpose = trim($data['purpose']);
         $subject = ! empty($data['subject']) ? trim($data['subject']) : $name;
+
+        $extraFields = [];
+        foreach ($extraFieldDefs as $field) {
+            $key = $field['key'] ?? null;
+            $val = $key ? trim((string) ($data[$key] ?? '')) : '';
+            if ($key && $val !== '') {
+                $extraFields[] = [
+                    'key' => $key,
+                    'label' => $field['label'] ?? $key,
+                    'value' => $val,
+                ];
+            }
+        }
+
+        $defaultBodyParts = [
+            $catalog['opening'] ?? "Pemerintah Desa menerangkan bahwa permohonan {$name} telah dicatat dengan rincian sebagai berikut:",
+        ];
+        if ($extraFields !== []) {
+            $defaultBodyParts[] = implode("\n", array_map(
+                fn (array $item): string => "{$item['label']}: {$item['value']}",
+                $extraFields
+            ));
+        }
+        $defaultBodyParts[] = "Keperluan: {$purpose}.";
+        $defaultBody = implode("\n\n", $defaultBodyParts);
 
         $body = ! empty($data['body']) ? trim($data['body']) : match ($type) {
             'DOMICILE' => "Yang bertanda tangan di bawah ini menerangkan bahwa orang yang bersangkutan adalah benar-benar penduduk yang berdomisili dan bertempat tinggal di {$resident->current_address}.\n\nSurat keterangan ini diterbitkan untuk keperluan: {$purpose}.",
@@ -93,7 +128,7 @@ class PopulationLetterData
             'POWER_ATT_LAND' => "Memberikan kuasa khusus perwakilan transaksi atau pengurusan administrasi bidang tanah".(! empty($data['attorney_name']) ? " kepada: {$data['attorney_name']}" : '').(! empty($data['land_location']) ? " atas tanah di {$data['land_location']}" : '').".\n\nBatasan kuasa: {$purpose}.",
             'POWER_ATT_HEIR' => "Memberikan kuasa khusus dari para ahli waris".(! empty($data['attorney_name']) ? " kepada perwakilan: {$data['attorney_name']}" : '')." untuk pengurusan peninggalan pewaris.\n\nUrusan kuasa: {$purpose}.",
             'POWER_ATT_DOCS' => "Memberikan kuasa khusus".(! empty($data['attorney_name']) ? " kepada: {$data['attorney_name']}" : '').(! empty($data['doc_type']) ? " untuk mengambil berkas: {$data['doc_type']}" : ' untuk pengambilan dokumen resmi').".\n\nKeperluan: {$purpose}.",
-            default => "Surat pelayanan desa untuk keperluan: {$purpose}.",
+            default => $defaultBody,
         };
 
         return [
@@ -102,6 +137,7 @@ class PopulationLetterData
             'sktm_details' => [
                 'purpose' => $purpose,
                 'identity_snapshot' => $snapshot,
+                'extra_fields' => $extraFields,
                 'business_name' => $data['business_name'] ?? null,
                 'business_type' => $data['business_type'] ?? null,
                 'business_address' => $data['business_address'] ?? null,

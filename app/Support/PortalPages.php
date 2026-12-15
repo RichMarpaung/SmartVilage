@@ -31,6 +31,7 @@ class PortalPages
         'administration_audit' => 'administrasi-desa/audit',
         'administration_general_books' => 'administrasi-desa/buku-administrasi-umum',
         'administration_government' => 'administrasi-desa/pemerintahan',
+        'administration_organizations' => 'administrasi-desa/lembaga-desa',
         'administration_organization' => 'administrasi-desa/struktur-organisasi',
         'administration_officials' => 'administrasi-desa/aparat-desa',
         'administration_head_decisions' => 'administrasi-desa/keputusan-kepala-desa',

@@ -7,15 +7,20 @@ use App\Models\Position;
 use App\Models\Resident;
 use App\Models\User;
 use App\Models\Village;
+use App\Models\VillageLandParcel;
 use App\Models\VillageOfficialAssignment;
 use App\Models\VillageOrganization;
 use App\Support\AdministrationScope;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Storage;
 use Livewire\Component;
+use Livewire\WithFileUploads;
 
 class VillageOrganizations extends Component
 {
+    use WithFileUploads;
+
     public ?int $villageId = null;
 
     public string $villageSearch = '';
@@ -36,6 +41,8 @@ class VillageOrganizations extends Component
 
     public string $memberSearch = '';
 
+    public $deedDocument = null;
+
     public ?string $notice = null;
 
     public function mount(): void
@@ -43,6 +50,10 @@ class VillageOrganizations extends Component
         abort_unless($this->user()->hasPermission('lembaga_desa.view'), 403);
         if ($this->user()->scope_type === 'village') {
             $this->villageId = (int) $this->user()->scope_id;
+        } else {
+            $this->villageId = VillageOrganization::query()
+                ->tap(fn (Builder $q) => app(AdministrationScope::class)->apply($this->user(), $q))
+                ->value('village_id');
         }
     }
 
@@ -174,7 +185,19 @@ class VillageOrganizations extends Component
     {
         abort_unless($this->user()->hasPermission('lembaga_desa.manage') && $this->villageId, 403);
         $this->editingUid = null;
-        $this->form = ['type' => 'LPM', 'name' => '', 'legal_basis_number' => '', 'established_at' => '', 'notes' => '', 'is_active' => true];
+        $this->deedDocument = null;
+        $this->form = [
+            'type' => 'LPM',
+            'name' => '',
+            'legal_basis_number' => '',
+            'established_at' => '',
+            'office_address' => '',
+            'latitude' => '',
+            'longitude' => '',
+            'village_land_parcel_id' => '',
+            'notes' => '',
+            'is_active' => true,
+        ];
         $this->formOpen = true;
     }
 
@@ -183,18 +206,69 @@ class VillageOrganizations extends Component
         abort_unless($this->user()->hasPermission('lembaga_desa.manage'), 403);
         $o = $this->query()->where('uid', $uid)->firstOrFail();
         $this->editingUid = $uid;
-        $this->form = ['type' => $o->type, 'name' => $o->name, 'legal_basis_number' => $o->legal_basis_number ?? '', 'established_at' => $o->established_at?->format('Y-m-d') ?? '', 'notes' => $o->notes ?? '', 'is_active' => $o->is_active];
+        $this->deedDocument = null;
+        $this->form = [
+            'type' => $o->type,
+            'name' => $o->name,
+            'legal_basis_number' => $o->legal_basis_number ?? '',
+            'established_at' => $o->established_at?->format('Y-m-d') ?? '',
+            'office_address' => $o->office_address ?? '',
+            'latitude' => $o->latitude !== null ? (string) $o->latitude : '',
+            'longitude' => $o->longitude !== null ? (string) $o->longitude : '',
+            'village_land_parcel_id' => $o->village_land_parcel_id ? (string) $o->village_land_parcel_id : '',
+            'notes' => $o->notes ?? '',
+            'is_active' => $o->is_active,
+        ];
         $this->formOpen = true;
     }
 
     public function save(RecordUserActivity $activity): void
     {
         abort_unless($this->user()->hasPermission('lembaga_desa.manage') && app(AdministrationScope::class)->allowsVillage($this->user(), (int) $this->villageId), 403);
-        $data = $this->validate(['form.type' => ['required', 'in:'.implode(',', array_keys(VillageOrganization::TYPES))], 'form.name' => ['required', 'string', 'max:255'], 'form.legal_basis_number' => ['nullable', 'string', 'max:255'], 'form.established_at' => ['nullable', 'date'], 'form.notes' => ['nullable', 'string', 'max:2000'], 'form.is_active' => ['boolean']])['form'];
+        $validated = $this->validate([
+            'form.type' => ['required', 'in:'.implode(',', array_keys(VillageOrganization::TYPES))],
+            'form.name' => ['required', 'string', 'max:255'],
+            'form.legal_basis_number' => ['nullable', 'string', 'max:255'],
+            'form.established_at' => ['nullable', 'date'],
+            'form.office_address' => ['nullable', 'string', 'max:255'],
+            'form.latitude' => ['nullable', 'numeric', 'between:-90,90'],
+            'form.longitude' => ['nullable', 'numeric', 'between:-180,180'],
+            'form.village_land_parcel_id' => ['nullable', 'integer', 'exists:village_land_parcels,id'],
+            'form.notes' => ['nullable', 'string', 'max:2000'],
+            'form.is_active' => ['boolean'],
+            'deedDocument' => ['nullable', 'file', 'mimes:pdf', 'max:5120'],
+        ], [
+            'deedDocument.mimes' => 'Dokumen akta/SK harus berformat PDF.',
+            'deedDocument.max' => 'Ukuran dokumen akta/SK maksimal 5 MB.',
+        ]);
+
+        $data = $validated['form'];
+        $parcelId = ($data['village_land_parcel_id'] ?? '') !== '' ? (int) $data['village_land_parcel_id'] : null;
+        if ($parcelId !== null) {
+            abort_unless(VillageLandParcel::where('id', $parcelId)->where('village_id', (int) $this->villageId)->exists(), 422);
+        }
+        $data['village_land_parcel_id'] = $parcelId;
+        $data['latitude'] = ($data['latitude'] ?? '') !== '' ? (float) $data['latitude'] : null;
+        $data['longitude'] = ($data['longitude'] ?? '') !== '' ? (float) $data['longitude'] : null;
+
         $o = $this->editingUid ? $this->query()->where('uid', $this->editingUid)->firstOrFail() : new VillageOrganization(['village_id' => $this->villageId]);
         $before = $o->exists ? $o->toArray() : null;
-        $o->fill($data)->save();
+        $o->fill($data);
+
+        if ($this->deedDocument) {
+            if ($o->deed_document_path && Storage::disk('local')->exists($o->deed_document_path)) {
+                Storage::disk('local')->delete($o->deed_document_path);
+            }
+            $storedPath = $this->deedDocument->store('village-organizations/'.$this->villageId, 'local');
+            $o->deed_document_path = $storedPath;
+            $o->deed_document_name = $this->deedDocument->getClientOriginalName();
+            $o->deed_document_mime = $this->deedDocument->getMimeType() ?: 'application/pdf';
+            $o->deed_document_size = $this->deedDocument->getSize();
+        }
+
+        $o->save();
         $activity->handle($this->user(), $before ? 'VILLAGE_ORGANIZATION_UPDATED' : 'VILLAGE_ORGANIZATION_CREATED', $before ? 'Data lembaga/unit desa diperbarui.' : 'Data lembaga/unit desa ditambahkan.', $o, $before, $o->fresh()->toArray(), (int) $this->villageId);
+        $this->deedDocument = null;
         $this->formOpen = false;
         $this->notice = 'Data lembaga/unit desa berhasil disimpan.';
     }
@@ -235,14 +309,46 @@ class VillageOrganizations extends Component
                 ->all();
         }
 
+        $detail = $this->detailUid
+            ? $this->query()->with(['assignments' => fn ($q) => $q->where('status', 'ACTIVE')->orderBy('id'), 'landParcel:id,parcel_number,owner_type,total_area_sqm'])->where('uid', $this->detailUid)->firstOrFail()
+            : null;
+
+        $detailMapOptions = null;
+        if ($detail && $detail->latitude !== null && $detail->longitude !== null) {
+            $detailMapOptions = [
+                'center' => [(float) $detail->latitude, (float) $detail->longitude],
+                'zoom' => 16,
+                'marker' => [
+                    'lat' => (float) $detail->latitude,
+                    'lng' => (float) $detail->longitude,
+                    'label' => $detail->name,
+                ],
+            ];
+        }
+
+        $villageOptions = $scope->apply($this->user(), Village::query(), 'villages.id')
+            ->when(trim($this->villageSearch) !== '', fn (Builder $q) => $q->where('name', 'like', '%'.trim($this->villageSearch).'%'))
+            ->when(trim($this->villageSearch) === '', fn (Builder $q) => $q->whereIn('id', VillageOrganization::query()->select('village_id')->distinct())->when($this->villageId, fn (Builder $or) => $or->orWhere('id', $this->villageId)))
+            ->orderBy('name')
+            ->limit(30)
+            ->get(['id', 'name', 'code'])
+            ->map(fn ($v) => ['value' => $v->id, 'label' => $v->name, 'description' => $v->code])
+            ->all();
+
+        $landParcels = $this->villageId
+            ? VillageLandParcel::where('village_id', $this->villageId)->orderBy('parcel_number')->get(['id', 'parcel_number', 'owner_type', 'total_area_sqm'])
+            : collect();
+
         return view('livewire.village-organizations', [
             'table' => ['rows' => $rows, 'total' => $total, 'page' => $this->page, 'lastPage' => $lastPage, 'from' => $total ? (($this->page - 1) * 10) + 1 : 0, 'to' => min($this->page * 10, $total)],
-            'detail' => $this->detailUid ? $this->query()->with(['assignments' => fn ($q) => $q->where('status', 'ACTIVE')->orderBy('id')])->where('uid', $this->detailUid)->firstOrFail() : null,
+            'detail' => $detail,
+            'detailMapOptions' => $detailMapOptions,
+            'landParcels' => $landParcels,
             'memberOptions' => $memberOptions,
             'types' => VillageOrganization::TYPES,
             'canManage' => $this->user()->hasPermission('lembaga_desa.manage'),
             'requiresVillageSelection' => $this->user()->scope_type !== 'village',
-            'villageOptions' => $scope->apply($this->user(), Village::query(), 'villages.id')->orderBy('name')->get()->map(fn ($v) => ['value' => $v->id, 'label' => $v->name, 'description' => $v->code])->all(),
+            'villageOptions' => $villageOptions,
         ]);
     }
 

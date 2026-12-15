@@ -69,7 +69,7 @@ class ManageVillageLetterAssets
     public function contentTemplate(User $actor, int $villageId, string $type, array $input): void
     {
         $this->authorize($actor, $villageId);
-        abort_unless(isset(LetterTemplate::TYPES[$type]), 422);
+        abort_unless(isset(LetterTemplate::types()[$type]), 422);
         $data = LetterTemplate::validateContent($input);
         DB::transaction(function () use ($actor, $villageId, $type, $data): void {
             Village::whereKey($villageId)->lockForUpdate()->firstOrFail();

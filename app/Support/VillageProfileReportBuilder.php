@@ -38,6 +38,7 @@ use App\Models\VillageAsset;
 use App\Models\VillageBudget;
 use App\Models\VillageCashAccount;
 use App\Models\VillageCashLand;
+use App\Models\VillageEducationInstitution;
 use App\Models\VillageFinanceTransaction;
 use App\Models\VillageHeadDecision;
 use App\Models\VillageInfrastructure;
@@ -451,6 +452,12 @@ class VillageProfileReportBuilder
             ->orderBy('sub_category')
             ->orderBy('name')
             ->get();
+        $educations = VillageEducationInstitution::where('village_id', $villageId)
+            ->where('is_active', true)
+            ->orderBy('category')
+            ->orderBy('level')
+            ->orderBy('name')
+            ->get();
 
         return [
             'health_facilities_count' => $healthFacilities->count(),
@@ -490,6 +497,18 @@ class VillageProfileReportBuilder
                 'unit' => $inf->unit,
                 'condition' => VillageInfrastructureCatalog::CONDITIONS[$inf->condition_status] ?? $inf->condition_status,
                 'ownership' => $inf->ownership ?: '—',
+            ])->all(),
+            'educations_count' => $educations->count(),
+            'education_teachers_total' => (int) $educations->sum('teacher_count'),
+            'education_students_total' => (int) $educations->sum('student_count'),
+            'educations' => $educations->map(fn ($edu) => [
+                'category' => VillageEducationCatalog::CATEGORIES[$edu->category] ?? $edu->category,
+                'level' => $edu->level,
+                'name' => $edu->name,
+                'accreditation' => VillageEducationCatalog::ACCREDITATIONS[$edu->accreditation_status] ?? $edu->accreditation_status,
+                'ownership' => VillageEducationCatalog::OWNERSHIPS[$edu->ownership] ?? $edu->ownership,
+                'teachers' => (int) $edu->teacher_count,
+                'students' => (int) $edu->student_count,
             ])->all(),
         ];
     }
