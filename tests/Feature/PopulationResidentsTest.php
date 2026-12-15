@@ -149,16 +149,64 @@ class PopulationResidentsTest extends TestCase
             ->call('selectDetailTab', 'family')
             ->assertSet('detailTab', 'family')
             ->assertSee('Data Keluarga')
+            ->assertSee('Anggota Keluarga dalam KK')
             ->call('selectDetailTab', 'address')
             ->assertSet('detailTab', 'address')
             ->assertSee('SULAWESI SELATAN')
             ->call('selectDetailTab', 'documents')
             ->assertSet('detailTab', 'documents')
             ->assertSee('Dokumen Penduduk')
+            ->assertSee('Lihat Detail')
+            ->assertSee('Detail Dokumen Penduduk')
             ->call('closeDetail')
             ->assertSet('detailUid', null)
             ->assertSet('detailTab', 'summary')
             ->assertSee('Terverifikasi Desa');
+    }
+
+    public function test_family_tab_displays_all_verified_family_members_in_order(): void
+    {
+        $operator = User::query()->where('username', 'operator_desa')->firstOrFail();
+        $head = Resident::query()->where('nik', '7312020101900001')->firstOrFail();
+        $kk = '7312020101909999';
+
+        $head->update([
+            'family_card_number' => $kk,
+            'family_relationship' => 'HEAD',
+            'full_name' => 'Kepala Keluarga Uji',
+        ]);
+
+        $wife = $head->replicate(['uid']);
+        $wife->nik = '7312020101909002';
+        $wife->full_name = 'Istri Uji';
+        $wife->gender = 'FEMALE';
+        $wife->family_relationship = 'WIFE';
+        $wife->birth_date = '1992-05-10';
+        $wife->save();
+
+        $child = $head->replicate(['uid']);
+        $child->nik = '7312020101909003';
+        $child->full_name = 'Anak Uji';
+        $child->gender = 'MALE';
+        $child->family_relationship = 'CHILD';
+        $child->birth_date = '2015-08-17';
+        $child->save();
+
+        $this->actingAs($operator);
+
+        Livewire::test(PopulationResidents::class)
+            ->call('openDetail', $child->uid)
+            ->call('selectDetailTab', 'family')
+            ->assertSet('detailTab', 'family')
+            ->assertSeeInOrder([
+                'Anggota Keluarga dalam KK',
+                'Kepala Keluarga Uji',
+                'Kepala Keluarga',
+                'Istri Uji',
+                'Istri',
+                'Anak Uji',
+                'Anak',
+            ]);
     }
 
     public function test_operator_can_record_resident_height_and_weight_history(): void

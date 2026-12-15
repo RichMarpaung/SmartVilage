@@ -523,7 +523,7 @@ class PopulationResidents extends Component
             ? Resident::query()
                 ->where('family_card_number', $detailResident->family_card_number)
                 ->where('verification_status', 'VERIFIED')
-                ->orderByRaw("CASE WHEN family_relationship = 'HEAD' THEN 0 ELSE 1 END")
+                ->orderByRaw("CASE family_relationship WHEN 'HEAD' THEN 0 WHEN 'HUSBAND' THEN 1 WHEN 'WIFE' THEN 2 WHEN 'CHILD' THEN 3 WHEN 'ADOPTED_CHILD' THEN 4 ELSE 5 END")
                 ->orderBy('birth_date')
                 ->get()
             : collect();
@@ -816,7 +816,7 @@ class PopulationResidents extends Component
 
         return $this->scopedResidents(true)
             ->withTrashed()
-            ->with(['village.district.regency.province', 'hamlet', 'neighborhoodUnit', 'verifier', 'changeRequests.submitter', 'changeRequests.reviewer', 'externalVerifications' => fn ($query) => $query->with('verifier')->latest('verified_at'), 'healthMeasurements' => function ($query): void {
+            ->with(['village.district.regency.province', 'hamlet', 'neighborhoodUnit', 'verifier', 'documents.currentVersion', 'documents.issuedRegency', 'changeRequests.submitter', 'changeRequests.reviewer', 'externalVerifications' => fn ($query) => $query->with('verifier')->latest('verified_at'), 'healthMeasurements' => function ($query): void {
                 $query->with(['creator', 'replacement'])->latest('measured_at')->latest('id');
                 if (! $this->user()->hasPermission('kesehatan_penduduk.view')) {
                     $query->whereRaw('1 = 0');

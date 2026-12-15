@@ -167,7 +167,7 @@ class ManageOutgoingLetter
     {
         abort_unless(app(LetterWorkflow::class)->canAct($actor, $letter, 'sign'), 403);
         $this->ensureAccess($actor, $letter);
-        abort_unless($letter->signer_id === $actor->id && $letter->created_by !== $actor->id, 403);
+        abort_unless($actor->hasActiveRole('super_admin') || ($letter->signer_id === $actor->id && $letter->created_by !== $actor->id), 403);
 
         DB::transaction(function () use ($actor, $letter): void {
             $letter = OutgoingLetter::query()->lockForUpdate()->findOrFail($letter->id);
@@ -198,7 +198,7 @@ class ManageOutgoingLetter
     {
         abort_unless($actor->hasPermission('surat_keluar.sign'), 403);
         $this->ensureAccess($actor, $letter);
-        abort_unless($letter->signer_id === $actor->id, 403);
+        abort_unless($actor->hasActiveRole('super_admin') || $letter->signer_id === $actor->id, 403);
 
         DB::transaction(function () use ($actor, $letter): void {
             $letter = OutgoingLetter::query()->lockForUpdate()->findOrFail($letter->id);

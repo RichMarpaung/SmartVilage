@@ -101,6 +101,49 @@ class PublicServicesTest extends TestCase
             ->assertForbidden();
     }
 
+    public function test_super_admin_can_process_and_approve_public_service_orders(): void
+    {
+        $operator = User::query()->where('username', 'operator_pelayanan')->firstOrFail();
+        $resident = Resident::query()->where('village_id', $operator->scope_id)->firstOrFail();
+
+        $letter = \App\Models\OutgoingLetter::query()->create([
+            'village_id' => $operator->scope_id,
+            'resident_id' => $resident->id,
+            'letter_type' => 'DOMICILE',
+            'letter_date' => now(),
+            'recipient_name' => $resident->full_name,
+            'subject' => 'Permohonan Domisili Uji Super Admin',
+            'body' => 'Surat keterangan domisili untuk keperluan administrasi.',
+            'status' => 'IN_PRECHECK',
+            'created_by' => $operator->id,
+            'signer_id' => User::query()->where('username', 'kepala_desa')->value('id'),
+        ]);
+        app(\App\Support\LetterWorkflow::class)->start($letter, $operator);
+
+        $superAdmin = User::query()->where('username', 'super_admin')->firstOrFail();
+        $this->actingAs($superAdmin);
+        session([
+            'smart_village_role' => 'admin',
+            'smart_village_role_code' => 'super_admin',
+            'smart_village_user_id' => $superAdmin->id,
+            'smart_village_user_name' => $superAdmin->name,
+        ]);
+
+        $this->get('/pelayanan-publik?status=PENDING')->assertOk();
+
+        Livewire::test(PublicServices::class)
+            ->call('respondOrder', $letter->uid)
+            ->assertHasNoErrors();
+
+        $this->assertSame('PENDING_APPROVAL', $letter->fresh()->status);
+
+        Livewire::test(PublicServices::class)
+            ->call('approveOrder', $letter->uid)
+            ->assertHasNoErrors();
+
+        $this->assertSame('NUMBERED', $letter->fresh()->status);
+    }
+
     private function activate(string $username): User
     {
         $user = User::query()->where('username', $username)->firstOrFail();

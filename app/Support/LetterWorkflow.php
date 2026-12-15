@@ -179,7 +179,7 @@ class LetterWorkflow
 
         return $actor->is_active && in_array($run->state, ['VERIFYING', 'SIGNING'], true)
             && $step && $step['kind'] === $kind && ($isStepUser || $isServiceVerifier || $isServiceSigner)
-            && $actor->scope_type === 'village' && (int) $actor->scope_id === $run->village_id
+            && ($actor->hasActiveRole('super_admin') || ($actor->scope_type === 'village' && (int) $actor->scope_id === $run->village_id))
             && ! $actor->isCitizen() && ($actor->hasPermission('population.view') || $actor->hasPermission('pelayanan_publik.view') || $actor->hasPermission('surat_keluar.view'));
     }
 

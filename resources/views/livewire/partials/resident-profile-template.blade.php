@@ -241,7 +241,7 @@
                 @elseif($detailTab === 'family')
                     <div>
                         <h3 class="text-lg font-bold text-stone-900">Data Keluarga</h3>
-                        <p class="mt-1 text-sm text-stone-500">Posisi dalam KK dan identitas orang tua.</p>
+                        <p class="mt-1 text-sm text-stone-500">Posisi dalam KK, identitas orang tua, dan seluruh anggota keluarga pada KK yang sama.</p>
                     </div>
                     <div class="mt-5 grid gap-4 lg:grid-cols-2">
                         <article class="rounded-2xl border border-emerald-100 bg-emerald-50/50 p-5">
@@ -269,6 +269,20 @@
                             </div>
                         </article>
                     </div>
+                    <section class="mt-6 rounded-2xl border border-stone-100 bg-stone-50/40 p-5">
+                        <div class="flex flex-wrap items-center justify-between gap-3">
+                            <div class="flex items-center gap-3">
+                                <span class="grid h-10 w-10 place-items-center rounded-xl bg-violet-50 text-violet-600">
+                                    <x-icon name="family" />
+                                </span>
+                                <div>
+                                    <h4 class="font-bold text-stone-900">Anggota Keluarga dalam KK</h4>
+                                    <p class="text-xs text-stone-500">{{ $familyMembers->count() }} anggota terverifikasi dalam Kartu Keluarga (Kepala Keluarga, Istri, Anak, dan anggota lainnya).</p>
+                                </div>
+                            </div>
+                        </div>
+                        @include('livewire.partials.resident-family-members-grid')
+                    </section>
                 @elseif($detailTab === 'address')
                     <div>
                         <h3 class="text-lg font-bold text-stone-900">Alamat & Wilayah</h3>
@@ -386,33 +400,204 @@
                         </div>
                     @endif
                 @elseif($detailTab === 'documents')
-                    <div>
-                        <h3 class="text-lg font-bold text-stone-900">Dokumen Penduduk</h3>
-                        <p class="mt-1 text-sm text-stone-500">Kepemilikan dokumen pencatatan sipil dan dokumen WNA.</p>
-                    </div>
-                    <div class="mt-5 grid gap-4 lg:grid-cols-3">
-                        @foreach([['has_birth_certificate','Akta Kelahiran','birth_certificate_number',null],['has_marriage_certificate','Akta Perkawinan','marriage_certificate_number','marriage_date'],['has_divorce_certificate','Akta Perceraian','divorce_certificate_number','divorce_date']] as [$owned,$title,$number,$date])
-                            <article class="rounded-2xl border {{ $resident->{$owned} ? 'border-emerald-100 bg-emerald-50/50' : 'border-stone-100 bg-stone-50/60' }} p-5">
-                                <div class="flex items-center justify-between gap-3">
-                                    <span class="grid h-10 w-10 place-items-center rounded-xl {{ $resident->{$owned} ? 'bg-white text-emerald-700' : 'bg-stone-100 text-stone-400' }}"><x-icon name="file" /></span>
-                                    <span class="rounded-full px-2.5 py-1 text-xs font-bold {{ $resident->{$owned} ? 'bg-emerald-100 text-emerald-800' : 'bg-stone-200 text-stone-600' }}">{{ $resident->{$owned} ? 'Dimiliki' : 'Belum ada' }}</span>
-                                </div>
-                                <h4 class="mt-4 font-bold text-stone-900">{{ $title }}</h4>
-                                <p class="mt-2 break-words text-sm tabular-nums text-stone-600">Nomor: {{ $resident->{$number} ?: '-' }}</p>
-                                @if($date)<p class="mt-1 text-sm text-stone-600">Tanggal: {{ $this->displayValue($date, $resident->{$date}) }}</p>@endif
-                            </article>
-                        @endforeach
-                    </div>
-                    @if($resident->citizenship === 'FOREIGN_CITIZEN')
-                        <article class="mt-5 rounded-2xl border border-sky-100 bg-sky-50/60 p-5">
-                            <h4 class="font-bold text-sky-900">Dokumen Warga Negara Asing</h4>
-                            <div class="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                                @foreach(['passport_number','passport_expiry_date','residence_permit_type','residence_permit_number','residence_permit_expiry_date'] as $field)
-                                    <div><p class="text-xs font-bold uppercase tracking-[0.1em] text-sky-700/60">{{ $labels[$field] ?? str($field)->headline() }}</p><p class="mt-1 break-words font-semibold text-stone-800">{{ $this->displayValue($field, $resident->{$field}) }}</p></div>
-                                @endforeach
+                    @php
+                        $docRecords = ($resident->documents ?? collect())->keyBy('type');
+                        $canViewDocumentsPage = auth()->user()?->hasPermission('dokumen_penduduk.view') ?? false;
+                        $canDownloadDocument = auth()->user()?->hasPermission('dokumen_penduduk.download') ?? false;
+                        $documentCards = collect([
+                            ['type' => 'BIRTH_CERTIFICATE', 'owned' => $resident->has_birth_certificate, 'title' => 'Akta Kelahiran', 'numberField' => 'birth_certificate_number', 'dateField' => null],
+                            ['type' => 'MARRIAGE_CERTIFICATE', 'owned' => $resident->has_marriage_certificate, 'title' => 'Akta Perkawinan', 'numberField' => 'marriage_certificate_number', 'dateField' => 'marriage_date'],
+                            ['type' => 'DIVORCE_CERTIFICATE', 'owned' => $resident->has_divorce_certificate, 'title' => 'Akta Perceraian', 'numberField' => 'divorce_certificate_number', 'dateField' => 'divorce_date'],
+                        ])->map(function (array $item) use ($resident, $docRecords, $canDownloadDocument) {
+                            $record = $docRecords->get($item['type']);
+                            $number = $resident->{$item['numberField']} ?: ($record?->document_number ?? '');
+                            $dateValue = $item['dateField'] ? $this->displayValue($item['dateField'], $resident->{$item['dateField']}) : ($record?->issued_on ? \App\Support\LocalTime::format($record->issued_on, 'd/m/Y') : '-');
+                            $issuedPlace = $record?->issuedRegency?->name ?? $record?->issued_place_manual ?? '-';
+                            $version = $record?->currentVersion;
+
+                            return [
+                                'type' => $item['type'],
+                                'owned' => (bool) ($item['owned'] || $record),
+                                'title' => $item['title'],
+                                'number' => $number ?: '-',
+                                'date' => $dateValue,
+                                'issued_place' => $issuedPlace,
+                                'status' => $record?->status ?? ($item['owned'] ? 'Dimiliki' : 'Belum ada'),
+                                'source' => $record?->source_reference ?: ($record?->source_type ?: '-'),
+                                'file_name' => $version?->original_name,
+                                'download_url' => ($version && $canDownloadDocument) ? route('resident-document-versions.show', $version->uid) : null,
+                            ];
+                        })->values();
+                        $extraDocumentLabels = [
+                            'KTP_EL' => 'KTP Elektronik (KTP-el)',
+                            'KIA' => 'Kartu Identitas Anak (KIA)',
+                            'DEATH_CERTIFICATE' => 'Akta Kematian',
+                            'PASSPORT' => 'Paspor',
+                            'RESIDENCE_PERMIT' => 'Izin Tinggal',
+                        ];
+                        $extraDocuments = ($resident->documents ?? collect())
+                            ->reject(fn ($doc) => in_array($doc->type, ['BIRTH_CERTIFICATE', 'MARRIAGE_CERTIFICATE', 'DIVORCE_CERTIFICATE'], true))
+                            ->map(function ($doc) use ($extraDocumentLabels, $canDownloadDocument) {
+                                $version = $doc->currentVersion;
+
+                                return [
+                                    'type' => $doc->type,
+                                    'owned' => true,
+                                    'title' => $extraDocumentLabels[$doc->type] ?? str($doc->type)->headline(),
+                                    'number' => $doc->document_number ?: '-',
+                                    'date' => $doc->issued_on ? \App\Support\LocalTime::format($doc->issued_on, 'd/m/Y') : '-',
+                                    'issued_place' => $doc->issuedRegency?->name ?? $doc->issued_place_manual ?? '-',
+                                    'status' => $doc->status ?: 'Dimiliki',
+                                    'source' => $doc->source_reference ?: ($doc->source_type ?: '-'),
+                                    'file_name' => $version?->original_name,
+                                    'download_url' => ($version && $canDownloadDocument) ? route('resident-document-versions.show', $version->uid) : null,
+                                ];
+                            })->values();
+                    @endphp
+                    <div x-data="{ activeDocument: null }" @keydown.escape.window="activeDocument = null">
+                        <div class="flex flex-wrap items-center justify-between gap-3">
+                            <div>
+                                <h3 class="text-lg font-bold text-stone-900">Dokumen Penduduk</h3>
+                                <p class="mt-1 text-sm text-stone-500">Kepemilikan dokumen pencatatan sipil dan dokumen WNA.</p>
                             </div>
-                        </article>
-                    @endif
+                            @if($canViewDocumentsPage)
+                                <a href="{{ route('dashboard', ['page' => 'population_documents']) }}" class="inline-flex items-center gap-2 rounded-xl bg-emerald-50 px-3.5 py-2 text-xs font-bold text-emerald-700 ring-1 ring-emerald-200 transition hover:bg-emerald-100">
+                                    <x-icon name="folder" class="h-4 w-4" /> Buka Dokumen Penduduk
+                                </a>
+                            @endif
+                        </div>
+                        <div class="mt-5 grid gap-4 lg:grid-cols-3">
+                            @foreach($documentCards as $docItem)
+                                <article class="flex flex-col justify-between rounded-2xl border {{ $docItem['owned'] ? 'border-emerald-100 bg-emerald-50/50' : 'border-stone-100 bg-stone-50/60' }} p-5">
+                                    <div>
+                                        <div class="flex items-center justify-between gap-3">
+                                            <span class="grid h-10 w-10 place-items-center rounded-xl {{ $docItem['owned'] ? 'bg-white text-emerald-700' : 'bg-stone-100 text-stone-400' }}"><x-icon name="file" /></span>
+                                            <span class="rounded-full px-2.5 py-1 text-xs font-bold {{ $docItem['owned'] ? 'bg-emerald-100 text-emerald-800' : 'bg-stone-200 text-stone-600' }}">{{ $docItem['owned'] ? 'Dimiliki' : 'Belum ada' }}</span>
+                                        </div>
+                                        <h4 class="mt-4 font-bold text-stone-900">{{ $docItem['title'] }}</h4>
+                                        <p class="mt-2 break-words text-sm tabular-nums text-stone-600">Nomor: {{ $docItem['number'] }}</p>
+                                        @if($docItem['date'] !== '-' || $docItem['type'] !== 'BIRTH_CERTIFICATE')
+                                            <p class="mt-1 text-sm text-stone-600">Tanggal: {{ $docItem['date'] }}</p>
+                                        @endif
+                                    </div>
+                                    <div class="mt-4 flex flex-wrap items-center gap-2 border-t border-stone-200/60 pt-3">
+                                        <button type="button" @click="activeDocument = {{ \Illuminate\Support\Js::from($docItem) }}" class="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-white px-3 py-1.5 text-xs font-bold text-stone-700 ring-1 ring-stone-200 transition hover:bg-emerald-50 hover:text-emerald-700 hover:ring-emerald-200">
+                                            <x-icon name="eye" class="h-3.5 w-3.5" /> Lihat Detail
+                                        </button>
+                                        @if($docItem['download_url'])
+                                            <a href="{{ $docItem['download_url'] }}" class="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white transition hover:bg-emerald-700">
+                                                Unduh Berkas
+                                            </a>
+                                        @endif
+                                    </div>
+                                </article>
+                            @endforeach
+                        </div>
+                        @if($extraDocuments->isNotEmpty())
+                            <div class="mt-5">
+                                <h4 class="text-sm font-bold uppercase tracking-[0.08em] text-stone-500">Dokumen Terunggah Lainnya</h4>
+                                <div class="mt-3 grid gap-4 lg:grid-cols-3">
+                                    @foreach($extraDocuments as $docItem)
+                                        <article class="flex flex-col justify-between rounded-2xl border border-emerald-100 bg-emerald-50/40 p-5">
+                                            <div>
+                                                <div class="flex items-center justify-between gap-3">
+                                                    <span class="grid h-10 w-10 place-items-center rounded-xl bg-white text-emerald-700"><x-icon name="file" /></span>
+                                                    <span class="rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-bold text-emerald-800">{{ $docItem['status'] }}</span>
+                                                </div>
+                                                <h4 class="mt-4 font-bold text-stone-900">{{ $docItem['title'] }}</h4>
+                                                <p class="mt-2 break-words text-sm tabular-nums text-stone-600">Nomor: {{ $docItem['number'] }}</p>
+                                            </div>
+                                            <div class="mt-4 flex flex-wrap items-center gap-2 border-t border-stone-200/60 pt-3">
+                                                <button type="button" @click="activeDocument = {{ \Illuminate\Support\Js::from($docItem) }}" class="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-white px-3 py-1.5 text-xs font-bold text-stone-700 ring-1 ring-stone-200 transition hover:bg-emerald-50 hover:text-emerald-700 hover:ring-emerald-200">
+                                                    <x-icon name="eye" class="h-3.5 w-3.5" /> Lihat Detail
+                                                </button>
+                                                @if($docItem['download_url'])
+                                                    <a href="{{ $docItem['download_url'] }}" class="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white transition hover:bg-emerald-700">
+                                                        Unduh Berkas
+                                                    </a>
+                                                @endif
+                                            </div>
+                                        </article>
+                                    @endforeach
+                                </div>
+                            </div>
+                        @endif
+                        @if($resident->citizenship === 'FOREIGN_CITIZEN')
+                            <article class="mt-5 rounded-2xl border border-sky-100 bg-sky-50/60 p-5">
+                                <h4 class="font-bold text-sky-900">Dokumen Warga Negara Asing</h4>
+                                <div class="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                                    @foreach(['passport_number','passport_expiry_date','residence_permit_type','residence_permit_number','residence_permit_expiry_date'] as $field)
+                                        <div><p class="text-xs font-bold uppercase tracking-[0.1em] text-sky-700/60">{{ $labels[$field] ?? str($field)->headline() }}</p><p class="mt-1 break-words font-semibold text-stone-800">{{ $this->displayValue($field, $resident->{$field}) }}</p></div>
+                                    @endforeach
+                                </div>
+                            </article>
+                        @endif
+
+                        {{-- Modal Detail Dokumen Penduduk --}}
+                        <div x-cloak x-show="activeDocument !== null" class="fixed inset-0 z-50 grid place-items-center bg-emerald-950/45 p-4 backdrop-blur-sm" role="presentation" @click.self="activeDocument = null">
+                            <div role="dialog" aria-modal="true" class="w-full max-w-lg overflow-hidden rounded-[1.6rem] bg-white shadow-2xl shadow-emerald-950/20">
+                                <header class="flex items-start justify-between gap-4 border-b border-stone-100 px-6 py-5">
+                                    <div>
+                                        <p class="text-xs font-bold uppercase tracking-[0.12em] text-emerald-700">Detail Dokumen Penduduk</p>
+                                        <h4 class="mt-1 text-xl font-bold text-stone-900" x-text="activeDocument?.title"></h4>
+                                        <p class="mt-0.5 text-sm text-stone-500">{{ $resident->full_name }} · NIK {{ $resident->nik }}</p>
+                                    </div>
+                                    <button type="button" @click="activeDocument = null" class="grid h-9 w-9 cursor-pointer place-items-center rounded-xl bg-stone-100 text-stone-500 transition hover:bg-stone-200 hover:text-stone-700" aria-label="Tutup">
+                                        <x-icon name="close" class="h-4 w-4" />
+                                    </button>
+                                </header>
+                                <div class="space-y-4 px-6 py-5">
+                                    <div class="grid gap-3 sm:grid-cols-2">
+                                        <div class="rounded-2xl border border-stone-100 bg-stone-50/70 p-3.5">
+                                            <p class="text-xs font-bold uppercase tracking-wider text-stone-400">Status Kepemilikan</p>
+                                            <p class="mt-1 font-bold text-stone-900" x-text="activeDocument?.owned ? 'Dimiliki' : 'Belum ada'"></p>
+                                        </div>
+                                        <div class="rounded-2xl border border-stone-100 bg-stone-50/70 p-3.5">
+                                            <p class="text-xs font-bold uppercase tracking-wider text-stone-400">Nomor Dokumen</p>
+                                            <p class="mt-1 break-words font-mono text-sm font-semibold text-stone-900" x-text="activeDocument?.number || '-'"></p>
+                                        </div>
+                                        <div class="rounded-2xl border border-stone-100 bg-stone-50/70 p-3.5">
+                                            <p class="text-xs font-bold uppercase tracking-wider text-stone-400">Tanggal Terbit / Peristiwa</p>
+                                            <p class="mt-1 font-semibold text-stone-800" x-text="activeDocument?.date || '-'"></p>
+                                        </div>
+                                        <div class="rounded-2xl border border-stone-100 bg-stone-50/70 p-3.5">
+                                            <p class="text-xs font-bold uppercase tracking-wider text-stone-400">Tempat Terbit</p>
+                                            <p class="mt-1 font-semibold text-stone-800" x-text="activeDocument?.issued_place || '-'"></p>
+                                        </div>
+                                    </div>
+                                    <div class="rounded-2xl border border-stone-100 bg-stone-50/70 p-3.5">
+                                        <p class="text-xs font-bold uppercase tracking-wider text-stone-400">Sumber / Referensi Pencatatan</p>
+                                        <p class="mt-1 font-semibold text-stone-800" x-text="activeDocument?.source || '-'"></p>
+                                    </div>
+                                    <template x-if="activeDocument?.file_name">
+                                        <div class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-100 bg-emerald-50/60 p-4">
+                                            <div class="min-w-0">
+                                                <p class="text-xs font-bold uppercase tracking-wider text-emerald-700">Berkas Terunggah</p>
+                                                <p class="mt-0.5 truncate text-sm font-semibold text-stone-800" x-text="activeDocument.file_name"></p>
+                                            </div>
+                                            <template x-if="activeDocument?.download_url">
+                                                <a :href="activeDocument.download_url" class="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white transition hover:bg-emerald-700">
+                                                    Unduh Berkas
+                                                </a>
+                                            </template>
+                                        </div>
+                                    </template>
+                                </div>
+                                <footer class="flex flex-wrap items-center justify-between gap-3 border-t border-stone-100 bg-stone-50/60 px-6 py-4">
+                                    @if($canViewDocumentsPage)
+                                        <a href="{{ route('dashboard', ['page' => 'population_documents']) }}" class="text-xs font-bold text-emerald-700 hover:underline">
+                                            Kelola di Dokumen Penduduk
+                                        </a>
+                                    @else
+                                        <span></span>
+                                    @endif
+                                    <button type="button" @click="activeDocument = null" class="cursor-pointer rounded-xl bg-stone-900 px-4 py-2 text-xs font-bold text-white transition hover:bg-stone-800">
+                                        Tutup
+                                    </button>
+                                </footer>
+                            </div>
+                        </div>
+                    </div>
                 @elseif($detailTab === 'history')
                     <div>
                         <h3 class="text-lg font-bold text-stone-900">Riwayat Perubahan</h3>
@@ -655,32 +840,7 @@
                                 </span>
                             @endif
                         </div>
-                        <div class="mt-5 grid gap-3 sm:grid-cols-2">
-                            @forelse($familyMembers as $member)
-                                <article class="flex items-center gap-3 rounded-2xl border {{ $member->id === $resident->id ? 'border-emerald-200 bg-emerald-50/60' : 'border-stone-100 bg-white' }} p-4">
-                                    <span class="grid h-11 w-11 shrink-0 place-items-center rounded-2xl {{ $member->gender === 'MALE' ? 'bg-sky-50 text-sky-600' : 'bg-violet-50 text-violet-600' }} font-bold">
-                                        {{ str($member->full_name)->substr(0,1) }}
-                                    </span>
-                                    <div class="min-w-0 flex-1">
-                                        <div class="flex flex-wrap items-center gap-1.5">
-                                            <p class="truncate font-bold text-stone-800">{{ $member->full_name }}</p>
-                                            @if($member->id === $resident->id)
-                                                <span class="rounded-full bg-emerald-100 px-2 py-0.5 text-[0.6rem] font-bold text-emerald-700">Profil Ini</span>
-                                            @endif
-                                        </div>
-                                        <p class="mt-0.5 text-xs text-stone-400">
-                                            {{ $relationshipLabels[$member->family_relationship] ?? str($member->family_relationship)->headline() }} · {{ $member->birth_date ? $member->birth_date->age.' thn' : 'usia belum diisi' }}
-                                            @if($member->monthly_income)
-                                                <span class="text-emerald-700 font-semibold"> · Rp {{ number_format($member->monthly_income, 0, ',', '.') }}</span>
-                                            @endif
-                                        </p>
-                                        <p class="mt-0.5 truncate font-mono text-[0.68rem] text-stone-400">{{ $member->nik }}</p>
-                                    </div>
-                                </article>
-                            @empty
-                                <p class="col-span-2 text-center text-sm text-stone-400 py-4">Data anggota keluarga tidak ditemukan.</p>
-                            @endforelse
-                        </div>
+                        @include('livewire.partials.resident-family-members-grid')
                     </section>
                 </div>
 

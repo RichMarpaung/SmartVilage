@@ -67,7 +67,7 @@ class CitizenPortal extends Component
         return view('livewire.citizen-portal', [
             'account' => $user,
             'resident' => $resident,
-            'familyMembers' => $resident ? $resident->newQuery()->where('family_card_number', $resident->family_card_number)->where('verification_status', 'VERIFIED')->orderByRaw("CASE WHEN family_relationship = 'HEAD' THEN 0 ELSE 1 END")->orderBy('birth_date')->get() : collect(),
+            'familyMembers' => $resident ? $resident->newQuery()->where('family_card_number', $resident->family_card_number)->where('verification_status', 'VERIFIED')->orderByRaw("CASE family_relationship WHEN 'HEAD' THEN 0 WHEN 'HUSBAND' THEN 1 WHEN 'WIFE' THEN 2 WHEN 'CHILD' THEN 3 WHEN 'ADOPTED_CHILD' THEN 4 ELSE 5 END")->orderBy('birth_date')->get() : collect(),
             'profileCompletion' => $profileCompletion,
             'missingProfileFields' => $missingProfileFields,
             'profilePhotoUrl' => $resident?->photo_path ? route('residents.photo', $resident->uid) : null,
