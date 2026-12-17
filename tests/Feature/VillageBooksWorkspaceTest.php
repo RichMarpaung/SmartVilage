@@ -72,7 +72,7 @@ class VillageBooksWorkspaceTest extends TestCase
 
         Livewire::test(VillageBooksWorkspace::class)
             ->assertSee('13 Modul')
-            ->assertSee('46 Buku')
+            ->assertSee('48 Buku')
             ->call('openBook', 'administration_regulations')
             ->assertSet('activeBook', 'administration_regulations')
             ->assertSee('Semua Buku Desa')

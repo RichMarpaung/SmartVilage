@@ -20,7 +20,8 @@
     </style>
 </head>
 <body>
-    <h1>BUKU KEPUTUSAN KEPALA DESA</h1>
+    @include('partials.village-book-header')
+    <h1 style="text-align:center;margin:0 0 12px;">BUKU KEPUTUSAN KEPALA DESA</h1>
     <table>
         <colgroup>
             <col style="width:8%"><col style="width:20%"><col style="width:15%">

@@ -20,6 +20,7 @@
     </style>
 </head>
 <body>
+    @include('partials.village-book-header')
     <h1>BUKU TANAH KAS DESA</h1>
     <table>
         <colgroup>@foreach([3,5,6,4,3,4,4,4,4,4,5,3,3,3,4,4,3,3,3,3,6,6,7,6] as $width)<col style="width:{{ $width }}%">@endforeach</colgroup>

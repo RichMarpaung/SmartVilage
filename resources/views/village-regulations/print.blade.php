@@ -21,6 +21,7 @@
     </style>
 </head>
 <body>
+    @include('partials.village-book-header')
     <h1>BUKU PERATURAN DI DESA</h1>
     <div class="identity">
         DESA: {{ mb_strtoupper($village->name) }}<br>

@@ -2,6 +2,7 @@
 <html lang="id"><head><meta charset="utf-8"><title>{{ $titles[$report] }} {{ $village->name }} {{ $year }}</title><style>
 @page{margin:14mm}body{font-family:DejaVu Sans,sans-serif;color:#111;font-size:9px}h1,h2,p{margin:0;text-align:center}h1{font-size:15px}h2{font-size:12px;margin-top:4px}.meta{margin:12px 0;text-align:left}table{width:100%;border-collapse:collapse}thead{display:table-header-group}tr{page-break-inside:avoid}th,td{border:1px solid #222;padding:5px;vertical-align:top}th{background:#eee;text-align:center}.num{text-align:right;white-space:nowrap}.center{text-align:center}.sign{margin-top:28px;border:0}.sign td{border:0;text-align:center;width:50%}.space{height:45px}
 </style></head><body>
+@include('partials.village-book-header')
 <h1>{{ mb_strtoupper($titles[$report]) }}</h1><h2>PEMERINTAH DESA {{ mb_strtoupper($village->name) }}</h2><p>TAHUN ANGGARAN {{ $year }}</p>
 <p class="meta">Wilayah: {{ $village->district?->name }}, {{ $village->district?->regency?->name }}, {{ $village->district?->regency?->province?->name }}</p>
 @if(in_array($report,['apbdes','realisasi'],true))

@@ -20,6 +20,7 @@
     </style>
 </head>
 <body>
+    @include('partials.village-book-header')
     <h1>BUKU APARAT PEMERINTAH DESA</h1>
     <table>
         <colgroup><col style="width:4%"><col style="width:8%"><col style="width:6%"><col style="width:6%"><col style="width:6%"><col style="width:9%"><col style="width:6%"><col style="width:8%"><col style="width:8%"><col style="width:8%"><col style="width:12%"><col style="width:12%"><col style="width:7%"></colgroup>

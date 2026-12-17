@@ -37,6 +37,7 @@
     $familyLabels = ['HEAD' => 'KK', 'HUSBAND' => 'Suami', 'WIFE' => 'Ist', 'CHILD' => 'AK', 'ADOPTED_CHILD' => 'AA', 'DOMESTIC_HELPER' => 'Pemb', 'CHILD_IN_LAW' => 'Menantu', 'GRANDCHILD' => 'Cucu', 'PARENT' => 'Orang Tua', 'PARENT_IN_LAW' => 'Mertua', 'RELATIVE' => 'Famili', 'OTHER' => 'Lainnya'];
 @endphp
 @unless($book === 'induk')
+    @include('partials.village-book-header')
     <h1>{{ $title }}</h1>
     <p class="meta">DESA: {{ mb_strtoupper($village->name) }} &nbsp;&nbsp; KECAMATAN: {{ mb_strtoupper($village->district?->name ?? '-') }} &nbsp;&nbsp; KABUPATEN: {{ mb_strtoupper($village->district?->regency?->name ?? '-') }}</p>
 @endunless
@@ -50,6 +51,7 @@
     @endphp
     @foreach($households as $household)
     <section class="{{ $loop->last ? '' : 'book-page' }}">
+    @include('partials.village-book-header')
     <h1>{{ $title }}</h1>
     <p class="meta">DESA: {{ mb_strtoupper($village->name) }} &nbsp;&nbsp; KECAMATAN: {{ mb_strtoupper($village->district?->name ?? '-') }} &nbsp;&nbsp; KABUPATEN: {{ mb_strtoupper($village->district?->regency?->name ?? '-') }}</p>
     <p class="meta">NOMOR KK: {{ $household->first()?->family_card_number ?: '-' }}</p>

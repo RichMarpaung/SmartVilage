@@ -20,6 +20,7 @@
     </style>
 </head>
 <body>
+    @include('partials.village-book-header')
     <h1>BUKU INVENTARIS DAN KEKAYAAN DESA</h1>
     <table>
         <colgroup>

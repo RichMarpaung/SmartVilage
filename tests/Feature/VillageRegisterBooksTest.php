@@ -27,7 +27,7 @@ class VillageRegisterBooksTest extends TestCase
 
         $this->get('/buku-desa')
             ->assertOk()
-            ->assertSee('Buku RAB &amp; Kas Pembantu', false)
+            ->assertSee('Buku RAB, Kas Pembantu &amp; Aset', false)
             ->assertSee('Buku Administrasi Pembangunan')
             ->assertSee('Buku Administrasi BPD')
             ->assertSee('Register Pelayanan &amp; Operasional', false)
