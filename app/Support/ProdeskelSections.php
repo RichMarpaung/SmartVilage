@@ -23,38 +23,6 @@ class ProdeskelSections
      * }>
      */
     public const ITEMS = [
-        'prodeskel_development' => [
-            'label' => 'Perkembangan & Klasifikasi',
-            'path' => 'prodeskel/perkembangan-desa',
-            'icon' => 'chart',
-            'section' => 'PEMERINTAHAN',
-            'group' => 'prodeskel',
-            'group_label' => 'Prodeskel & Klasifikasi',
-            'group_icon' => 'chart',
-            'prodeskel_ref' => 'Prodeskel • Analisa Potensi & Tingkat Perkembangan',
-            'description' => 'Rekapitulasi perbandingan data tahun ini terhadap tahun lalu serta skoring klasifikasi desa (Swadaya, Swakarsa, Swasembada).',
-            'planned_items' => [
-                'Perbandingan perkembangan penduduk & ekonomi (Tahun Ini vs Tahun Lalu)',
-                'Skoring indeks potensi SDM, SDA, kelembagaan, dan prasarana',
-                'Penetapan tipologi & klasifikasi desa (Swadaya / Swakarsa / Swasembada)',
-            ],
-        ],
-        'prodeskel_governance_eval' => [
-            'label' => 'Pembinaan & Pengawasan',
-            'path' => 'prodeskel/pembinaan-pengawasan',
-            'icon' => 'shield',
-            'section' => 'PEMERINTAHAN',
-            'group' => 'prodeskel',
-            'group_label' => 'Prodeskel & Klasifikasi',
-            'group_icon' => 'chart',
-            'prodeskel_ref' => 'Prodeskel • Bab XIII Pemerintahan Desa/Kelurahan',
-            'description' => 'Pencatatan frekuensi pembinaan dan pengawasan dari Pemerintah Pusat, Provinsi, Kabupaten/Kota, dan Kecamatan serta evaluasi LPPD.',
-            'planned_items' => [
-                'Pembinaan & pengawasan Pemerintah Pusat, Provinsi, Kabupaten/Kota, dan Kecamatan',
-                'Evaluasi pertanggungjawaban Kepala Desa, LPMD, dan LPPD',
-                'Rekap kelengkapan buku administrasi pemerintahan versi Prodeskel',
-            ],
-        ],
         'prodeskel_plantation' => [
             'label' => 'Perkebunan',
             'path' => 'ekonomi/perkebunan',
@@ -85,19 +53,6 @@ class ProdeskelSections
                 'Populasi & pemilik ternak besar (sapi, kerbau, kuda), kecil (kambing, domba, babi), dan unggas',
                 'Produksi daging, telur, susu, kulit, dan hasil ikutan ternak',
                 'Ketersediaan lahan penggembalaan & pakan hijauan ternak',
-            ],
-        ],
-        'prodeskel_economy_pdrb' => [
-            'label' => 'PDRB & Pendapatan Desa',
-            'path' => 'ekonomi/pdrb-pendapatan',
-            'icon' => 'chart',
-            'section' => 'EKONOMI DESA',
-            'prodeskel_ref' => 'Prodeskel • Bab III–V Perkembangan Ekonomi & Lembaga Ekonomi',
-            'description' => 'Matriks Produk Domestik Desa/Kelurahan (nilai produksi & biaya produksi), pendapatan per kapita sektoral, serta lembaga ekonomi non-BUMDes.',
-            'planned_items' => [
-                'Nilai produksi & biaya produksi (bibit, pupuk, obat) per komoditas/sektor',
-                'Pendapatan per kapita sektoral dan pendapatan riil keluarga',
-                'Lembaga ekonomi non-BUMDes (koperasi, BPR, lembaga keuangan mikro, pasar)',
             ],
         ],
         'prodeskel_forestry_mining' => [

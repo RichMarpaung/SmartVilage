@@ -1952,7 +1952,6 @@ class Dashboard extends Component
                 ...($population ? [$population] : []),
                 ...($this->canViewPublicServices() ? [$this->publicServiceMenu()] : []),
                 ...($finance ? [$finance] : []),
-                ...($includeProdeskel ? ProdeskelSections::menusForSection('PEMERINTAHAN') : []),
                 ...($this->hasPermission('bumdes.view') ? [$this->bumdesMenu()] : []),
                 ...($this->hasPermission('pertanian.view') ? [$this->agricultureMenu()] : []),
                 ...($this->hasPermission('perikanan.view') ? [$this->fisheryMenu()] : []),

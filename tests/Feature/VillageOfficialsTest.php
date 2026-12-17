@@ -185,6 +185,91 @@ class VillageOfficialsTest extends TestCase
         Livewire::test(Dashboard::class)->assertDontSee('Struktur Organisasi');
     }
 
+    public function test_official_photo_upload_and_bpd_hierarchy_chart(): void
+    {
+        \Illuminate\Support\Facades\Storage::fake('local');
+
+        $operator = $this->activate('operator_desa');
+        $ketuaPos = Position::query()->where('code', 'ketua_bpd')->firstOrFail();
+        $wakilPos = Position::query()->where('code', 'wakil_ketua_bpd')->firstOrFail();
+        $anggotaPos = Position::query()->where('code', 'anggota_bpd')->firstOrFail();
+
+        $photo = \Illuminate\Http\UploadedFile::fake()->image('ketua-bpd.jpg', 200, 200);
+
+        Livewire::test(VillageOfficials::class, ['mode' => 'register', 'scopeTab' => 'bpd'])
+            ->call('openCreate')
+            ->set('form.source_type', 'EXTERNAL')
+            ->set('form.position_id', $ketuaPos->id)
+            ->set('form.official_name', 'H. Ketua BPD Uji')
+            ->set('form.gender', 'MALE')
+            ->set('form.external_reason', 'Pengurus BPD Desa')
+            ->set('form.appointment_decision_number', 'SK/BPD/01/2026')
+            ->set('form.appointment_decision_date', '2026-01-10')
+            ->set('form.started_at', '2026-01-10')
+            ->set('photo', $photo)
+            ->call('save')
+            ->assertHasNoErrors();
+
+        $ketua = VillageOfficialAssignment::query()->where('official_name', 'H. Ketua BPD Uji')->firstOrFail();
+        $this->assertNotNull($ketua->photo_path);
+        \Illuminate\Support\Facades\Storage::disk('local')->assertExists($ketua->photo_path);
+
+        $this->get(route('village-officials.photo', $ketua->uid))->assertOk();
+
+        $wakil = $this->createAssignment($operator, Resident::query()->where('village_id', $operator->scope_id)->firstOrFail(), $wakilPos);
+        $wakil->update(['official_name' => 'Wakil Ketua BPD Uji']);
+
+        $anggota = $this->createAssignment($operator, Resident::query()->where('village_id', $operator->scope_id)->firstOrFail(), $anggotaPos);
+        $anggota->update(['official_name' => 'Anggota BPD Uji']);
+
+        Livewire::test(VillageOfficials::class, ['mode' => 'register', 'scopeTab' => 'bpd'])
+            ->assertSee('Bagan Hirarki BPD')
+            ->assertSeeInOrder([
+                'H. Ketua BPD Uji',
+                'Wakil Ketua BPD Uji',
+                'Anggota BPD Uji',
+            ]);
+    }
+
+    public function test_official_and_bpd_can_upload_and_view_sk_documents(): void
+    {
+        \Illuminate\Support\Facades\Storage::fake('local');
+
+        $this->activate('operator_desa');
+        $kasiPos = Position::query()->where('code', 'kasi_kesejahteraan')->firstOrFail();
+        $appointmentPdf = \Illuminate\Http\UploadedFile::fake()->create('sk-pengangkatan.pdf', 200, 'application/pdf');
+        $dismissalPdf = \Illuminate\Http\UploadedFile::fake()->create('sk-pemberhentian.pdf', 150, 'application/pdf');
+
+        Livewire::test(VillageOfficials::class, ['mode' => 'register', 'scopeTab' => 'officials'])
+            ->call('openCreate')
+            ->set('form.source_type', 'EXTERNAL')
+            ->set('form.position_id', $kasiPos->id)
+            ->set('form.official_name', 'Pejabat Dengan SK PDF')
+            ->set('form.gender', 'FEMALE')
+            ->set('form.external_reason', 'Penugasan Kecamatan')
+            ->set('form.appointment_decision_number', 'SK/PDF/01/2026')
+            ->set('form.appointment_decision_date', '2026-01-15')
+            ->set('form.started_at', '2026-01-15')
+            ->set('form.dismissal_decision_number', 'SK/HENTI/01/2026')
+            ->set('form.dismissal_decision_date', '2026-12-01')
+            ->set('form.ended_at', '2026-12-01')
+            ->set('appointmentDocument', $appointmentPdf)
+            ->set('dismissalDocument', $dismissalPdf)
+            ->call('save')
+            ->assertHasNoErrors()
+            ->assertSee('Lihat / Unduh SK Pengangkatan')
+            ->assertSee('Lihat / Unduh SK Pemberhentian');
+
+        $assignment = VillageOfficialAssignment::query()->where('official_name', 'Pejabat Dengan SK PDF')->firstOrFail();
+        $this->assertNotNull($assignment->appointment_document_path);
+        $this->assertNotNull($assignment->dismissal_document_path);
+        \Illuminate\Support\Facades\Storage::disk('local')->assertExists($assignment->appointment_document_path);
+        \Illuminate\Support\Facades\Storage::disk('local')->assertExists($assignment->dismissal_document_path);
+
+        $this->get(route('village-officials.sk-document', ['uid' => $assignment->uid, 'type' => 'appointment']))->assertOk();
+        $this->get(route('village-officials.sk-document', ['uid' => $assignment->uid, 'type' => 'dismissal']))->assertOk();
+    }
+
     private function createAssignment(User $actor, Resident $resident, Position $position): VillageOfficialAssignment
     {
         return VillageOfficialAssignment::query()->create([

@@ -501,6 +501,7 @@
                 </div>
                 <button type="button" @click="closeAll()" aria-label="Tutup" class="grid h-8 w-8 place-items-center rounded-lg text-lg text-stone-400 hover:bg-stone-100 hover:text-stone-700">&times;</button>
             </div>
+<<<<<<< HEAD
             <div class="max-h-[75vh] overflow-y-auto p-6 space-y-4">
                 <div class="grid gap-4 sm:grid-cols-2 text-sm">
                     <div><p class="text-xs font-bold uppercase text-stone-400">Desa</p><p class="mt-1 font-semibold text-stone-800" x-text="detail.village_name"></p></div>
@@ -521,6 +522,30 @@
                     </div>
                     <div x-ref="detailMap" wire:ignore class="h-52 w-full bg-stone-100"></div>
                 </div>
+=======
+            <div class="grid gap-4 p-6 sm:grid-cols-2 text-sm">
+                <div><p class="text-xs font-bold uppercase text-stone-400">Desa</p><p class="mt-1 font-semibold text-stone-800" x-text="detail.village_name"></p></div>
+                <div><p class="text-xs font-bold uppercase text-stone-400">NPSN / Kode</p><p class="mt-1 font-semibold text-stone-800" x-text="detail.npsn_or_code || '—'"></p></div>
+                <div><p class="text-xs font-bold uppercase text-stone-400">Akreditasi / Status</p><p class="mt-1 font-semibold text-emerald-700" x-text="detail.accreditation_label"></p></div>
+                <div><p class="text-xs font-bold uppercase text-stone-400">Kepemilikan</p><p class="mt-1 font-semibold text-stone-800" x-text="detail.ownership_label"></p></div>
+                <div><p class="text-xs font-bold uppercase text-stone-400">Tenaga Pengajar</p><p class="mt-1 font-semibold text-stone-800" x-text="(detail.teacher_count ?? 0) + ' guru'"></p></div>
+                <div><p class="text-xs font-bold uppercase text-stone-400">Peserta Didik</p><p class="mt-1 font-semibold text-stone-800" x-text="(detail.student_count ?? 0) + ' siswa'"></p></div>
+                <div><p class="text-xs font-bold uppercase text-stone-400">Ruang Kelas &amp; Kondisi</p><p class="mt-1 font-semibold text-stone-800" x-text="(detail.classroom_count ?? 0) + ' ruang (' + (detail.condition_label || '') + ')'"></p></div>
+                <div><p class="text-xs font-bold uppercase text-stone-400">Koordinat GIS</p><p class="mt-1 font-semibold text-stone-800" x-text="(detail.latitude && detail.longitude) ? (detail.latitude + ', ' + detail.longitude) : 'Belum dipasang'"></p></div>
+                <template x-if="detailOpen && detail.latitude && detail.longitude">
+                    <div class="sm:col-span-2">
+                        <p class="mb-1.5 text-xs font-bold uppercase text-stone-400">Lokasi pada Peta GIS</p>
+                        <div
+                            x-data="leafletCoordinatePicker({ ...{{ \Illuminate\Support\Js::from(array_merge($mapPickerOptions, ['editable' => false])) }}, latitude: detail.latitude, longitude: detail.longitude })"
+                            class="overflow-hidden rounded-2xl border border-stone-200"
+                        >
+                            <div x-ref="map" wire:ignore class="relative z-0 h-52 w-full bg-stone-100"></div>
+                        </div>
+                    </div>
+                </template>
+                <div class="sm:col-span-2"><p class="text-xs font-bold uppercase text-stone-400">Alamat / Dusun</p><p class="mt-1 text-stone-700" x-text="(detail.address || '—') + ' (' + (detail.hamlet_name || 'Desa') + ')'"></p></div>
+                <div class="sm:col-span-2"><p class="text-xs font-bold uppercase text-stone-400">Keterangan</p><p class="mt-1 text-stone-700" x-text="detail.notes || 'Tidak ada keterangan tambahan.'"></p></div>
+>>>>>>> f1e6b785b51cf7ab353959d3c572f79b30eb6ce0
             </div>
             <div class="flex justify-end gap-2 border-t border-stone-100 px-6 py-3">
                 @if($canManage)
@@ -641,6 +666,7 @@
                         <x-input x-model="form.address" placeholder="Contoh: Jl. Poros Tobadak Km. 3" />
                     </label>
 
+<<<<<<< HEAD
                     <div class="sm:col-span-2 space-y-2 rounded-2xl border border-stone-200 bg-stone-50/70 p-3.5">
                         <div class="flex flex-wrap items-center justify-between gap-2">
                             <div>
@@ -663,6 +689,36 @@
                         </div>
                         <div x-ref="formMap" wire:ignore class="h-48 w-full rounded-xl border border-stone-200 bg-stone-100"></div>
                     </div>
+=======
+                    <div class="sm:col-span-2">
+                        <span class="mb-1.5 block text-xs font-bold uppercase tracking-wide text-stone-500">Titik Lokasi Peta GIS (Opsional)</span>
+                        <p class="mb-2 text-xs text-stone-500">Klik peta atau geser penanda untuk mengisi koordinat Latitude dan Longitude secara otomatis.</p>
+                        <template x-if="formOpen">
+                            <div
+                                x-data="leafletCoordinatePicker({ ...{{ \Illuminate\Support\Js::from($mapPickerOptions) }}, latitude: form.latitude, longitude: form.longitude })"
+                                x-init="
+                                    $watch('latitude', value => { if (form.latitude !== value) form.latitude = value; });
+                                    $watch('longitude', value => { if (form.longitude !== value) form.longitude = value; });
+                                    $watch('form.latitude', value => { if (latitude !== value) latitude = value; });
+                                    $watch('form.longitude', value => { if (longitude !== value) longitude = value; });
+                                "
+                                class="overflow-hidden rounded-2xl border border-stone-200"
+                            >
+                                <div x-ref="map" wire:ignore class="relative z-0 h-64 w-full bg-stone-100"></div>
+                            </div>
+                        </template>
+                    </div>
+
+                    <label class="block">
+                        <span class="mb-1.5 block text-xs font-bold uppercase tracking-wide text-stone-500">Latitude GIS (Opsional)</span>
+                        <x-input type="number" step="0.0000001" x-model="form.latitude" placeholder="-2.1480000" />
+                    </label>
+
+                    <label class="block">
+                        <span class="mb-1.5 block text-xs font-bold uppercase tracking-wide text-stone-500">Longitude GIS (Opsional)</span>
+                        <x-input type="number" step="0.0000001" x-model="form.longitude" placeholder="119.3400000" />
+                    </label>
+>>>>>>> f1e6b785b51cf7ab353959d3c572f79b30eb6ce0
 
                     <label class="block sm:col-span-2">
                         <span class="mb-1.5 block text-xs font-bold uppercase tracking-wide text-stone-500">Catatan</span>

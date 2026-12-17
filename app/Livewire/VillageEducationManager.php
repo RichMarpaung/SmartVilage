@@ -440,6 +440,7 @@ class VillageEducationManager extends Component
             ? Hamlet::whereIn('village_id', $dropdownVillageIds)->where('is_active', true)->orderBy('name')->get(['id', 'village_id', 'name'])
             : collect();
 
+<<<<<<< HEAD
         $centerVillage = $activeVillageId
             ? Village::find($activeVillageId, ['id', 'latitude', 'longitude'])
             : ($villages->first()?->id ? Village::find($villages->first()->id, ['id', 'latitude', 'longitude']) : null);
@@ -487,6 +488,9 @@ class VillageEducationManager extends Component
                 }
             }
         }
+=======
+        $mapVillageId = $activeVillageId ?: ($villages->first()?->id ? (int) $villages->first()->id : null);
+>>>>>>> f1e6b785b51cf7ab353959d3c572f79b30eb6ce0
 
         return view('livewire.village-education-manager', [
             'records' => $records,
@@ -506,6 +510,7 @@ class VillageEducationManager extends Component
             'selectedResidentPreview' => $selectedResidentPreview,
             'canManage' => $canManage,
             'requiresVillageFilter' => $requiresVillageFilter,
+            'mapPickerOptions' => \App\Support\MapConfiguration::options($this->actor(), $mapVillageId, null, ['editable' => true, 'selectionZoom' => 16]),
         ]);
     }
 
