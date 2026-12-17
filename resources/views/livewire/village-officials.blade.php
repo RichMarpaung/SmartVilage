@@ -48,7 +48,11 @@
                             @forelse($kades as $account)
                                 @if(!empty($account['assignment_uid']))
                                     <button type="button" wire:click="showDetail('{{ $account['assignment_uid'] }}')" class="group flex min-w-[16rem] cursor-pointer items-center gap-3 rounded-2xl border-2 border-emerald-500 bg-white px-5 py-4 text-left shadow-md shadow-emerald-950/5 transition hover:-translate-y-0.5 hover:border-emerald-600 hover:shadow-lg">
-                                        <span class="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-emerald-600 text-base font-black text-white">{{ str($account['name'])->substr(0, 1)->upper() }}</span>
+                                        @if(!empty($account['photo_url']))
+                                            <img src="{{ $account['photo_url'] }}" alt="Foto {{ $account['official_name'] ?: $account['name'] }}" class="h-12 w-12 shrink-0 rounded-2xl object-cover ring-2 ring-emerald-500/30">
+                                        @else
+                                            <span class="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-emerald-600 text-base font-black text-white">{{ str($account['name'])->substr(0, 1)->upper() }}</span>
+                                        @endif
                                         <span class="min-w-0 flex-1">
                                             <span class="block truncate text-sm font-bold text-stone-900 group-hover:text-emerald-800">{{ $account['official_name'] ?: $account['name'] }}</span>
                                             @if(!empty($account['official_name']) && $account['official_name'] !== $account['name'])<span class="sr-only">{{ $account['name'] }}</span>@endif
@@ -58,7 +62,11 @@
                                     </button>
                                 @else
                                     <article class="flex min-w-[16rem] items-center gap-3 rounded-2xl border-2 border-emerald-500 bg-white px-5 py-4 shadow-md shadow-emerald-950/5">
-                                        <span class="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-emerald-600 text-base font-black text-white">{{ str($account['name'])->substr(0, 1)->upper() }}</span>
+                                        @if(!empty($account['photo_url']))
+                                            <img src="{{ $account['photo_url'] }}" alt="Foto {{ $account['name'] }}" class="h-12 w-12 shrink-0 rounded-2xl object-cover ring-2 ring-emerald-500/30">
+                                        @else
+                                            <span class="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-emerald-600 text-base font-black text-white">{{ str($account['name'])->substr(0, 1)->upper() }}</span>
+                                        @endif
                                         <span class="min-w-0">
                                             <span class="block truncate text-sm font-bold text-stone-900">{{ $account['name'] }}</span>
                                             <span class="mt-0.5 block truncate text-xs font-bold text-emerald-700">{{ $account['position'] }}</span>
@@ -78,7 +86,11 @@
                             @forelse($sekdes as $account)
                                 @if(!empty($account['assignment_uid']))
                                     <button type="button" wire:click="showDetail('{{ $account['assignment_uid'] }}')" class="group flex min-w-[15rem] cursor-pointer items-center gap-3 rounded-2xl border border-emerald-300 bg-white px-4 py-3.5 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-emerald-500 hover:shadow-md">
-                                        <span class="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-emerald-100 text-sm font-black text-emerald-800">{{ str($account['name'])->substr(0, 1)->upper() }}</span>
+                                        @if(!empty($account['photo_url']))
+                                            <img src="{{ $account['photo_url'] }}" alt="Foto {{ $account['official_name'] ?: $account['name'] }}" class="h-10 w-10 shrink-0 rounded-xl object-cover ring-1 ring-emerald-300">
+                                        @else
+                                            <span class="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-emerald-100 text-sm font-black text-emerald-800">{{ str($account['name'])->substr(0, 1)->upper() }}</span>
+                                        @endif
                                         <span class="min-w-0 flex-1">
                                             <span class="block truncate text-sm font-bold text-stone-900 group-hover:text-emerald-800">{{ $account['official_name'] ?: $account['name'] }}</span>
                                             @if(!empty($account['official_name']) && $account['official_name'] !== $account['name'])<span class="sr-only">{{ $account['name'] }}</span>@endif
@@ -88,7 +100,11 @@
                                     </button>
                                 @else
                                     <article class="flex min-w-[15rem] items-center gap-3 rounded-2xl border border-emerald-300 bg-white px-4 py-3.5 shadow-sm">
-                                        <span class="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-emerald-100 text-sm font-black text-emerald-800">{{ str($account['name'])->substr(0, 1)->upper() }}</span>
+                                        @if(!empty($account['photo_url']))
+                                            <img src="{{ $account['photo_url'] }}" alt="Foto {{ $account['name'] }}" class="h-10 w-10 shrink-0 rounded-xl object-cover ring-1 ring-emerald-300">
+                                        @else
+                                            <span class="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-emerald-100 text-sm font-black text-emerald-800">{{ str($account['name'])->substr(0, 1)->upper() }}</span>
+                                        @endif
                                         <span class="min-w-0">
                                             <span class="block truncate text-sm font-bold text-stone-900">{{ $account['name'] }}</span>
                                             <span class="mt-0.5 block truncate text-xs font-semibold text-emerald-700">{{ $account['position'] }}</span>
@@ -101,25 +117,36 @@
                         </div>
                         @if($kaurs->isNotEmpty() || $kasis->isNotEmpty())
                             <div class="h-6 w-0.5 bg-emerald-300"></div>
-                            <div class="h-0.5 w-3/4 max-w-2xl bg-emerald-200"></div>
+                            <div class="hidden w-full max-w-3xl lg:grid lg:grid-cols-2">
+                                <div class="flex flex-col items-end"><div class="h-0.5 w-1/2 bg-emerald-300"></div><div class="mr-[calc(50%-1px)] h-5 w-0.5 bg-emerald-300"></div></div>
+                                <div class="flex flex-col items-start"><div class="h-0.5 w-1/2 bg-emerald-300"></div><div class="ml-[calc(50%-1px)] h-5 w-0.5 bg-emerald-300"></div></div>
+                            </div>
                         @endif
                     </div>
 
                     {{-- Level 3: Kaur (Sekretariat) & Kasi (Pelaksana Teknis) --}}
                     @if($kaurs->isNotEmpty() || $kasis->isNotEmpty())
-                        <div class="grid gap-6 pt-3 lg:grid-cols-2">
+                        <div class="grid gap-6 lg:grid-cols-2">
                             <div class="rounded-2xl border border-stone-200/80 bg-white/80 p-4">
                                 <p class="mb-3 text-xs font-bold uppercase tracking-[0.12em] text-stone-500">Sekretariat Desa (Kaur)</p>
                                 <div class="grid gap-2.5 sm:grid-cols-2">
                                     @forelse($kaurs as $account)
                                         @if(!empty($account['assignment_uid']))
                                             <button type="button" wire:click="showDetail('{{ $account['assignment_uid'] }}')" class="group flex cursor-pointer items-center gap-3 rounded-xl border border-stone-100 bg-white p-3 text-left shadow-sm transition hover:border-emerald-300 hover:bg-emerald-50/40">
-                                                <span class="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-emerald-50 text-xs font-black text-emerald-700">{{ str($account['name'])->substr(0, 1)->upper() }}</span>
+                                                @if(!empty($account['photo_url']))
+                                                    <img src="{{ $account['photo_url'] }}" alt="Foto {{ $account['official_name'] ?: $account['name'] }}" class="h-9 w-9 shrink-0 rounded-xl object-cover ring-1 ring-emerald-200">
+                                                @else
+                                                    <span class="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-emerald-50 text-xs font-black text-emerald-700">{{ str($account['name'])->substr(0, 1)->upper() }}</span>
+                                                @endif
                                                 <span class="min-w-0 flex-1"><span class="block truncate text-xs font-bold text-stone-900 group-hover:text-emerald-800">{{ $account['official_name'] ?: $account['name'] }}</span>@if(!empty($account['official_name']) && $account['official_name'] !== $account['name'])<span class="sr-only">{{ $account['name'] }}</span>@endif<span class="block truncate text-[0.7rem] font-semibold text-emerald-700">{{ $account['position'] }}</span></span>
                                             </button>
                                         @else
                                             <article class="flex items-center gap-3 rounded-xl border border-stone-100 bg-white p-3 shadow-sm">
-                                                <span class="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-emerald-50 text-xs font-black text-emerald-700">{{ str($account['name'])->substr(0, 1)->upper() }}</span>
+                                                @if(!empty($account['photo_url']))
+                                                    <img src="{{ $account['photo_url'] }}" alt="Foto {{ $account['name'] }}" class="h-9 w-9 shrink-0 rounded-xl object-cover ring-1 ring-emerald-200">
+                                                @else
+                                                    <span class="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-emerald-50 text-xs font-black text-emerald-700">{{ str($account['name'])->substr(0, 1)->upper() }}</span>
+                                                @endif
                                                 <span class="min-w-0"><span class="block truncate text-xs font-bold text-stone-900">{{ $account['name'] }}</span><span class="block truncate text-[0.7rem] font-semibold text-emerald-700">{{ $account['position'] }}</span></span>
                                             </article>
                                         @endif
@@ -134,12 +161,20 @@
                                     @forelse($kasis as $account)
                                         @if(!empty($account['assignment_uid']))
                                             <button type="button" wire:click="showDetail('{{ $account['assignment_uid'] }}')" class="group flex cursor-pointer items-center gap-3 rounded-xl border border-stone-100 bg-white p-3 text-left shadow-sm transition hover:border-sky-300 hover:bg-sky-50/40">
-                                                <span class="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-sky-50 text-xs font-black text-sky-700">{{ str($account['name'])->substr(0, 1)->upper() }}</span>
+                                                @if(!empty($account['photo_url']))
+                                                    <img src="{{ $account['photo_url'] }}" alt="Foto {{ $account['official_name'] ?: $account['name'] }}" class="h-9 w-9 shrink-0 rounded-xl object-cover ring-1 ring-sky-200">
+                                                @else
+                                                    <span class="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-sky-50 text-xs font-black text-sky-700">{{ str($account['name'])->substr(0, 1)->upper() }}</span>
+                                                @endif
                                                 <span class="min-w-0 flex-1"><span class="block truncate text-xs font-bold text-stone-900 group-hover:text-sky-800">{{ $account['official_name'] ?: $account['name'] }}</span>@if(!empty($account['official_name']) && $account['official_name'] !== $account['name'])<span class="sr-only">{{ $account['name'] }}</span>@endif<span class="block truncate text-[0.7rem] font-semibold text-sky-700">{{ $account['position'] }}</span></span>
                                             </button>
                                         @else
                                             <article class="flex items-center gap-3 rounded-xl border border-stone-100 bg-white p-3 shadow-sm">
-                                                <span class="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-sky-50 text-xs font-black text-sky-700">{{ str($account['name'])->substr(0, 1)->upper() }}</span>
+                                                @if(!empty($account['photo_url']))
+                                                    <img src="{{ $account['photo_url'] }}" alt="Foto {{ $account['name'] }}" class="h-9 w-9 shrink-0 rounded-xl object-cover ring-1 ring-sky-200">
+                                                @else
+                                                    <span class="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-sky-50 text-xs font-black text-sky-700">{{ str($account['name'])->substr(0, 1)->upper() }}</span>
+                                                @endif
                                                 <span class="min-w-0"><span class="block truncate text-xs font-bold text-stone-900">{{ $account['name'] }}</span><span class="block truncate text-[0.7rem] font-semibold text-sky-700">{{ $account['position'] }}</span></span>
                                             </article>
                                         @endif
@@ -153,19 +188,28 @@
 
                     {{-- Level 4: Unsur Kewilayahan & Operasional --}}
                     @if($others->isNotEmpty())
-                        <div class="pt-4">
-                            <div class="rounded-2xl border border-stone-200/80 bg-white/80 p-4">
+                        <div class="flex flex-col items-center">
+                            <div class="h-6 w-0.5 bg-emerald-300"></div>
+                            <div class="w-full rounded-2xl border border-stone-200/80 bg-white/80 p-4">
                                 <p class="mb-3 text-xs font-bold uppercase tracking-[0.12em] text-stone-500">Unsur Kewilayahan &amp; Operasional</p>
                                 <div class="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
                                     @foreach($others as $account)
                                         @if(!empty($account['assignment_uid']))
                                             <button type="button" wire:click="showDetail('{{ $account['assignment_uid'] }}')" class="group flex cursor-pointer items-center gap-3 rounded-xl border border-stone-100 bg-white p-3 text-left shadow-sm transition hover:border-amber-300 hover:bg-amber-50/40">
-                                                <span class="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-amber-50 text-xs font-black text-amber-700">{{ str($account['name'])->substr(0, 1)->upper() }}</span>
+                                                @if(!empty($account['photo_url']))
+                                                    <img src="{{ $account['photo_url'] }}" alt="Foto {{ $account['official_name'] ?: $account['name'] }}" class="h-9 w-9 shrink-0 rounded-xl object-cover ring-1 ring-amber-200">
+                                                @else
+                                                    <span class="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-amber-50 text-xs font-black text-amber-700">{{ str($account['name'])->substr(0, 1)->upper() }}</span>
+                                                @endif
                                                 <span class="min-w-0 flex-1"><span class="block truncate text-xs font-bold text-stone-900 group-hover:text-amber-800">{{ $account['official_name'] ?: $account['name'] }}</span>@if(!empty($account['official_name']) && $account['official_name'] !== $account['name'])<span class="sr-only">{{ $account['name'] }}</span>@endif<span class="block truncate text-[0.7rem] font-semibold text-amber-700">{{ $account['position'] }}</span></span>
                                             </button>
                                         @else
                                             <article class="flex items-center gap-3 rounded-xl border border-stone-100 bg-white p-3 shadow-sm">
-                                                <span class="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-amber-50 text-xs font-black text-amber-700">{{ str($account['name'])->substr(0, 1)->upper() }}</span>
+                                                @if(!empty($account['photo_url']))
+                                                    <img src="{{ $account['photo_url'] }}" alt="Foto {{ $account['name'] }}" class="h-9 w-9 shrink-0 rounded-xl object-cover ring-1 ring-amber-200">
+                                                @else
+                                                    <span class="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-amber-50 text-xs font-black text-amber-700">{{ str($account['name'])->substr(0, 1)->upper() }}</span>
+                                                @endif
                                                 <span class="min-w-0"><span class="block truncate text-xs font-bold text-stone-900">{{ $account['name'] }}</span><span class="block truncate text-[0.7rem] font-semibold text-amber-700">{{ $account['position'] }}</span></span>
                                             </article>
                                         @endif
@@ -178,6 +222,140 @@
             </div>
         @endif
 
+        @if($mode === 'register' && $scopeTab === 'bpd' && $registerVillageId)
+            <div class="border-t border-stone-100 bg-stone-50/40 p-5 sm:p-8">
+                <div class="mb-4 flex items-center justify-between">
+                    <div>
+                        <p class="text-[0.65rem] font-bold uppercase tracking-[0.14em] text-indigo-700">Bagan Hirarki BPD</p>
+                        <h3 class="text-base font-bold text-stone-900">Struktur Organisasi Badan Permusyawaratan Desa</h3>
+                    </div>
+                </div>
+                <div class="flex flex-col items-center">
+                    {{-- Level 1: Ketua BPD --}}
+                    <div class="flex flex-wrap justify-center gap-3">
+                        @forelse($bpdHierarchy['ketua'] as $member)
+                            <button type="button" wire:click="showDetail('{{ $member['uid'] }}')" class="group flex min-w-[16rem] cursor-pointer items-center gap-3 rounded-2xl border-2 border-indigo-500 bg-white px-5 py-4 text-left shadow-md shadow-indigo-950/5 transition hover:-translate-y-0.5 hover:border-indigo-600 hover:shadow-lg">
+                                @if(!empty($member['photo_url']))
+                                    <img src="{{ $member['photo_url'] }}" alt="Foto {{ $member['name'] }}" class="h-12 w-12 shrink-0 rounded-2xl object-cover ring-2 ring-indigo-500/30">
+                                @else
+                                    <span class="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-indigo-600 text-base font-black text-white">{{ str($member['name'])->substr(0, 1)->upper() }}</span>
+                                @endif
+                                <span class="min-w-0 flex-1">
+                                    <span class="block truncate text-sm font-bold text-stone-900 group-hover:text-indigo-800">{{ $member['name'] }}</span>
+                                    <span class="mt-0.5 block truncate text-xs font-bold text-indigo-700">{{ $member['position'] }}</span>
+                                    <span class="mt-0.5 block text-[0.65rem] font-semibold text-stone-400 group-hover:text-indigo-600">Klik untuk lihat info →</span>
+                                </span>
+                            </button>
+                        @empty
+                            <article class="rounded-2xl border border-dashed border-stone-300 bg-white px-5 py-3 text-xs font-semibold text-stone-400">Ketua BPD belum ditetapkan</article>
+                        @endforelse
+                    </div>
+
+                    <div class="h-6 w-0.5 bg-indigo-300"></div>
+                    @if(count($bpdHierarchy['pimpinan']) > 1)
+                        <div class="hidden w-full max-w-xl sm:grid sm:grid-cols-2">
+                            <div class="flex flex-col items-end"><div class="h-0.5 w-1/2 bg-indigo-300"></div><div class="mr-[calc(50%-1px)] h-4 w-0.5 bg-indigo-300"></div></div>
+                            <div class="flex flex-col items-start"><div class="h-0.5 w-1/2 bg-indigo-300"></div><div class="ml-[calc(50%-1px)] h-4 w-0.5 bg-indigo-300"></div></div>
+                        </div>
+                    @endif
+                    {{-- Level 2: Wakil Ketua & Sekretaris BPD --}}
+                    <div class="flex flex-wrap justify-center gap-4">
+                        @forelse($bpdHierarchy['pimpinan'] as $member)
+                            <button type="button" wire:click="showDetail('{{ $member['uid'] }}')" class="group flex min-w-[14rem] cursor-pointer items-center gap-3 rounded-2xl border border-indigo-300 bg-white px-4 py-3.5 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-indigo-500 hover:shadow-md">
+                                @if(!empty($member['photo_url']))
+                                    <img src="{{ $member['photo_url'] }}" alt="Foto {{ $member['name'] }}" class="h-10 w-10 shrink-0 rounded-xl object-cover ring-1 ring-indigo-300">
+                                @else
+                                    <span class="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-indigo-100 text-sm font-black text-indigo-800">{{ str($member['name'])->substr(0, 1)->upper() }}</span>
+                                @endif
+                                <span class="min-w-0 flex-1">
+                                    <span class="block truncate text-sm font-bold text-stone-900 group-hover:text-indigo-800">{{ $member['name'] }}</span>
+                                    <span class="mt-0.5 block truncate text-xs font-semibold text-indigo-700">{{ $member['position'] }}</span>
+                                </span>
+                            </button>
+                        @empty
+                            <article class="rounded-2xl border border-dashed border-stone-300 bg-white px-4 py-3 text-xs font-semibold text-stone-400">Wakil Ketua &amp; Sekretaris BPD belum ditetapkan</article>
+                        @endforelse
+                    </div>
+
+                    <div class="h-6 w-0.5 bg-indigo-300"></div>
+                    <div class="hidden w-full max-w-3xl lg:grid lg:grid-cols-2">
+                        <div class="flex flex-col items-end"><div class="h-0.5 w-1/2 bg-indigo-300"></div><div class="mr-[calc(50%-1px)] h-5 w-0.5 bg-indigo-300"></div></div>
+                        <div class="flex flex-col items-start"><div class="h-0.5 w-1/2 bg-indigo-300"></div><div class="ml-[calc(50%-1px)] h-5 w-0.5 bg-indigo-300"></div></div>
+                    </div>
+
+                    {{-- Level 3: Bidang-Bidang BPD (Kepala Bidang & Anggota Bidang) --}}
+                    <div class="grid w-full gap-6 lg:grid-cols-2">
+                        @foreach($bpdHierarchy['divisions'] as $division)
+                            <div class="flex flex-col items-center rounded-2xl border border-indigo-200/80 bg-white/85 p-4">
+                                <p class="mb-3 text-center text-xs font-bold uppercase tracking-[0.12em] text-indigo-700">{{ $division['title'] }}</p>
+
+                                {{-- Kepala Bidang --}}
+                                <div class="flex w-full flex-col items-center">
+                                    @forelse($division['head'] as $head)
+                                        <button type="button" wire:click="showDetail('{{ $head['uid'] }}')" class="group flex w-full max-w-sm cursor-pointer items-center gap-3 rounded-xl border border-indigo-300 bg-indigo-50/40 p-3 text-left shadow-sm transition hover:border-indigo-500 hover:bg-indigo-50">
+                                            @if(!empty($head['photo_url']))
+                                                <img src="{{ $head['photo_url'] }}" alt="Foto {{ $head['name'] }}" class="h-10 w-10 shrink-0 rounded-xl object-cover ring-1 ring-indigo-300">
+                                            @else
+                                                <span class="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-indigo-600 text-xs font-black text-white">{{ str($head['name'])->substr(0, 1)->upper() }}</span>
+                                            @endif
+                                            <span class="min-w-0 flex-1">
+                                                <span class="block truncate text-xs font-bold text-stone-900 group-hover:text-indigo-800">{{ $head['name'] }}</span>
+                                                <span class="block truncate text-[0.7rem] font-semibold text-indigo-700">{{ $head['position'] }}</span>
+                                            </span>
+                                        </button>
+                                    @empty
+                                        <article class="rounded-xl border border-dashed border-stone-300 bg-stone-50/70 px-4 py-2.5 text-xs font-semibold text-stone-400">Ketua Bidang belum ditetapkan</article>
+                                    @endforelse
+                                    <div class="h-5 w-0.5 bg-indigo-200"></div>
+                                </div>
+
+                                {{-- Anggota Bidang --}}
+                                <div class="grid w-full gap-2 sm:grid-cols-2">
+                                    @forelse($division['members'] as $member)
+                                        <button type="button" wire:click="showDetail('{{ $member['uid'] }}')" class="group flex cursor-pointer items-center gap-2.5 rounded-xl border border-stone-100 bg-white p-2.5 text-left shadow-sm transition hover:border-indigo-300 hover:bg-indigo-50/40">
+                                            @if(!empty($member['photo_url']))
+                                                <img src="{{ $member['photo_url'] }}" alt="Foto {{ $member['name'] }}" class="h-8 w-8 shrink-0 rounded-lg object-cover ring-1 ring-indigo-200">
+                                            @else
+                                                <span class="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-indigo-50 text-xs font-black text-indigo-700">{{ str($member['name'])->substr(0, 1)->upper() }}</span>
+                                            @endif
+                                            <span class="min-w-0 flex-1">
+                                                <span class="block truncate text-xs font-bold text-stone-900 group-hover:text-indigo-800">{{ $member['name'] }}</span>
+                                                <span class="block truncate text-[0.68rem] font-semibold text-indigo-600">{{ $member['position'] }}</span>
+                                            </span>
+                                        </button>
+                                    @empty
+                                        <p class="py-1 text-center text-xs text-stone-400 sm:col-span-2">Belum ada Anggota Bidang.</p>
+                                    @endforelse
+                                </div>
+                            </div>
+                        @endforeach
+                    </div>
+
+                    @if(!empty($bpdHierarchy['anggota']))
+                        <div class="h-6 w-0.5 bg-indigo-300"></div>
+                        <div class="w-full rounded-2xl border border-stone-200/80 bg-white/80 p-4">
+                            <p class="mb-3 text-xs font-bold uppercase tracking-[0.12em] text-stone-500">Anggota BPD</p>
+                            <div class="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+                                @foreach($bpdHierarchy['anggota'] as $member)
+                                    <button type="button" wire:click="showDetail('{{ $member['uid'] }}')" class="group flex cursor-pointer items-center gap-3 rounded-xl border border-stone-100 bg-white p-3 text-left shadow-sm transition hover:border-indigo-300 hover:bg-indigo-50/40">
+                                        @if(!empty($member['photo_url']))
+                                            <img src="{{ $member['photo_url'] }}" alt="Foto {{ $member['name'] }}" class="h-9 w-9 shrink-0 rounded-xl object-cover ring-1 ring-indigo-200">
+                                        @else
+                                            <span class="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-indigo-50 text-xs font-black text-indigo-700">{{ str($member['name'])->substr(0, 1)->upper() }}</span>
+                                        @endif
+                                        <span class="min-w-0 flex-1">
+                                            <span class="block truncate text-xs font-bold text-stone-900 group-hover:text-indigo-800">{{ $member['name'] }}</span>
+                                            <span class="block truncate text-[0.7rem] font-semibold text-indigo-700">{{ $member['position'] }}</span>
+                                        </span>
+                                    </button>
+                                @endforeach
+                            </div>
+                        </div>
+                    @endif
+                </div>
+            </div>
+        @endif
+
         @if($mode === 'register')
         <div class="overflow-x-auto border-t border-stone-100 transition-opacity duration-200" wire:loading.class="pointer-events-none opacity-40" wire:target="search,status,registerVillageSearch,selectRegisterVillage,nextPage,previousPage">
             <table class="min-w-[68rem] w-full text-left">
@@ -186,10 +364,22 @@
                     @forelse($table['rows'] as $official)
                         <tr wire:key="official-{{ $official->uid }}" class="border-t border-stone-100 align-top transition odd:bg-stone-50/30 hover:bg-emerald-50/50">
                             <td class="px-5 py-3.5 text-sm font-semibold tabular-nums text-stone-400">{{ $table['from'] + $loop->index }}</td>
-                            <td class="px-5 py-3.5"><p class="text-sm font-bold text-stone-800">{{ $official->official_name }}</p><p class="mt-1 text-xs text-stone-400">{{ $official->resident_id ? 'Terhubung ke Data Penduduk' : 'Data manual · '.$official->external_reason }}</p></td>
+                            <td class="px-5 py-3.5">
+                                <div class="flex items-center gap-3">
+                                    @if($official->hasPhoto())
+                                        <img src="{{ $official->photoUrl() }}" alt="Foto {{ $official->official_name }}" class="h-9 w-9 shrink-0 rounded-xl object-cover ring-1 ring-stone-200">
+                                    @else
+                                        <span class="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-emerald-50 text-xs font-black text-emerald-700">{{ str($official->official_name)->substr(0, 1)->upper() }}</span>
+                                    @endif
+                                    <div>
+                                        <p class="text-sm font-bold text-stone-800">{{ $official->official_name }}</p>
+                                        <p class="mt-0.5 text-xs text-stone-400">{{ $official->resident_id ? 'Terhubung ke Data Penduduk' : 'Data manual · '.$official->external_reason }}</p>
+                                    </div>
+                                </div>
+                            </td>
                             <td class="px-5 py-3.5"><p class="text-sm font-semibold text-stone-700">{{ $official->position_name }}</p>@if($official->niap || $official->nip)<p class="mt-1 text-xs text-stone-400">{{ $official->niap ? 'NIAP '.$official->niap : '' }} {{ $official->nip ? '· NIP '.$official->nip : '' }}</p>@endif</td>
                             <td class="px-5 py-3.5"><span class="inline-flex rounded-full bg-sky-50 px-2.5 py-1 text-xs font-bold text-sky-700 ring-1 ring-sky-100">{{ $official->appointmentTypeLabel() }}</span></td>
-                            <td class="px-5 py-3.5"><p class="text-sm font-semibold text-stone-700">{{ $official->appointment_decision_number }}</p><p class="mt-1 text-xs text-stone-400">{{ $official->appointment_decision_date->translatedFormat('d F Y') }}</p></td>
+                            <td class="px-5 py-3.5"><p class="text-sm font-semibold text-stone-700">{{ $official->appointment_decision_number }}</p><p class="mt-1 text-xs text-stone-400">{{ $official->appointment_decision_date->translatedFormat('d F Y') }}</p>@if($official->appointmentDocumentUrl())<a href="{{ $official->appointmentDocumentUrl() }}" target="_blank" class="mt-1.5 inline-flex items-center gap-1 rounded-lg bg-emerald-50 px-2 py-0.5 text-[0.7rem] font-bold text-emerald-700 ring-1 ring-emerald-200 hover:bg-emerald-100"><x-icon name="file" class="h-3 w-3" /> Lihat SK</a>@endif</td>
                             <td class="whitespace-nowrap px-5 py-3.5 text-xs leading-5 text-stone-600">{{ $official->started_at->translatedFormat('d M Y') }}<br>s.d. {{ $official->ended_at?->translatedFormat('d M Y') ?? 'sekarang' }}</td>
                             <td class="px-5 py-3.5"><span class="inline-flex rounded-full px-2.5 py-1 text-xs font-bold ring-1 {{ $official->status === 'ACTIVE' ? 'bg-emerald-50 text-emerald-700 ring-emerald-100' : 'bg-stone-100 text-stone-600 ring-stone-200' }}">{{ $official->statusLabel() }}</span></td>
                             <td class="px-5 py-3.5"><div class="flex flex-wrap justify-end gap-2"><x-button variant="soft" size="sm" wire:click="showDetail('{{ $official->uid }}')"><x-icon name="file" class="h-3.5 w-3.5" /> Detail</x-button>@if($canManage)<x-button variant="soft" size="sm" wire:click="openEdit('{{ $official->uid }}')"><x-icon name="pencil" class="h-3.5 w-3.5" /> Edit</x-button>@endif @if($scopeTab === 'officials' && $canManageAccounts && !$official->resident?->user)<x-button size="sm" variant="secondary" wire:click="openAccountModal('{{ $official->uid }}')">Buat Akun</x-button>@elseif($official->resident?->user)<span class="inline-flex items-center rounded-lg bg-emerald-50 px-2 py-1 text-[0.7rem] font-semibold text-emerald-700">{{ '@' . $official->resident->user->username }}</span>@endif</div></td>
@@ -207,11 +397,11 @@
     @if($detail)
         <div x-data="{ open: true }" x-show="open" wire:key="official-detail-modal-{{ $detail->uid }}" @keydown.escape.window="open = false; $wire.closeDetail()">
         <x-modal maxWidth="max-w-5xl"><div>
-            <header class="flex items-start justify-between gap-4 border-b border-stone-100 p-5 sm:px-6"><div><p class="text-xs font-bold uppercase tracking-[.16em] text-emerald-600">{{ $detail->position_name }} · {{ $detail->appointmentTypeLabel() }}</p><h3 class="mt-1 text-xl font-bold text-stone-900">{{ $detail->official_name }}</h3><p class="mt-1 text-sm text-stone-500">{{ $detail->resident_id ? 'Terhubung ke Data Penduduk' : 'Pejabat eksternal/manual' }}</p></div><button type="button" @click="open = false; $wire.closeDetail()" aria-label="Tutup detail" class="grid h-9 w-9 cursor-pointer place-items-center rounded-xl text-stone-500 hover:bg-stone-100 hover:text-stone-900"><x-icon name="close" class="h-5 w-5" /></button></header>
+            <header class="flex items-start justify-between gap-4 border-b border-stone-100 p-5 sm:px-6"><div class="flex items-center gap-4">@if($detail->hasPhoto())<img src="{{ $detail->photoUrl() }}" alt="Foto {{ $detail->official_name }}" class="h-14 w-14 shrink-0 rounded-2xl object-cover ring-2 ring-emerald-200">@endif<div><p class="text-xs font-bold uppercase tracking-[.16em] text-emerald-600">{{ $detail->position_name }} · {{ $detail->appointmentTypeLabel() }}</p><h3 class="mt-1 text-xl font-bold text-stone-900">{{ $detail->official_name }}</h3><p class="mt-1 text-sm text-stone-500">{{ $detail->resident_id ? 'Terhubung ke Data Penduduk' : 'Pejabat eksternal/manual' }}</p></div></div><button type="button" @click="open = false; $wire.closeDetail()" aria-label="Tutup detail" class="grid h-9 w-9 cursor-pointer place-items-center rounded-xl text-stone-500 hover:bg-stone-100 hover:text-stone-900"><x-icon name="close" class="h-5 w-5" /></button></header>
             <div class="grid max-h-[68vh] gap-3 overflow-y-auto p-5 sm:grid-cols-2 lg:grid-cols-3 sm:p-6">
                 @foreach([['NIAP',$detail->niap ?: '—'],['NIP',$detail->nip ?: '—'],['Jenis Kelamin',$detail->gender === 'MALE' ? 'Laki-laki' : ($detail->gender === 'FEMALE' ? 'Perempuan' : '—')],['Tempat/Tanggal Lahir',trim(($detail->birth_place ?: '').($detail->birth_date ? ', '.$detail->birth_date->translatedFormat('d F Y') : '')) ?: '—'],['Agama',$detail->religionLabel()],['Pangkat/Golongan',$detail->rank_grade ?: '—'],['Pendidikan Terakhir',$detail->educationLabel()],['Mulai Menjabat',$detail->started_at->translatedFormat('d F Y')],['Berakhir',$detail->ended_at?->translatedFormat('d F Y') ?? 'Masih aktif']] as [$label,$value])<div class="rounded-2xl bg-stone-50 p-4"><p class="text-xs font-bold uppercase text-stone-400">{{ $label }}</p><p class="mt-2 text-sm font-semibold text-stone-800">{{ $value }}</p></div>@endforeach
-                <div class="rounded-2xl bg-stone-50 p-4 sm:col-span-2"><p class="text-xs font-bold uppercase text-stone-400">SK Pengangkatan</p><p class="mt-2 text-sm font-semibold text-stone-800">{{ $detail->appointment_decision_number }} · {{ $detail->appointment_decision_date->translatedFormat('d F Y') }}</p></div>
-                <div class="rounded-2xl bg-stone-50 p-4"><p class="text-xs font-bold uppercase text-stone-400">SK Pemberhentian</p><p class="mt-2 text-sm font-semibold text-stone-800">{{ $detail->dismissal_decision_number ? $detail->dismissal_decision_number.' · '.$detail->dismissal_decision_date?->translatedFormat('d F Y') : '—' }}</p></div>
+                <div class="rounded-2xl bg-stone-50 p-4 sm:col-span-2"><p class="text-xs font-bold uppercase text-stone-400">SK Pengangkatan</p><p class="mt-2 text-sm font-semibold text-stone-800">{{ $detail->appointment_decision_number }} · {{ $detail->appointment_decision_date->translatedFormat('d F Y') }}</p>@if($detail->appointmentDocumentUrl())<a href="{{ $detail->appointmentDocumentUrl() }}" target="_blank" class="mt-2.5 inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white shadow-sm hover:bg-emerald-700"><x-icon name="file" class="h-3.5 w-3.5" /> Lihat / Unduh SK Pengangkatan</a>@endif</div>
+                <div class="rounded-2xl bg-stone-50 p-4"><p class="text-xs font-bold uppercase text-stone-400">SK Pemberhentian</p><p class="mt-2 text-sm font-semibold text-stone-800">{{ $detail->dismissal_decision_number ? $detail->dismissal_decision_number.' · '.$detail->dismissal_decision_date?->translatedFormat('d F Y') : '—' }}</p>@if($detail->dismissalDocumentUrl())<a href="{{ $detail->dismissalDocumentUrl() }}" target="_blank" class="mt-2.5 inline-flex items-center gap-1.5 rounded-xl bg-stone-800 px-3 py-1.5 text-xs font-bold text-white shadow-sm hover:bg-stone-900"><x-icon name="file" class="h-3.5 w-3.5" /> Lihat / Unduh SK Pemberhentian</a>@endif</div>
                 <div class="rounded-2xl bg-stone-50 p-4 sm:col-span-2 lg:col-span-3"><p class="text-xs font-bold uppercase text-stone-400">Keterangan</p><p class="mt-2 whitespace-pre-line text-sm text-stone-700">{{ $detail->notes ?: 'Tidak ada keterangan tambahan.' }}</p></div>
             </div>
             <footer class="flex flex-wrap items-center justify-between gap-3 border-t border-stone-100 p-5 sm:px-6"><p class="text-xs text-stone-400">Terakhir diperbarui oleh {{ $detail->updater?->name ?? $detail->creator?->name ?? '—' }} pada {{ $detail->updated_at->translatedFormat('d F Y, H:i') }}.</p><div class="flex flex-wrap gap-2"><x-button type="button" variant="secondary" @click="open = false; $wire.closeDetail()">Tutup</x-button>@if($canManage && $detail->resident?->user && $detail->status === 'ACTIVE')@if($detail->accessGrants->whereNull('revoked_at')->isNotEmpty())<x-button variant="warning" wire:click="revokeAccess('{{ $detail->uid }}')">Cabut Akses Jabatan</x-button>@else<x-button variant="secondary" wire:click="activateAccess('{{ $detail->uid }}')">Aktifkan Akses Akun</x-button>@endif @endif @if($canManage)<x-button wire:click="openEdit('{{ $detail->uid }}')"><x-icon name="pencil" class="h-4 w-4" /> Edit</x-button>@endif</div></footer>
@@ -251,9 +441,10 @@
 
                 <section class="rounded-2xl border border-stone-100 p-4"><h4 class="font-bold text-stone-800">Identitas Kepegawaian</h4><div class="mt-4 grid gap-4 sm:grid-cols-3"><label><span class="mb-2 block text-sm font-semibold text-stone-700">NIAP</span><x-input wire:model="form.niap" /></label><label><span class="mb-2 block text-sm font-semibold text-stone-700">NIP <span class="font-normal text-stone-400">(jika PNS)</span></span><x-input wire:model="form.nip" inputmode="numeric" /></label><label><span class="mb-2 block text-sm font-semibold text-stone-700">Pangkat/Golongan</span><x-select wire:model="form.rank_grade"><option value="">Tidak ada</option>@foreach($rankGrades as $value => $label)<option value="{{ $value }}">{{ $label }}</option>@endforeach</x-select></label></div></section>
 
-                <section class="rounded-2xl border border-stone-100 p-4"><h4 class="font-bold text-stone-800">Pengangkatan dan Masa Jabatan</h4><div class="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3"><label><span class="mb-2 block text-sm font-semibold text-stone-700">Jenis Penugasan</span><x-select wire:model="form.appointment_type">@foreach($appointmentTypes as $value => $label)<option value="{{ $value }}">{{ $label }}</option>@endforeach</x-select></label><label><span class="mb-2 block text-sm font-semibold text-stone-700">Nomor SK Pengangkatan</span><x-input wire:model="form.appointment_decision_number" /></label><label><span class="mb-2 block text-sm font-semibold text-stone-700">Tanggal SK Pengangkatan</span><x-input type="date" wire:model="form.appointment_decision_date" /></label><label><span class="mb-2 block text-sm font-semibold text-stone-700">Mulai Menjabat</span><x-input type="date" wire:model="form.started_at" /></label></div></section>
+                <section class="rounded-2xl border border-stone-100 p-4"><h4 class="font-bold text-stone-800">Pengangkatan dan Masa Jabatan</h4><div class="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3"><label><span class="mb-2 block text-sm font-semibold text-stone-700">Jenis Penugasan</span><x-select wire:model="form.appointment_type">@foreach($appointmentTypes as $value => $label)<option value="{{ $value }}">{{ $label }}</option>@endforeach</x-select></label><label><span class="mb-2 block text-sm font-semibold text-stone-700">Nomor SK Pengangkatan</span><x-input wire:model="form.appointment_decision_number" /></label><label><span class="mb-2 block text-sm font-semibold text-stone-700">Tanggal SK Pengangkatan</span><x-input type="date" wire:model="form.appointment_decision_date" /></label><label><span class="mb-2 block text-sm font-semibold text-stone-700">Mulai Menjabat</span><x-input type="date" wire:model="form.started_at" /></label><div class="sm:col-span-2"><span class="mb-2 block text-sm font-semibold text-stone-700">Dokumen SK Pengangkatan <span class="font-normal text-stone-400">(PDF / Gambar, maks 5 MB)</span></span><input type="file" wire:model="appointmentDocument" accept="application/pdf,image/jpeg,image/png,image/webp" class="block w-full cursor-pointer rounded-2xl border border-stone-200 bg-white p-2.5 text-sm font-medium text-stone-600 file:mr-4 file:cursor-pointer file:rounded-xl file:border-0 file:bg-emerald-50 file:px-3.5 file:py-1.5 file:font-bold file:text-emerald-700 hover:file:bg-emerald-100"><span wire:loading wire:target="appointmentDocument" class="mt-1 block text-xs font-semibold text-emerald-700">Mengunggah dokumen SK...</span>@if($editingUid && ($editSkTarget = $detail ?? $table['rows']->firstWhere('uid', $editingUid)) && $editSkTarget->appointmentDocumentUrl())<a href="{{ $editSkTarget->appointmentDocumentUrl() }}" target="_blank" class="mt-1.5 inline-flex items-center gap-1 text-xs font-bold text-emerald-700 hover:underline"><x-icon name="file" class="h-3.5 w-3.5" /> Lihat SK Pengangkatan saat ini</a>@endif @error('appointmentDocument')<span class="mt-1.5 block text-xs font-semibold text-rose-600">{{ $message }}</span>@enderror</div></div></section>
 
-                <section class="rounded-2xl border border-stone-100 p-4"><h4 class="font-bold text-stone-800">Pemberhentian <span class="font-normal text-stone-400">(kosongkan bila masih aktif)</span></h4><p class="mt-1 text-xs text-stone-400">Status berubah otomatis menjadi Berakhir jika data pemberhentian diisi.</p><div class="mt-4 grid gap-4 sm:grid-cols-3"><label><span class="mb-2 block text-sm font-semibold text-stone-700">Nomor SK Pemberhentian</span><x-input wire:model="form.dismissal_decision_number" /></label><label><span class="mb-2 block text-sm font-semibold text-stone-700">Tanggal SK Pemberhentian</span><x-input type="date" wire:model="form.dismissal_decision_date" /></label><label><span class="mb-2 block text-sm font-semibold text-stone-700">Tanggal Berakhir</span><x-input type="date" wire:model="form.ended_at" /></label></div></section>
+                <section class="rounded-2xl border border-stone-100 p-4"><h4 class="font-bold text-stone-800">Pemberhentian <span class="font-normal text-stone-400">(kosongkan bila masih aktif)</span></h4><p class="mt-1 text-xs text-stone-400">Status berubah otomatis menjadi Berakhir jika data pemberhentian diisi.</p><div class="mt-4 grid gap-4 sm:grid-cols-3"><label><span class="mb-2 block text-sm font-semibold text-stone-700">Nomor SK Pemberhentian</span><x-input wire:model="form.dismissal_decision_number" /></label><label><span class="mb-2 block text-sm font-semibold text-stone-700">Tanggal SK Pemberhentian</span><x-input type="date" wire:model="form.dismissal_decision_date" /></label><label><span class="mb-2 block text-sm font-semibold text-stone-700">Tanggal Berakhir</span><x-input type="date" wire:model="form.ended_at" /></label><div class="sm:col-span-3"><span class="mb-2 block text-sm font-semibold text-stone-700">Dokumen SK Pemberhentian <span class="font-normal text-stone-400">(opsional, PDF / Gambar, maks 5 MB)</span></span><input type="file" wire:model="dismissalDocument" accept="application/pdf,image/jpeg,image/png,image/webp" class="block w-full cursor-pointer rounded-2xl border border-stone-200 bg-white p-2.5 text-sm font-medium text-stone-600 file:mr-4 file:cursor-pointer file:rounded-xl file:border-0 file:bg-stone-100 file:px-3.5 file:py-1.5 file:font-bold file:text-stone-700 hover:file:bg-stone-200"><span wire:loading wire:target="dismissalDocument" class="mt-1 block text-xs font-semibold text-emerald-700">Mengunggah dokumen SK...</span>@if($editingUid && ($editDismissSkTarget = $detail ?? $table['rows']->firstWhere('uid', $editingUid)) && $editDismissSkTarget->dismissalDocumentUrl())<a href="{{ $editDismissSkTarget->dismissalDocumentUrl() }}" target="_blank" class="mt-1.5 inline-flex items-center gap-1 text-xs font-bold text-stone-700 hover:underline"><x-icon name="file" class="h-3.5 w-3.5" /> Lihat SK Pemberhentian saat ini</a>@endif @error('dismissalDocument')<span class="mt-1.5 block text-xs font-semibold text-rose-600">{{ $message }}</span>@enderror</div></div></section>
+                <section class="rounded-2xl border border-stone-100 p-4"><h4 class="font-bold text-stone-800">Foto Aparat / Pengurus <span class="font-normal text-stone-400">(opsional)</span></h4><div class="mt-3 flex flex-wrap items-center gap-4">@if($photo)<img src="{{ $photo->temporaryUrl() }}" alt="Preview foto aparat" class="h-16 w-16 rounded-2xl object-cover ring-2 ring-emerald-200">@elseif($editingUid && ($editTarget = $detail ?? $table['rows']->firstWhere('uid', $editingUid)) && $editTarget->hasPhoto())<img src="{{ $editTarget->photoUrl() }}" alt="Foto saat ini" class="h-16 w-16 rounded-2xl object-cover ring-1 ring-stone-200">@endif<div class="min-w-0 flex-1"><input type="file" wire:model="photo" accept="image/jpeg,image/png,image/webp" class="block w-full cursor-pointer rounded-2xl border border-stone-200 bg-white p-2.5 text-sm font-medium text-stone-600 file:mr-4 file:cursor-pointer file:rounded-xl file:border-0 file:bg-emerald-50 file:px-3.5 file:py-1.5 file:font-bold file:text-emerald-700 hover:file:bg-emerald-100"><p class="mt-1.5 text-xs text-stone-500">JPEG, PNG, atau WebP, maksimal 2 MB. Jika kosong dan terhubung ke Penduduk, foto penduduk akan digunakan.</p>@error('photo')<span class="mt-1.5 block text-xs font-semibold text-rose-600">{{ $message }}</span>@enderror</div></div></section>
                 <label class="block"><span class="mb-2 block text-sm font-bold text-stone-700">Keterangan</span><x-textarea wire:model="form.notes" rows="3" placeholder="Catatan lain yang dianggap perlu" /></label>
             </div>
             <footer class="flex flex-col gap-3 border-t border-stone-100 p-5 sm:flex-row sm:items-center sm:px-6"><div class="min-w-0 flex-1">@if($errors->any())<p class="text-sm font-semibold text-rose-600">Data belum tersimpan: {{ $errors->first() }}</p><p class="mt-1 text-xs text-stone-400">Periksa kolom bertanda merah, lalu coba kembali.</p>@else<p class="text-xs text-stone-400">Identitas penduduk disalin sebagai snapshot register dan perubahan dicatat dalam Audit Trail.</p>@endif</div><div class="flex shrink-0 justify-end gap-2"><x-button type="button" variant="secondary" wire:click="closeForm">Batal</x-button><x-button type="submit" wire:loading.attr="disabled" wire:target="save"><span wire:loading.remove wire:target="save" class="inline-flex items-center gap-2"><x-icon name="check" class="h-4 w-4" /> Simpan</span><span wire:loading wire:target="save">Menyimpan...</span></x-button></div></footer>

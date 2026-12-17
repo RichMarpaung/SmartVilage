@@ -12,9 +12,9 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'uid', 'village_id', 'position_id', 'hamlet_id', 'community_unit_id', 'neighborhood_unit_id', 'village_organization_id', 'resident_id', 'source_type',
     'official_name', 'position_name', 'niap', 'nip', 'gender', 'birth_place',
     'birth_date', 'religion', 'rank_grade', 'last_education', 'appointment_type',
-    'appointment_decision_number', 'appointment_decision_date', 'started_at',
-    'dismissal_decision_number', 'dismissal_decision_date', 'ended_at', 'status',
-    'external_reason', 'notes', 'created_by', 'updated_by',
+    'appointment_decision_number', 'appointment_decision_date', 'appointment_document_path', 'started_at',
+    'dismissal_decision_number', 'dismissal_decision_date', 'dismissal_document_path', 'ended_at', 'status',
+    'external_reason', 'photo_path', 'notes', 'created_by', 'updated_by',
 ])]
 class VillageOfficialAssignment extends Model
 {
@@ -77,6 +77,30 @@ class VillageOfficialAssignment extends Model
     public function resident(): BelongsTo
     {
         return $this->belongsTo(Resident::class)->withTrashed();
+    }
+
+    public function hasPhoto(): bool
+    {
+        return (bool) ($this->photo_path || $this->resident?->photo_path);
+    }
+
+    public function photoUrl(): ?string
+    {
+        return $this->hasPhoto() ? route('village-officials.photo', $this->uid) : null;
+    }
+
+    public function appointmentDocumentUrl(): ?string
+    {
+        return $this->appointment_document_path
+            ? route('village-officials.sk-document', ['uid' => $this->uid, 'type' => 'appointment'])
+            : null;
+    }
+
+    public function dismissalDocumentUrl(): ?string
+    {
+        return $this->dismissal_document_path
+            ? route('village-officials.sk-document', ['uid' => $this->uid, 'type' => 'dismissal'])
+            : null;
     }
 
     public function hamlet(): BelongsTo

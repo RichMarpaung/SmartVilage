@@ -19,6 +19,7 @@ use App\Support\AdministrationScope;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -57,6 +58,12 @@ class VillageOfficials extends Component
     public ?string $detailUid = null;
 
     public array $form = [];
+
+    public $photo = null;
+
+    public $appointmentDocument = null;
+
+    public $dismissalDocument = null;
 
     public ?string $notice = null;
 
@@ -177,6 +184,9 @@ class VillageOfficials extends Component
         $this->selectedResidentLabel = '';
         $this->editingUid = null;
         $this->detailUid = null;
+        $this->photo = null;
+        $this->appointmentDocument = null;
+        $this->dismissalDocument = null;
         $this->formOpen = true;
         $this->notice = null;
         $this->resetValidation();
@@ -187,6 +197,9 @@ class VillageOfficials extends Component
         abort_unless($this->canManageOfficials(), 403);
         $assignment = $this->scopedAssignments()->with('resident')->where('uid', $uid)->firstOrFail();
         $this->editingUid = $assignment->uid;
+        $this->photo = null;
+        $this->appointmentDocument = null;
+        $this->dismissalDocument = null;
         $this->form = [
             'village_id' => $assignment->village_id,
             'position_id' => $assignment->position_id,
@@ -227,14 +240,46 @@ class VillageOfficials extends Component
     {
         abort_unless($this->canManageOfficials(), 403);
         $this->enforceAdministrationVillageScope();
+        $this->validate([
+            'photo' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
+            'appointmentDocument' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png,webp', 'max:5120'],
+            'dismissalDocument' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png,webp', 'max:5120'],
+        ]);
         $payload = $this->validatedForm();
-        $assignment = $this->editingUid
-            ? $manager->update($this->user(), $this->scopedAssignments()->where('uid', $this->editingUid)->firstOrFail(), $payload)
+        $existing = $this->editingUid
+            ? $this->scopedAssignments()->where('uid', $this->editingUid)->firstOrFail()
+            : null;
+        $oldPhoto = $existing?->photo_path;
+        $oldAppointmentDoc = $existing?->appointment_document_path;
+        $oldDismissalDoc = $existing?->dismissal_document_path;
+        if ($this->photo) {
+            $payload['photo_path'] = $this->photo->store('village-officials', 'local');
+        }
+        if ($this->appointmentDocument) {
+            $payload['appointment_document_path'] = $this->appointmentDocument->store('village-official-sk', 'local');
+        }
+        if ($this->dismissalDocument) {
+            $payload['dismissal_document_path'] = $this->dismissalDocument->store('village-official-sk', 'local');
+        }
+        $assignment = $existing
+            ? $manager->update($this->user(), $existing, $payload)
             : $manager->create($this->user(), $payload);
+        if ($this->photo && $oldPhoto && $oldPhoto !== $assignment->photo_path) {
+            Storage::disk('local')->delete($oldPhoto);
+        }
+        if ($this->appointmentDocument && $oldAppointmentDoc && $oldAppointmentDoc !== $assignment->appointment_document_path) {
+            Storage::disk('local')->delete($oldAppointmentDoc);
+        }
+        if ($this->dismissalDocument && $oldDismissalDoc && $oldDismissalDoc !== $assignment->dismissal_document_path) {
+            Storage::disk('local')->delete($oldDismissalDoc);
+        }
 
         $wasEditing = (bool) $this->editingUid;
         $this->formOpen = false;
         $this->editingUid = null;
+        $this->photo = null;
+        $this->appointmentDocument = null;
+        $this->dismissalDocument = null;
         $this->detailUid = $assignment->uid;
         $this->registerVillageId = (int) $assignment->village_id;
         $this->registerVillageSearch = $assignment->village?->name ?? $this->registerVillageSearch;
@@ -262,6 +307,9 @@ class VillageOfficials extends Component
     {
         $this->formOpen = false;
         $this->editingUid = null;
+        $this->photo = null;
+        $this->appointmentDocument = null;
+        $this->dismissalDocument = null;
         $this->resetValidation();
     }
 
@@ -391,6 +439,7 @@ class VillageOfficials extends Component
                 ? $this->scopedAssignments()->with(['position.parent', 'resident.user', 'creator', 'updater', 'accessGrants'])->where('uid', $this->detailUid)->firstOrFail()
                 : null,
             'roleAccounts' => $roleAccounts,
+            'bpdHierarchy' => $this->bpdHierarchy($scope),
             'positions' => Position::query()->where('is_active', true)
                 ->when($this->scopeTab === 'bpd', fn (Builder $q) => $q->where('organization_group', 'BPD'))
                 ->when($this->scopeTab === 'officials', fn (Builder $q) => $q->whereIn('organization_group', ['VILLAGE_GOVERNMENT', 'OPERATIONAL']))
@@ -535,7 +584,7 @@ class VillageOfficials extends Component
             ->get(['id', 'code', 'name', 'sort_order'])->keyBy('code');
 
         $activeAssignments = VillageOfficialAssignment::query()
-            ->with('position:id,code,name,sort_order')
+            ->with(['position:id,code,name,sort_order', 'resident:id,uid,photo_path'])
             ->where('village_id', $villageId)
             ->where('status', 'ACTIVE')
             ->whereIn('position_id', $positions->pluck('id'))
@@ -545,7 +594,7 @@ class VillageOfficials extends Component
 
         $assignmentsByCode = $activeAssignments->groupBy(fn (VillageOfficialAssignment $a) => $a->position?->code ?? '');
 
-        return User::query()->with('roles')
+        return User::query()->with(['roles', 'resident:id,uid,photo_path'])
             ->where('scope_type', 'village')->where('scope_id', $villageId)->where('is_active', true)
             ->whereHas('roles', fn (Builder $query) => $query->whereIn('code', $positions->keys()))
             ->get()
@@ -554,11 +603,14 @@ class VillageOfficials extends Component
                     ->map(function ($role) use ($account, $positions, $assignmentsByCode) {
                         $posAssignments = $assignmentsByCode->get($role->code, collect());
                         $matched = $posAssignments->firstWhere('resident_id', $account->resident_id) ?? $posAssignments->first();
+                        $photoUrl = $matched?->photoUrl()
+                            ?? ($account->resident?->photo_path ? route('residents.photo', $account->resident->uid) : null);
 
                         return [
                             'code' => $role->code,
                             'assignment_uid' => $matched?->uid,
                             'official_name' => $matched?->official_name,
+                            'photo_url' => $photoUrl,
                             'username' => $account->username,
                             'name' => $account->name,
                             'position' => $positions->get($role->code)->name,
@@ -568,6 +620,55 @@ class VillageOfficials extends Component
             })
             ->sortBy(fn (array $card) => sprintf('%04d-%s', $card['sort_order'], $card['name']))
             ->values()->all();
+    }
+
+    private function bpdHierarchy(AdministrationScope $scope): array
+    {
+        $villageId = (int) $this->registerVillageId;
+        if ($this->mode !== 'register' || $this->scopeTab !== 'bpd' || ! $villageId || ! $scope->allowsVillage($this->user(), $villageId)) {
+            return ['ketua' => [], 'pimpinan' => [], 'divisions' => [], 'anggota' => []];
+        }
+
+        $items = VillageOfficialAssignment::query()
+            ->with(['position:id,code,name,sort_order,organization_group', 'resident:id,uid,photo_path'])
+            ->where('village_id', $villageId)
+            ->where('status', 'ACTIVE')
+            ->whereHas('position', fn (Builder $q) => $q->where('organization_group', 'BPD'))
+            ->get()
+            ->sortBy(fn (VillageOfficialAssignment $a) => sprintf('%04d-%s', $a->position?->sort_order ?? 999, $a->official_name))
+            ->map(fn (VillageOfficialAssignment $a) => [
+                'uid' => $a->uid,
+                'code' => $a->position?->code ?? '',
+                'name' => $a->official_name,
+                'position' => $a->position_name,
+                'photo_url' => $a->photoUrl(),
+            ])
+            ->values();
+
+        $divisionCodes = [
+            'ketua_bidang_pemerintahan_bpd',
+            'anggota_bidang_pemerintahan_bpd',
+            'ketua_bidang_pembangunan_bpd',
+            'anggota_bidang_pembangunan_bpd',
+        ];
+
+        return [
+            'ketua' => $items->where('code', 'ketua_bpd')->values()->all(),
+            'pimpinan' => $items->whereIn('code', ['wakil_ketua_bpd', 'sekretaris_bpd'])->values()->all(),
+            'divisions' => [
+                [
+                    'title' => 'Bidang Penyelenggaraan Pemerintahan & Pembinaan Kemasyarakatan',
+                    'head' => $items->where('code', 'ketua_bidang_pemerintahan_bpd')->values()->all(),
+                    'members' => $items->where('code', 'anggota_bidang_pemerintahan_bpd')->values()->all(),
+                ],
+                [
+                    'title' => 'Bidang Pembangunan & Pemberdayaan Masyarakat',
+                    'head' => $items->where('code', 'ketua_bidang_pembangunan_bpd')->values()->all(),
+                    'members' => $items->where('code', 'anggota_bidang_pembangunan_bpd')->values()->all(),
+                ],
+            ],
+            'anggota' => $items->reject(fn (array $item) => in_array($item['code'], ['ketua_bpd', 'wakil_ketua_bpd', 'sekretaris_bpd', ...$divisionCodes], true))->values()->all(),
+        ];
     }
 
     private function residentOptions(): array

@@ -45,6 +45,8 @@ use App\Http\Controllers\ShowPopulationChangePhotoController;
 use App\Http\Controllers\ShowPopulationExternalVerificationEvidenceController;
 use App\Http\Controllers\ShowResidentDocumentVersionController;
 use App\Http\Controllers\ShowResidentPhotoController;
+use App\Http\Controllers\ShowVillageOfficialDocumentController;
+use App\Http\Controllers\ShowVillageOfficialPhotoController;
 use App\Http\Controllers\ShowSocialAssistanceDecisionDocumentController;
 use App\Http\Controllers\ShowSocialAssistanceEvidenceController;
 use App\Http\Controllers\ShowTourismMediumController;
@@ -186,6 +188,8 @@ Route::middleware(['auth', 'active-user', 'private-response'])->group(function (
     Route::get('/administrasi-desa/keputusan-kepala-desa/cetak', PrintVillageHeadDecisionBookController::class)->name('village-head-decisions.print');
     Route::get('/administrasi-desa/aparat-pemerintah-desa/unduh-template-impor', [DownloadVillageImportTemplateController::class, 'officials'])->name('village-officials.import-template');
     Route::get('/administrasi-desa/aparat-pemerintah-desa/cetak', PrintVillageOfficialBookController::class)->name('village-officials.print');
+    Route::get('/administrasi-desa/aparat-pemerintah-desa/{uid}/foto', ShowVillageOfficialPhotoController::class)->name('village-officials.photo');
+    Route::get('/administrasi-desa/aparat-pemerintah-desa/{uid}/dokumen-sk/{type}', ShowVillageOfficialDocumentController::class)->whereIn('type', ['appointment', 'dismissal'])->name('village-officials.sk-document');
     Route::get('/administrasi-desa/profil/unduh-template-impor', [DownloadVillageImportTemplateController::class, 'profile'])->name('village-profile.import-template');
     Route::get('/administrasi-desa/profil/{village:uid}/cetak', PrintVillageProfileController::class)->name('village-profile.print');
     Route::get('/administrasi-desa/wilayah/unduh-template-impor', [DownloadVillageImportTemplateController::class, 'regions'])->name('administrative-regions.import-template');

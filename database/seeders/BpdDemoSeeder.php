@@ -40,8 +40,10 @@ class BpdDemoSeeder extends Seeder
             ['code' => 'ketua_bpd', 'fallback_name' => 'H. Abdul Karim, S.Ag', 'edu' => 'S1'],
             ['code' => 'wakil_ketua_bpd', 'fallback_name' => 'Baharuddin, S.Pd', 'edu' => 'S1'],
             ['code' => 'sekretaris_bpd', 'fallback_name' => 'Hj. Rosmawati', 'edu' => 'SMA'],
-            ['code' => 'anggota_bpd', 'fallback_name' => 'Amirullah', 'edu' => 'SMA'],
-            ['code' => 'anggota_bpd', 'fallback_name' => 'Nurhayati, S.E', 'edu' => 'S1'],
+            ['code' => 'ketua_bidang_pemerintahan_bpd', 'fallback_name' => 'Drs. Muhammad Saleh', 'edu' => 'S1'],
+            ['code' => 'anggota_bidang_pemerintahan_bpd', 'fallback_name' => 'Amirullah', 'edu' => 'SMA'],
+            ['code' => 'ketua_bidang_pembangunan_bpd', 'fallback_name' => 'Ir. Syamsuddin', 'edu' => 'S1'],
+            ['code' => 'anggota_bidang_pembangunan_bpd', 'fallback_name' => 'Nurhayati, S.E', 'edu' => 'S1'],
         ];
 
         foreach ($villageIds as $villageId) {
@@ -59,15 +61,12 @@ class BpdDemoSeeder extends Seeder
                 continue;
             }
 
-            // Skip jika desa sudah memiliki data BPD
-            $alreadyHasBpd = VillageOfficialAssignment::query()
+            // Cek posisi BPD mana yang sudah ada agar penambahan bidang tetap idempotent
+            $existingPositionIds = VillageOfficialAssignment::query()
                 ->where('village_id', $village->id)
                 ->whereIn('position_id', $bpdPositions->pluck('id'))
-                ->exists();
-
-            if ($alreadyHasBpd) {
-                continue;
-            }
+                ->pluck('position_id')
+                ->all();
 
             $assignedResidentIds = VillageOfficialAssignment::query()
                 ->where('village_id', $village->id)
@@ -87,7 +86,7 @@ class BpdDemoSeeder extends Seeder
 
             foreach ($bpdSpecs as $idx => $spec) {
                 $position = $bpdPositions->get($spec['code']);
-                if (! $position) {
+                if (! $position || in_array($position->id, $existingPositionIds, true)) {
                     continue;
                 }
 

@@ -26,7 +26,11 @@ class MasterDataSeeder extends Seeder
             ['code' => 'ketua_bpd', 'name' => 'Ketua BPD', 'parent_code' => null, 'organization_group' => 'BPD', 'sort_order' => 60],
             ['code' => 'wakil_ketua_bpd', 'name' => 'Wakil Ketua BPD', 'parent_code' => 'ketua_bpd', 'organization_group' => 'BPD', 'sort_order' => 61],
             ['code' => 'sekretaris_bpd', 'name' => 'Sekretaris BPD', 'parent_code' => 'ketua_bpd', 'organization_group' => 'BPD', 'sort_order' => 62],
-            ['code' => 'anggota_bpd', 'name' => 'Anggota BPD', 'parent_code' => 'ketua_bpd', 'organization_group' => 'BPD', 'sort_order' => 63, 'allows_multiple_holders' => true],
+            ['code' => 'ketua_bidang_pemerintahan_bpd', 'name' => 'Ketua Bidang Pemerintahan & Pembinaan BPD', 'parent_code' => 'ketua_bpd', 'organization_group' => 'BPD', 'sort_order' => 63],
+            ['code' => 'anggota_bidang_pemerintahan_bpd', 'name' => 'Anggota Bidang Pemerintahan & Pembinaan BPD', 'parent_code' => 'ketua_bidang_pemerintahan_bpd', 'organization_group' => 'BPD', 'sort_order' => 64, 'allows_multiple_holders' => true],
+            ['code' => 'ketua_bidang_pembangunan_bpd', 'name' => 'Ketua Bidang Pembangunan & Pemberdayaan BPD', 'parent_code' => 'ketua_bpd', 'organization_group' => 'BPD', 'sort_order' => 65],
+            ['code' => 'anggota_bidang_pembangunan_bpd', 'name' => 'Anggota Bidang Pembangunan & Pemberdayaan BPD', 'parent_code' => 'ketua_bidang_pembangunan_bpd', 'organization_group' => 'BPD', 'sort_order' => 66, 'allows_multiple_holders' => true],
+            ['code' => 'anggota_bpd', 'name' => 'Anggota BPD', 'parent_code' => 'ketua_bpd', 'organization_group' => 'BPD', 'sort_order' => 67, 'allows_multiple_holders' => true],
             ['code' => 'operator_desa', 'name' => 'Operator Desa', 'parent_code' => null, 'organization_group' => 'OPERATIONAL', 'sort_order' => 90],
         ];
 
