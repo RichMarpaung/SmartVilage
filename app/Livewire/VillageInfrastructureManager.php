@@ -32,6 +32,10 @@ class VillageInfrastructureManager extends Component
 
     public string $villageFilter = '';
 
+    public string $selectedSubCategory = '';
+
+    public string $selectedFacilityType = '';
+
     public string $notice = '';
 
     public string $errorNotice = '';
@@ -69,6 +73,20 @@ class VillageInfrastructureManager extends Component
         $this->resetPage();
     }
 
+    public function openGroup(string $subCategory, string $facilityType = ''): void
+    {
+        $this->selectedSubCategory = $subCategory;
+        $this->selectedFacilityType = $facilityType;
+        $this->resetPage();
+    }
+
+    public function closeGroup(): void
+    {
+        $this->selectedSubCategory = '';
+        $this->selectedFacilityType = '';
+        $this->resetPage();
+    }
+
     public function saveForm(array $payload, ?int $editingId = null): void
     {
         $this->authorizeManage();
@@ -79,15 +97,24 @@ class VillageInfrastructureManager extends Component
             'village_id' => ['required', 'integer', 'exists:villages,id'],
             'sub_category' => ['required', 'string', Rule::in(array_keys($meta['sub_categories']))],
             'name' => ['required', 'string', 'max:160'],
+            'facility_type' => ['nullable', 'string', 'max:80'],
+            'religion_type' => ['nullable', 'string', 'max:40'],
             'good_qty' => ['required', 'numeric', 'min:0', 'max:9999999'],
             'damaged_qty' => ['required', 'numeric', 'min:0', 'max:9999999'],
             'unit' => ['required', 'string', Rule::in(array_keys(VillageInfrastructureCatalog::UNITS))],
             'availability_status' => ['required', 'string', Rule::in(array_keys(VillageInfrastructureCatalog::AVAILABILITY))],
             'condition_status' => ['required', 'string', Rule::in(array_keys(VillageInfrastructureCatalog::CONDITIONS))],
             'ownership' => ['nullable', 'string', 'max:60'],
+            'manager_name' => ['nullable', 'string', 'max:140'],
+            'leader_name' => ['nullable', 'string', 'max:140'],
+            'leader_role' => ['nullable', 'string', 'max:80'],
+            'leader_phone' => ['nullable', 'string', 'max:40'],
+            'capacity' => ['nullable', 'string', 'max:80'],
             'hamlet_id' => ['nullable', 'integer', 'exists:hamlets,id'],
             'village_land_parcel_id' => ['nullable', 'integer', 'exists:village_land_parcels,id'],
             'location_text' => ['nullable', 'string', 'max:180'],
+            'latitude' => ['nullable', 'numeric', 'between:-90,90'],
+            'longitude' => ['nullable', 'numeric', 'between:-180,180'],
             'notes' => ['nullable', 'string', 'max:1000'],
         ], [], [
             'village_id' => 'Desa',
@@ -118,15 +145,24 @@ class VillageInfrastructureManager extends Component
             'category_group' => $meta['group_key'],
             'sub_category' => $validated['sub_category'],
             'name' => trim($validated['name']),
+            'facility_type' => trim((string) ($validated['facility_type'] ?? '')) ?: null,
+            'religion_type' => trim((string) ($validated['religion_type'] ?? '')) ?: null,
             'good_qty' => (float) $validated['good_qty'],
             'damaged_qty' => (float) $validated['damaged_qty'],
             'unit' => $validated['unit'],
             'availability_status' => $validated['availability_status'],
             'condition_status' => $validated['condition_status'],
             'ownership' => ($validated['ownership'] ?? '') ?: null,
+            'manager_name' => trim((string) ($validated['manager_name'] ?? '')) ?: null,
+            'leader_name' => trim((string) ($validated['leader_name'] ?? '')) ?: null,
+            'leader_role' => trim((string) ($validated['leader_role'] ?? '')) ?: null,
+            'leader_phone' => trim((string) ($validated['leader_phone'] ?? '')) ?: null,
+            'capacity' => trim((string) ($validated['capacity'] ?? '')) ?: null,
             'hamlet_id' => $hamletId,
             'village_land_parcel_id' => $landParcelId,
             'location_text' => trim((string) ($validated['location_text'] ?? '')) ?: null,
+            'latitude' => ($validated['latitude'] ?? '') !== '' && $validated['latitude'] !== null ? round((float) $validated['latitude'], 7) : null,
+            'longitude' => ($validated['longitude'] ?? '') !== '' && $validated['longitude'] !== null ? round((float) $validated['longitude'], 7) : null,
             'notes' => trim((string) ($validated['notes'] ?? '')) ?: null,
             'updated_by' => $user->id,
         ];
@@ -205,6 +241,10 @@ class VillageInfrastructureManager extends Component
         if (trim($this->search) !== '') {
             $term = '%'.trim($this->search).'%';
             $query->where(fn ($q) => $q->where('name', 'like', $term)
+                ->orWhere('facility_type', 'like', $term)
+                ->orWhere('religion_type', 'like', $term)
+                ->orWhere('manager_name', 'like', $term)
+                ->orWhere('leader_name', 'like', $term)
                 ->orWhere('sub_category', 'like', $term)
                 ->orWhere('location_text', 'like', $term)
                 ->orWhere('notes', 'like', $term));
@@ -218,6 +258,48 @@ class VillageInfrastructureManager extends Component
             'available_items' => (clone $statsBase)->where('availability_status', 'ADA')->count(),
         ];
 
+        $isDrilldown = $this->selectedSubCategory !== '' || trim($this->search) !== '';
+
+        $groupedSummary = collect();
+        if (! $isDrilldown) {
+            $allItems = (clone $statsBase)
+                ->orderBy('sub_category')
+                ->orderBy('facility_type')
+                ->orderBy('name')
+                ->get(['id', 'sub_category', 'facility_type', 'religion_type', 'name', 'good_qty', 'damaged_qty', 'unit', 'latitude', 'longitude']);
+
+            $groupedSummary = $allItems
+                ->groupBy(fn (VillageInfrastructure $item) => $item->sub_category.'||'.($item->facility_type ?: '__NONE__'))
+                ->map(function ($group) {
+                    $first = $group->first();
+                    $hasType = filled($first->facility_type);
+                    $typeLabel = $hasType ? $first->facility_type : $first->sub_category;
+
+                    return [
+                        'sub_category' => $first->sub_category,
+                        'facility_type' => $hasType ? $first->facility_type : '__NONE__',
+                        'type_label' => $typeLabel,
+                        'religion_type' => $first->religion_type,
+                        'item_count' => $group->count(),
+                        'good_total' => (float) $group->sum('good_qty'),
+                        'damaged_total' => (float) $group->sum('damaged_qty'),
+                        'unit' => $first->unit,
+                        'gis_count' => $group->filter(fn ($i) => $i->latitude !== null && $i->longitude !== null)->count(),
+                        'sample_names' => $group->pluck('name')->take(3)->implode(', '),
+                    ];
+                })
+                ->values();
+        }
+
+        if ($this->selectedSubCategory !== '') {
+            $query->where('sub_category', $this->selectedSubCategory);
+            if ($this->selectedFacilityType === '__NONE__') {
+                $query->where(fn ($q) => $q->whereNull('facility_type')->orWhere('facility_type', ''));
+            } elseif ($this->selectedFacilityType !== '') {
+                $query->where('facility_type', $this->selectedFacilityType);
+            }
+        }
+
         $records = $query->orderBy('sub_category')->orderBy('name')->paginate(12);
 
         $dropdownVillageIds = $villages->pluck('id')->merge($records->pluck('village_id'))->filter()->unique()->take(100)->values();
@@ -230,15 +312,24 @@ class VillageInfrastructureManager extends Component
                 ->get(['id', 'village_id', 'parcel_number', 'owner_type', 'owner_name', 'total_area_sqm'])
             : collect();
 
+        $centerVillage = $activeVillageId
+            ? Village::find($activeVillageId, ['id', 'latitude', 'longitude'])
+            : ($villages->first()?->id ? Village::find($villages->first()->id, ['id', 'latitude', 'longitude']) : null);
+
         return view('livewire.village-infrastructure-manager', [
             'meta' => $meta,
             'records' => $records,
+            'groupedSummary' => $groupedSummary,
+            'isDrilldown' => $isDrilldown,
             'summary' => $summary,
             'villages' => $villages,
             'hamlets' => $hamlets,
             'landParcels' => $landParcels,
             'defaultVillageId' => (string) ($activeVillageId ?? $villages->first()?->id ?? ''),
-            'firstSubCategory' => (string) (array_key_first($meta['sub_categories']) ?? ''),
+            'firstSubCategory' => $this->selectedSubCategory !== '' ? $this->selectedSubCategory : (string) (array_key_first($meta['sub_categories']) ?? ''),
+            'defaultFacilityType' => $this->selectedFacilityType !== '__NONE__' ? $this->selectedFacilityType : '',
+            'centerLat' => (float) ($centerVillage?->latitude ?? -2.0864),
+            'centerLng' => (float) ($centerVillage?->longitude ?? 119.3400),
             'canManage' => $canManage,
             'requiresVillageFilter' => $requiresVillageFilter,
         ]);

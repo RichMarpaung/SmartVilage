@@ -178,7 +178,10 @@ class ProdeskelSections
             'label' => 'Sarana & Lembaga Pendidikan',
             'path' => 'masyarakat/lembaga-pendidikan',
             'icon' => 'folder',
-            'section' => 'MASYARAKAT',
+            'section' => 'PRASARANA & SARANA',
+            'group' => 'prodeskel_infrastructure',
+            'group_label' => 'Prasarana & Sarana',
+            'group_icon' => 'building',
             'prodeskel_ref' => 'Prodeskel • Bab III.E & Bab VIII Pendidikan Masyarakat',
             'description' => 'Pendataan lembaga pendidikan formal (PAUD/TK/SD/SMP/SMA), keagamaan, non-formal/kursus, serta rasio guru dan murid.',
             'planned_items' => [

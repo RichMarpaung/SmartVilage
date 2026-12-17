@@ -36,6 +36,10 @@
 
     $storePayload = [
         'defaultVillageId' => $defaultVillageId,
+        'defaultCategory' => $defaultCategory,
+        'defaultLevel' => $defaultLevel,
+        'centerLat' => $centerLat,
+        'centerLng' => $centerLng,
         'items' => $rowPayloads,
         'hamlets' => $hamlets->map(fn ($h) => ['id' => (string) $h->id, 'village_id' => (string) $h->village_id, 'name' => $h->name])->values()->all(),
     ];
@@ -49,6 +53,10 @@
         saving: false,
         editingId: null,
         detail: {},
+        _formMap: null,
+        _formMarker: null,
+        _detailMap: null,
+        _detailMarker: null,
         form: {
             village_id: '',
             category: 'FORMAL',
@@ -70,12 +78,91 @@
         },
         readStore() {
             const el = this.$refs.store;
-            if (!el) return { defaultVillageId: '', items: {}, hamlets: [] };
-            try { return JSON.parse(el.textContent || '{}'); } catch (e) { return { defaultVillageId: '', items: {}, hamlets: [] }; }
+            if (!el) return { defaultVillageId: '', defaultCategory: 'FORMAL', defaultLevel: 'SD / MI', centerLat: -2.0864, centerLng: 119.3400, items: {}, hamlets: [] };
+            try { return JSON.parse(el.textContent || '{}'); } catch (e) { return { defaultVillageId: '', defaultCategory: 'FORMAL', defaultLevel: 'SD / MI', centerLat: -2.0864, centerLng: 119.3400, items: {}, hamlets: [] }; }
         },
         get filteredHamlets() {
             const s = this.readStore();
             return (s.hamlets || []).filter(h => !this.form.village_id || h.village_id === String(this.form.village_id));
+        },
+        _makePinIcon() {
+            return window.L.divIcon({
+                className: '',
+                html: '<span class=sv-edu-pin></span>',
+                iconSize: [20, 20],
+                iconAnchor: [10, 10],
+            });
+        },
+        _addBaseTileLayer(map) {
+            return window.L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+                maxZoom: 19,
+                attribution: 'Tiles &copy; Esri &mdash; Source: Esri, Maxar, Earthstar Geographics, and the GIS User Community',
+                referrerPolicy: 'strict-origin-when-cross-origin',
+            }).addTo(map);
+        },
+        initFormMap() {
+            if (!window.L || !this.$refs.formMap) return;
+            const s = this.readStore();
+            const lat = this.form.latitude ? parseFloat(this.form.latitude) : (s.centerLat || -2.0864);
+            const lng = this.form.longitude ? parseFloat(this.form.longitude) : (s.centerLng || 119.3400);
+            if (!this._formMap) {
+                this._formMap = window.L.map(this.$refs.formMap).setView([lat, lng], 15);
+                this._addBaseTileLayer(this._formMap);
+                this._formMap.on('click', (e) => {
+                    this.setFormPin(e.latlng.lat, e.latlng.lng);
+                });
+            } else {
+                this._formMap.setView([lat, lng], 15);
+            }
+            if (this.form.latitude && this.form.longitude) {
+                this.setFormPin(parseFloat(this.form.latitude), parseFloat(this.form.longitude));
+            } else if (this._formMarker) {
+                this._formMap.removeLayer(this._formMarker);
+                this._formMarker = null;
+            }
+            setTimeout(() => this._formMap?.invalidateSize(), 180);
+        },
+        setFormPin(lat, lng) {
+            const rLat = Number(lat).toFixed(7);
+            const rLng = Number(lng).toFixed(7);
+            this.form.latitude = rLat;
+            this.form.longitude = rLng;
+            if (!this._formMap || !window.L) return;
+            if (this._formMarker) {
+                this._formMarker.setLatLng([lat, lng]);
+            } else {
+                this._formMarker = window.L.marker([lat, lng], { draggable: true, icon: this._makePinIcon() }).addTo(this._formMap);
+                this._formMarker.on('dragend', () => {
+                    const pos = this._formMarker.getLatLng();
+                    this.form.latitude = pos.lat.toFixed(7);
+                    this.form.longitude = pos.lng.toFixed(7);
+                });
+            }
+        },
+        clearFormPin() {
+            this.form.latitude = '';
+            this.form.longitude = '';
+            if (this._formMarker && this._formMap) {
+                this._formMap.removeLayer(this._formMarker);
+                this._formMarker = null;
+            }
+        },
+        initDetailMap() {
+            if (!window.L || !this.$refs.detailMap || !this.detail.latitude || !this.detail.longitude) return;
+            const lat = parseFloat(this.detail.latitude);
+            const lng = parseFloat(this.detail.longitude);
+            if (!this._detailMap) {
+                this._detailMap = window.L.map(this.$refs.detailMap).setView([lat, lng], 16);
+                this._addBaseTileLayer(this._detailMap);
+            } else {
+                this._detailMap.setView([lat, lng], 16);
+            }
+            if (this._detailMarker) {
+                this._detailMarker.setLatLng([lat, lng]);
+            } else {
+                this._detailMarker = window.L.marker([lat, lng], { icon: this._makePinIcon() }).addTo(this._detailMap);
+            }
+            setTimeout(() => this._detailMap?.invalidateSize(), 180);
         },
         openDetail(id) {
             const s = this.readStore();
@@ -84,14 +171,15 @@
             this.detail = item;
             this.formOpen = false;
             this.detailOpen = true;
+            this.$nextTick(() => this.initDetailMap());
         },
-        openCreate() {
+        openCreate(presetCat = null, presetLevel = null) {
             const s = this.readStore();
             this.editingId = null;
             this.form = {
                 village_id: s.defaultVillageId || '',
-                category: 'FORMAL',
-                level: 'SD / MI',
+                category: presetCat || s.defaultCategory || 'FORMAL',
+                level: presetLevel || s.defaultLevel || 'SD / MI',
                 name: '',
                 npsn_or_code: '',
                 accreditation_status: 'TERDAFTAR',
@@ -109,6 +197,7 @@
             };
             this.detailOpen = false;
             this.formOpen = true;
+            this.$nextTick(() => this.initFormMap());
         },
         openEdit(id) {
             const s = this.readStore();
@@ -136,6 +225,7 @@
             };
             this.detailOpen = false;
             this.formOpen = true;
+            this.$nextTick(() => this.initFormMap());
         },
         closeAll() {
             this.detailOpen = false;
@@ -153,7 +243,9 @@
     }"
     @education-saved.window="closeAll()"
     @keydown.escape.window="closeAll()"
+    @infrastructure-saved-noop="null"
 >
+    <style>.sv-edu-pin{display:block;width:20px;height:20px;border-radius:9999px;border:3px solid #fff;background:#059669;box-shadow:0 2px 8px rgba(0,0,0,0.35);}</style>
     <script type="application/json" x-ref="store">@json($storePayload)</script>
 
     <x-toast :notice="$notice" :error="$errorNotice" :seq="$flash" error-title="Gagal memproses data" />
@@ -220,8 +312,102 @@
             </div>
         </x-filter.bar>
 
+        @if($isDrilldown)
+            <div class="flex flex-wrap items-center justify-between gap-3 border-t border-stone-100 bg-emerald-50/50 px-5 py-3 sm:px-6">
+                <div class="flex flex-wrap items-center gap-2.5">
+                    @if($selectedCategory !== '')
+                        <x-button type="button" size="sm" variant="secondary" wire:click="closeGroup">
+                            ← Semua Kelompok
+                        </x-button>
+                        <div>
+                            <p class="text-xs font-bold uppercase tracking-wider text-emerald-700">{{ \App\Support\VillageEducationCatalog::CATEGORIES[$selectedCategory] ?? $selectedCategory }}</p>
+                            <p class="text-sm font-bold text-stone-900">
+                                Daftar {{ $selectedLevel }}
+                                <span class="ml-1 font-normal text-stone-500">({{ $records->total() }} lembaga tercatat)</span>
+                            </p>
+                        </div>
+                    @else
+                        <p class="text-sm font-semibold text-stone-700">Hasil pencarian untuk: <strong class="text-emerald-800">"{{ $search }}"</strong> ({{ $records->total() }} data)</p>
+                    @endif
+                </div>
+                @if($canManage && $selectedCategory !== '')
+                    <x-button type="button" size="sm" @click="openCreate('{{ addslashes($selectedCategory) }}', '{{ addslashes($selectedLevel) }}')">
+                        <x-icon name="plus" class="h-4 w-4" /> Tambah {{ $selectedLevel }}
+                    </x-button>
+                @endif
+            </div>
+        @endif
+
         <div class="overflow-x-auto">
-            <table class="min-w-full divide-y divide-stone-200 text-sm">
+            @if(! $isDrilldown)
+                <table wire:key="edu-summary-table" class="min-w-full divide-y divide-stone-200 text-sm">
+                    <thead class="bg-stone-50/80 text-xs font-bold uppercase tracking-wider text-stone-500">
+                        <tr>
+                            <th class="px-5 py-3 text-left">Kategori &amp; Jenjang Pendidikan</th>
+                            <th class="px-4 py-3 text-right">Jumlah Lembaga</th>
+                            <th class="px-4 py-3 text-right">Total Guru</th>
+                            <th class="px-4 py-3 text-right">Total Siswa</th>
+                            <th class="px-4 py-3 text-left">Titik GIS</th>
+                            <th class="px-5 py-3 text-right">Aksi</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-stone-100 bg-white">
+                        @forelse($groupedSummary as $grp)
+                            <tr wire:key="edu-grp-{{ md5($grp['category'].'|'.$grp['level']) }}" class="odd:bg-white even:bg-stone-50/40 hover:bg-emerald-50/40 transition">
+                                <td class="px-5 py-3.5">
+                                    <p class="text-xs font-semibold text-emerald-700">{{ $grp['category_label'] }}</p>
+                                    <p class="font-bold text-stone-900">{{ $grp['level'] }}</p>
+                                    <p class="mt-0.5 text-xs text-stone-500">{{ $grp['sample_names'] }}{{ $grp['item_count'] > 3 ? ', dll.' : '' }}</p>
+                                </td>
+                                <td class="px-4 py-3.5 text-right font-bold text-stone-900 tabular-nums">{{ $grp['item_count'] }} lembaga</td>
+                                <td class="px-4 py-3.5 text-right font-semibold text-stone-800 tabular-nums">{{ number_format($grp['teacher_total']) }} guru</td>
+                                <td class="px-4 py-3.5 text-right font-semibold text-emerald-700 tabular-nums">{{ number_format($grp['student_total']) }} siswa</td>
+                                <td class="px-4 py-3.5">
+                                    @if($grp['gis_count'] > 0)
+                                        <span class="inline-flex rounded-full bg-teal-50 px-2.5 py-0.5 text-xs font-semibold text-teal-700">{{ $grp['gis_count'] }} titik GIS</span>
+                                    @else
+                                        <span class="text-xs text-stone-400">Belum ditandai</span>
+                                    @endif
+                                </td>
+                                <td class="px-5 py-3.5 text-right">
+                                    <div class="inline-flex items-center justify-end gap-1.5">
+                                        <button type="button"
+                                            wire:click="openGroup('{{ addslashes($grp['category']) }}', '{{ addslashes($grp['level']) }}')"
+                                            class="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-stone-200 bg-white px-3 py-1.5 text-xs font-semibold text-stone-700 transition hover:bg-stone-50">
+                                            Lihat Daftar ({{ $grp['item_count'] }})
+                                        </button>
+                                        @if($canManage)
+                                            <button type="button"
+                                                @click="openCreate('{{ addslashes($grp['category']) }}', '{{ addslashes($grp['level']) }}')"
+                                                class="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-emerald-700">
+                                                + Tambah
+                                            </button>
+                                        @endif
+                                    </div>
+                                </td>
+                            </tr>
+                        @empty
+                            <tr>
+                                <td colspan="6" class="px-6 py-12 text-center">
+                                    <div class="mx-auto flex max-w-md flex-col items-center">
+                                        <div class="grid h-12 w-12 place-items-center rounded-2xl bg-emerald-50 text-emerald-600">
+                                            <x-icon name="folder" class="h-6 w-6" />
+                                        </div>
+                                        <h3 class="mt-3 text-base font-bold text-stone-900">Belum ada data lembaga pendidikan</h3>
+                                        <p class="mt-1 text-sm text-stone-500">Tambahkan data sekolah formal, keagamaan, maupun lembaga kursus yang ada di desa.</p>
+                                        @if($canManage)
+                                            <x-button type="button" class="mt-4" @click="openCreate()">
+                                                <x-icon name="plus" class="h-4 w-4" /> Tambah Lembaga Pendidikan
+                                            </x-button>
+                                        @endif
+                                    </div>
+                                </td>
+                            </tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            @else
+            <table wire:key="edu-detail-table" class="min-w-full divide-y divide-stone-200 text-sm">
                 <thead class="bg-stone-50/80 text-xs font-bold uppercase tracking-wider text-stone-500">
                     <tr>
                         <th class="px-5 py-3 text-left">Sekolah / Lembaga</th>
@@ -257,7 +443,12 @@
                                 @endif
                             </td>
                             <td class="px-5 py-3.5 text-right">
-                                <div class="inline-flex items-center justify-end gap-1.5">
+                                <div class="inline-flex flex-wrap items-center justify-end gap-1.5">
+                                    <button type="button"
+                                        wire:click="openMembers({{ $item->id }})"
+                                        class="inline-flex cursor-pointer items-center justify-center gap-1 rounded-xl border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-800 transition hover:bg-emerald-100">
+                                        Guru &amp; Murid ({{ ($item->teachers_count ?? 0) + ($item->students_count ?? 0) }})
+                                    </button>
                                     <x-button type="button" size="sm" variant="secondary" @click="openDetail({{ $item->id }})">Detail</x-button>
                                     @if($canManage)
                                         <x-button type="button" size="sm" variant="secondary" @click="openEdit({{ $item->id }})">Edit</x-button>
@@ -286,15 +477,18 @@
                     @endforelse
                 </tbody>
             </table>
+            @endif
         </div>
 
-        <div class="flex flex-wrap items-center justify-between gap-3 border-t border-stone-100 px-5 py-4 text-xs text-stone-500 sm:px-6">
-            <span>Halaman {{ $records->currentPage() }} dari {{ $records->lastPage() }}</span>
-            <div class="flex items-center gap-2">
-                <x-button size="sm" variant="secondary" wire:click="previousPage" :disabled="$records->onFirstPage()">Sebelumnya</x-button>
-                <x-button size="sm" variant="secondary" wire:click="nextPage" :disabled="! $records->hasMorePages()">Berikutnya</x-button>
+        @if($isDrilldown)
+            <div class="flex flex-wrap items-center justify-between gap-3 border-t border-stone-100 px-5 py-4 text-xs text-stone-500 sm:px-6">
+                <span>Halaman {{ $records->currentPage() }} dari {{ $records->lastPage() }}</span>
+                <div class="flex items-center gap-2">
+                    <x-button size="sm" variant="secondary" wire:click="previousPage" :disabled="$records->onFirstPage()">Sebelumnya</x-button>
+                    <x-button size="sm" variant="secondary" wire:click="nextPage" :disabled="! $records->hasMorePages()">Berikutnya</x-button>
+                </div>
             </div>
-        </div>
+        @endif
     </section>
 
     {{-- Modal Detail --}}
@@ -307,17 +501,26 @@
                 </div>
                 <button type="button" @click="closeAll()" aria-label="Tutup" class="grid h-8 w-8 place-items-center rounded-lg text-lg text-stone-400 hover:bg-stone-100 hover:text-stone-700">&times;</button>
             </div>
-            <div class="grid gap-4 p-6 sm:grid-cols-2 text-sm">
-                <div><p class="text-xs font-bold uppercase text-stone-400">Desa</p><p class="mt-1 font-semibold text-stone-800" x-text="detail.village_name"></p></div>
-                <div><p class="text-xs font-bold uppercase text-stone-400">NPSN / Kode</p><p class="mt-1 font-semibold text-stone-800" x-text="detail.npsn_or_code || '—'"></p></div>
-                <div><p class="text-xs font-bold uppercase text-stone-400">Akreditasi / Status</p><p class="mt-1 font-semibold text-emerald-700" x-text="detail.accreditation_label"></p></div>
-                <div><p class="text-xs font-bold uppercase text-stone-400">Kepemilikan</p><p class="mt-1 font-semibold text-stone-800" x-text="detail.ownership_label"></p></div>
-                <div><p class="text-xs font-bold uppercase text-stone-400">Tenaga Pengajar</p><p class="mt-1 font-semibold text-stone-800" x-text="(detail.teacher_count ?? 0) + ' guru'"></p></div>
-                <div><p class="text-xs font-bold uppercase text-stone-400">Peserta Didik</p><p class="mt-1 font-semibold text-stone-800" x-text="(detail.student_count ?? 0) + ' siswa'"></p></div>
-                <div><p class="text-xs font-bold uppercase text-stone-400">Ruang Kelas &amp; Kondisi</p><p class="mt-1 font-semibold text-stone-800" x-text="(detail.classroom_count ?? 0) + ' ruang (' + (detail.condition_label || '') + ')'"></p></div>
-                <div><p class="text-xs font-bold uppercase text-stone-400">Koordinat GIS</p><p class="mt-1 font-semibold text-stone-800" x-text="(detail.latitude && detail.longitude) ? (detail.latitude + ', ' + detail.longitude) : 'Belum dipasang'"></p></div>
-                <div class="sm:col-span-2"><p class="text-xs font-bold uppercase text-stone-400">Alamat / Dusun</p><p class="mt-1 text-stone-700" x-text="(detail.address || '—') + ' (' + (detail.hamlet_name || 'Desa') + ')'"></p></div>
-                <div class="sm:col-span-2"><p class="text-xs font-bold uppercase text-stone-400">Keterangan</p><p class="mt-1 text-stone-700" x-text="detail.notes || 'Tidak ada keterangan tambahan.'"></p></div>
+            <div class="max-h-[75vh] overflow-y-auto p-6 space-y-4">
+                <div class="grid gap-4 sm:grid-cols-2 text-sm">
+                    <div><p class="text-xs font-bold uppercase text-stone-400">Desa</p><p class="mt-1 font-semibold text-stone-800" x-text="detail.village_name"></p></div>
+                    <div><p class="text-xs font-bold uppercase text-stone-400">NPSN / Kode</p><p class="mt-1 font-semibold text-stone-800" x-text="detail.npsn_or_code || '—'"></p></div>
+                    <div><p class="text-xs font-bold uppercase text-stone-400">Akreditasi / Status</p><p class="mt-1 font-semibold text-emerald-700" x-text="detail.accreditation_label"></p></div>
+                    <div><p class="text-xs font-bold uppercase text-stone-400">Kepemilikan</p><p class="mt-1 font-semibold text-stone-800" x-text="detail.ownership_label"></p></div>
+                    <div><p class="text-xs font-bold uppercase text-stone-400">Tenaga Pengajar</p><p class="mt-1 font-semibold text-stone-800" x-text="(detail.teacher_count ?? 0) + ' guru'"></p></div>
+                    <div><p class="text-xs font-bold uppercase text-stone-400">Peserta Didik</p><p class="mt-1 font-semibold text-stone-800" x-text="(detail.student_count ?? 0) + ' siswa'"></p></div>
+                    <div><p class="text-xs font-bold uppercase text-stone-400">Ruang Kelas &amp; Kondisi</p><p class="mt-1 font-semibold text-stone-800" x-text="(detail.classroom_count ?? 0) + ' ruang (' + (detail.condition_label || '') + ')'"></p></div>
+                    <div><p class="text-xs font-bold uppercase text-stone-400">Koordinat GIS</p><p class="mt-1 font-semibold text-stone-800" x-text="(detail.latitude && detail.longitude) ? (detail.latitude + ', ' + detail.longitude) : 'Belum dipasang'"></p></div>
+                    <div class="sm:col-span-2"><p class="text-xs font-bold uppercase text-stone-400">Alamat / Dusun</p><p class="mt-1 text-stone-700" x-text="(detail.address || '—') + ' (' + (detail.hamlet_name || 'Desa') + ')'"></p></div>
+                    <div class="sm:col-span-2"><p class="text-xs font-bold uppercase text-stone-400">Keterangan</p><p class="mt-1 text-stone-700" x-text="detail.notes || 'Tidak ada keterangan tambahan.'"></p></div>
+                </div>
+                <div x-show="detail.latitude && detail.longitude" class="overflow-hidden rounded-2xl border border-stone-200">
+                    <div class="flex items-center justify-between bg-stone-50 px-4 py-2 text-xs font-bold text-stone-700">
+                        <span>Lokasi GIS Sekolah / Lembaga (Satelit)</span>
+                        <span class="font-mono text-stone-500" x-text="detail.latitude + ', ' + detail.longitude"></span>
+                    </div>
+                    <div x-ref="detailMap" wire:ignore class="h-52 w-full bg-stone-100"></div>
+                </div>
             </div>
             <div class="flex justify-end gap-2 border-t border-stone-100 px-6 py-3">
                 @if($canManage)
@@ -438,15 +641,28 @@
                         <x-input x-model="form.address" placeholder="Contoh: Jl. Poros Tobadak Km. 3" />
                     </label>
 
-                    <label class="block">
-                        <span class="mb-1.5 block text-xs font-bold uppercase tracking-wide text-stone-500">Latitude GIS (Opsional)</span>
-                        <x-input type="number" step="0.0000001" x-model="form.latitude" placeholder="-2.1480000" />
-                    </label>
-
-                    <label class="block">
-                        <span class="mb-1.5 block text-xs font-bold uppercase tracking-wide text-stone-500">Longitude GIS (Opsional)</span>
-                        <x-input type="number" step="0.0000001" x-model="form.longitude" placeholder="119.3400000" />
-                    </label>
+                    <div class="sm:col-span-2 space-y-2 rounded-2xl border border-stone-200 bg-stone-50/70 p-3.5">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <div>
+                                <p class="text-xs font-bold uppercase tracking-wide text-stone-700">Penandaan Lokasi di Peta GIS Satelit (Opsional)</p>
+                                <p class="text-[0.7rem] text-stone-500">Klik peta di bawah untuk menandai titik lokasi sekolah/lembaga, atau ketik koordinat secara manual.</p>
+                            </div>
+                            <button type="button" x-show="form.latitude || form.longitude" @click="clearFormPin()" class="rounded-lg border border-rose-200 bg-white px-2.5 py-1 text-xs font-semibold text-rose-600 hover:bg-rose-50">
+                                Hapus Pin
+                            </button>
+                        </div>
+                        <div class="grid gap-3 sm:grid-cols-2">
+                            <label class="block">
+                                <span class="mb-1 block text-[11px] font-bold text-stone-600">Latitude</span>
+                                <x-input type="number" step="0.0000001" x-model="form.latitude" placeholder="-2.0864000" />
+                            </label>
+                            <label class="block">
+                                <span class="mb-1 block text-[11px] font-bold text-stone-600">Longitude</span>
+                                <x-input type="number" step="0.0000001" x-model="form.longitude" placeholder="119.3400000" />
+                            </label>
+                        </div>
+                        <div x-ref="formMap" wire:ignore class="h-48 w-full rounded-xl border border-stone-200 bg-stone-100"></div>
+                    </div>
 
                     <label class="block sm:col-span-2">
                         <span class="mb-1.5 block text-xs font-bold uppercase tracking-wide text-stone-500">Catatan</span>
@@ -464,4 +680,187 @@
             </form>
         </div>
     </div>
+
+    {{-- Modal Data Guru & Murid Sekolah --}}
+    @if($membersInstitution)
+        <x-modal maxWidth="max-w-4xl">
+            <div class="flex items-start justify-between border-b border-stone-100 px-6 py-4">
+                <div>
+                    <p class="text-xs font-bold uppercase tracking-wider text-emerald-700">{{ \App\Support\VillageEducationCatalog::CATEGORIES[$membersInstitution->category] ?? $membersInstitution->category }} &bull; {{ $membersInstitution->level }}</p>
+                    <h3 class="mt-1 text-lg font-bold text-stone-900">Data Guru &amp; Murid — {{ $membersInstitution->name }}</h3>
+                    <p class="mt-0.5 text-xs text-stone-500">Pilih dari Data Penduduk Kab. Mamuju Tengah, atau input manual bila berdomisili di luar daerah / belum terdata.</p>
+                </div>
+                <button type="button" wire:click="closeMembers" aria-label="Tutup" class="grid h-8 w-8 cursor-pointer place-items-center rounded-lg text-lg text-stone-400 hover:bg-stone-100 hover:text-stone-700">&times;</button>
+            </div>
+
+            <div class="max-h-[75vh] space-y-5 overflow-y-auto p-6">
+                {{-- Tabs Guru / Murid --}}
+                <div class="flex flex-wrap gap-2 border-b border-stone-200 pb-3">
+                    <button type="button"
+                        wire:click="switchMemberTab('TEACHER')"
+                        class="cursor-pointer rounded-xl px-4 py-2 text-xs font-bold transition {{ $memberTab === 'TEACHER' ? 'bg-emerald-600 text-white shadow-sm' : 'border border-stone-200 bg-white text-stone-700 hover:bg-stone-50' }}">
+                        Guru / Pendidik ({{ $membersInstitution->teachers_count ?? 0 }})
+                    </button>
+                    <button type="button"
+                        wire:click="switchMemberTab('STUDENT')"
+                        class="cursor-pointer rounded-xl px-4 py-2 text-xs font-bold transition {{ $memberTab === 'STUDENT' ? 'bg-emerald-600 text-white shadow-sm' : 'border border-stone-200 bg-white text-stone-700 hover:bg-stone-50' }}">
+                        Murid / Peserta Didik ({{ $membersInstitution->students_count ?? 0 }})
+                    </button>
+                </div>
+
+                @if($canManage)
+                    <form wire:submit="addMember" class="space-y-4 rounded-2xl border border-stone-200 bg-stone-50/70 p-4">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <p class="text-xs font-bold uppercase tracking-wider text-stone-700">
+                                Tambah {{ $memberTab === 'TEACHER' ? 'Guru / Pendidik' : 'Murid / Peserta Didik' }}
+                            </p>
+                            <div class="flex gap-1.5">
+                                <button type="button" wire:click="$set('memberSourceType', 'RESIDENT')"
+                                    class="cursor-pointer rounded-lg px-3 py-1 text-xs font-semibold transition {{ $memberSourceType === 'RESIDENT' ? 'bg-emerald-600 text-white' : 'border border-stone-200 bg-white text-stone-600 hover:bg-stone-100' }}">
+                                    Penduduk Mamuju Tengah
+                                </button>
+                                <button type="button" wire:click="$set('memberSourceType', 'MANUAL')"
+                                    class="cursor-pointer rounded-lg px-3 py-1 text-xs font-semibold transition {{ $memberSourceType === 'MANUAL' ? 'bg-amber-600 text-white' : 'border border-stone-200 bg-white text-stone-600 hover:bg-stone-100' }}">
+                                    Input Manual (Non-Penduduk)
+                                </button>
+                            </div>
+                        </div>
+
+                        @if($memberSourceType === 'RESIDENT')
+                            <div class="space-y-2">
+                                <x-searchable-select
+                                    label="Cari Penduduk Mamuju Tengah (Nama / NIK)"
+                                    search-model="residentSearch"
+                                    select-action="selectResident"
+                                    :options="$residentOptions"
+                                    :search-value="$residentSearch"
+                                    :selected-value="$selectedResidentId"
+                                    placeholder="Ketik nama atau NIK penduduk..."
+                                />
+                                @if($selectedResidentPreview)
+                                    <div class="grid gap-2 rounded-xl border border-emerald-200 bg-emerald-50/70 p-3 text-xs sm:grid-cols-3">
+                                        <div><span class="text-stone-500">Nama:</span> <strong class="text-stone-900">{{ $selectedResidentPreview->full_name }}</strong></div>
+                                        <div><span class="text-stone-500">NIK:</span> <strong class="font-mono text-stone-900">{{ $selectedResidentPreview->nik }}</strong></div>
+                                        <div><span class="text-stone-500">Desa Asal:</span> <strong class="text-emerald-800">{{ $selectedResidentPreview->village?->name ?? '—' }}</strong></div>
+                                    </div>
+                                @endif
+                            </div>
+                        @else
+                            <div class="grid gap-3 sm:grid-cols-2">
+                                <label class="block">
+                                    <span class="mb-1 block text-xs font-bold text-stone-600">Nama Lengkap *</span>
+                                    <x-input wire:model="memberManualName" placeholder="Nama lengkap guru / murid" />
+                                </label>
+                                <label class="block">
+                                    <span class="mb-1 block text-xs font-bold text-stone-600">NIK (Opsional)</span>
+                                    <x-input wire:model="memberManualNik" placeholder="16 digit NIK jika ada" />
+                                </label>
+                                <label class="block">
+                                    <span class="mb-1 block text-xs font-bold text-stone-600">Jenis Kelamin</span>
+                                    <x-select wire:model="memberManualGender">
+                                        <option value="MALE">Laki-laki</option>
+                                        <option value="FEMALE">Perempuan</option>
+                                    </x-select>
+                                </label>
+                                <label class="block">
+                                    <span class="mb-1 block text-xs font-bold text-stone-600">Alasan Input Manual *</span>
+                                    <x-input wire:model="memberManualReason" placeholder="Contoh: Domisili luar Kab. Mamuju Tengah" />
+                                </label>
+                            </div>
+                        @endif
+
+                        <div class="grid gap-3 sm:grid-cols-4">
+                            <label class="block">
+                                <span class="mb-1 block text-xs font-bold text-stone-600">{{ $memberTab === 'TEACHER' ? 'Jabatan / Mapel' : 'Kelas / Rombel' }}</span>
+                                <x-input wire:model="memberRoleOrClass" placeholder="{{ $memberTab === 'TEACHER' ? 'Guru Kelas IV' : 'Kelas VI A' }}" />
+                            </label>
+                            <label class="block">
+                                <span class="mb-1 block text-xs font-bold text-stone-600">{{ $memberTab === 'TEACHER' ? 'NIP / NUPTK' : 'NISN / NIS' }}</span>
+                                <x-input wire:model="memberNipOrNisn" placeholder="Opsional" />
+                            </label>
+                            <label class="block">
+                                <span class="mb-1 block text-xs font-bold text-stone-600">Status</span>
+                                <x-input wire:model="memberEmploymentOrStatus" placeholder="{{ $memberTab === 'TEACHER' ? 'ASN / PPPK / Honorer' : 'Aktif / Mutasi' }}" />
+                            </label>
+                            <label class="block">
+                                <span class="mb-1 block text-xs font-bold text-stone-600">No. HP (Opsional)</span>
+                                <x-input wire:model="memberPhone" placeholder="08xxxxxxxx" />
+                            </label>
+                        </div>
+
+                        @if($errors->any())
+                            <p class="text-xs font-semibold text-rose-600">{{ $errors->first() }}</p>
+                        @endif
+
+                        <div class="flex justify-end">
+                            <x-button type="submit" size="sm">
+                                <x-icon name="plus" class="h-4 w-4" /> Tambah ke Daftar {{ $memberTab === 'TEACHER' ? 'Guru' : 'Murid' }}
+                            </x-button>
+                        </div>
+                    </form>
+                @endif
+
+                {{-- Daftar Guru / Murid Terdaftar --}}
+                <div class="overflow-x-auto rounded-2xl border border-stone-200">
+                    <table class="min-w-full divide-y divide-stone-200 text-xs">
+                        <thead class="bg-stone-50 font-bold uppercase tracking-wider text-stone-500">
+                            <tr>
+                                <th class="px-4 py-2.5 text-left">Nama &amp; NIK</th>
+                                <th class="px-4 py-2.5 text-left">Sumber Data</th>
+                                <th class="px-4 py-2.5 text-left">{{ $memberTab === 'TEACHER' ? 'Jabatan & NIP/NUPTK' : 'Kelas & NISN' }}</th>
+                                <th class="px-4 py-2.5 text-left">Status</th>
+                                @if($canManage)<th class="px-4 py-2.5 text-right">Aksi</th>@endif
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-stone-100 bg-white">
+                            @forelse($memberRows as $m)
+                                <tr wire:key="edu-member-{{ $m->id }}" class="hover:bg-emerald-50/30">
+                                    <td class="px-4 py-2.5">
+                                        <p class="font-bold text-stone-900">{{ $m->displayName() }}</p>
+                                        <p class="text-[11px] text-stone-500">NIK: {{ $m->displayNik() }} &bull; {{ $m->displayGender() }}</p>
+                                        @if($m->phone)<p class="text-[11px] text-stone-400">HP: {{ $m->phone }}</p>@endif
+                                    </td>
+                                    <td class="px-4 py-2.5">
+                                        @if($m->source_type === 'RESIDENT')
+                                            <span class="inline-flex rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">Penduduk Mateng</span>
+                                            @if($m->resident?->village)
+                                                <p class="mt-0.5 text-[11px] text-stone-400">Desa {{ $m->resident->village->name }}</p>
+                                            @endif
+                                        @else
+                                            <span class="inline-flex rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-700">Input Manual</span>
+                                            @if($m->manual_reason)
+                                                <p class="mt-0.5 text-[11px] text-stone-400">{{ $m->manual_reason }}</p>
+                                            @endif
+                                        @endif
+                                    </td>
+                                    <td class="px-4 py-2.5 text-stone-700">
+                                        <p class="font-semibold">{{ $m->role_or_class ?: '—' }}</p>
+                                        @if($m->nip_or_nisn)<p class="text-[11px] text-stone-400">{{ $m->nip_or_nisn }}</p>@endif
+                                    </td>
+                                    <td class="px-4 py-2.5">
+                                        <span class="inline-flex rounded-full bg-stone-100 px-2 py-0.5 text-[11px] font-semibold text-stone-700">{{ $m->employment_or_status ?: 'Aktif' }}</span>
+                                    </td>
+                                    @if($canManage)
+                                        <td class="px-4 py-2.5 text-right">
+                                            <button type="button" wire:click="deleteMember({{ $m->id }})" wire:confirm="Hapus data ini?" class="cursor-pointer rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-100">Hapus</button>
+                                        </td>
+                                    @endif
+                                </tr>
+                            @empty
+                                <tr>
+                                    <td colspan="{{ $canManage ? 5 : 4 }}" class="px-4 py-8 text-center text-stone-400">
+                                        Belum ada data {{ $memberTab === 'TEACHER' ? 'guru / pendidik' : 'murid / peserta didik' }} yang tercatat di sekolah ini.
+                                    </td>
+                                </tr>
+                            @endforelse
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="flex justify-end border-t border-stone-100 px-6 py-3">
+                <x-button type="button" variant="secondary" wire:click="closeMembers">Tutup</x-button>
+            </div>
+        </x-modal>
+    @endif
 </div>

@@ -15,6 +15,7 @@ use App\Models\TourismDestination;
 use App\Models\UmkmBusiness;
 use App\Models\User;
 use App\Models\Village;
+use App\Models\VillageInfrastructure;
 use App\Models\VillageLandParcel;
 use App\Models\VillageLandParcelGeometry;
 use App\Models\VillageOrganization;
@@ -740,6 +741,34 @@ class VillageUnifiedGis extends Component
                     'title' => 'Kantor Desa '.$village->name,
                     'subtitle' => 'Pusat Pemerintahan & Pelayanan Desa',
                     'color' => '#047857',
+                    'icon' => 'building',
+                ],
+            ];
+        }
+
+        // 8B. SARANA & PRASARANA DESA (Peribadatan, Olahraga, Pemerintahan, Utilitas)
+        $infrastructures = VillageInfrastructure::query()
+            ->whereIn('village_id', $villageIds)
+            ->whereNotNull('latitude')
+            ->whereNotNull('longitude')
+            ->get();
+
+        foreach ($infrastructures as $infra) {
+            $subtitleParts = array_filter([
+                $infra->facility_type ?: $infra->sub_category,
+                $infra->religion_type ? 'Agama '.$infra->religion_type : null,
+                $infra->leader_name ? trim(($infra->leader_role ? $infra->leader_role.': ' : '').$infra->leader_name) : null,
+                $infra->manager_name ? 'Pengelola: '.$infra->manager_name : null,
+            ]);
+
+            $features['facilities'][] = [
+                'type' => 'Feature',
+                'geometry' => ['type' => 'Point', 'coordinates' => [(float) $infra->longitude, (float) $infra->latitude]],
+                'properties' => [
+                    'type' => 'PRASARANA',
+                    'title' => $infra->name,
+                    'subtitle' => implode(' • ', $subtitleParts) ?: $infra->sub_category,
+                    'color' => $infra->sub_category === 'Prasarana Peribadatan' ? '#4f46e5' : ($infra->sub_category === 'Prasarana Olahraga' ? '#0284c7' : '#047857'),
                     'icon' => 'building',
                 ],
             ];

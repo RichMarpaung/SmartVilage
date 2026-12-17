@@ -3,9 +3,11 @@
 namespace Database\Seeders;
 
 use App\Models\Hamlet;
+use App\Models\Resident;
 use App\Models\User;
 use App\Models\Village;
 use App\Models\VillageEducationInstitution;
+use App\Models\VillageEducationMember;
 use Illuminate\Database\Seeder;
 
 class VillageEducationSeeder extends Seeder
@@ -56,6 +58,76 @@ class VillageEducationSeeder extends Seeder
                     'updated_by' => $actorId,
                 ]
             );
+        }
+
+        $sdn1 = VillageEducationInstitution::where('village_id', $village->id)
+            ->where('name', 'SD Negeri 01 Tobadak')
+            ->first();
+
+        if ($sdn1) {
+            $residents = Resident::where('village_id', $village->id)->where('life_status', 'ALIVE')->limit(4)->get();
+
+            if ($residents->get(0)) {
+                VillageEducationMember::firstOrCreate(
+                    ['institution_id' => $sdn1->id, 'member_type' => 'TEACHER', 'resident_id' => $residents->get(0)->id],
+                    [
+                        'source_type' => 'RESIDENT',
+                        'role_or_class' => 'Kepala Sekolah',
+                        'nip_or_nisn' => '197805122006041008',
+                        'employment_or_status' => 'ASN / PNS',
+                        'is_active' => true,
+                        'created_by' => $actorId,
+                        'updated_by' => $actorId,
+                    ]
+                );
+            }
+
+            if ($residents->get(1)) {
+                VillageEducationMember::firstOrCreate(
+                    ['institution_id' => $sdn1->id, 'member_type' => 'TEACHER', 'resident_id' => $residents->get(1)->id],
+                    [
+                        'source_type' => 'RESIDENT',
+                        'role_or_class' => 'Guru Kelas IV',
+                        'nip_or_nisn' => '198608172019032004',
+                        'employment_or_status' => 'PPPK',
+                        'is_active' => true,
+                        'created_by' => $actorId,
+                        'updated_by' => $actorId,
+                    ]
+                );
+            }
+
+            VillageEducationMember::firstOrCreate(
+                ['institution_id' => $sdn1->id, 'member_type' => 'TEACHER', 'manual_name' => 'Rahmawati, S.Pd'],
+                [
+                    'source_type' => 'MANUAL',
+                    'manual_nik' => '7602015403920002',
+                    'manual_gender' => 'FEMALE',
+                    'manual_reason' => 'Domisili Kabupaten Mamuju (luar Mamuju Tengah)',
+                    'role_or_class' => 'Guru Bahasa Inggris',
+                    'employment_or_status' => 'Honorer',
+                    'is_active' => true,
+                    'created_by' => $actorId,
+                    'updated_by' => $actorId,
+                ]
+            );
+
+            foreach ([$residents->get(2), $residents->get(3)] as $idx => $studentRes) {
+                if ($studentRes) {
+                    VillageEducationMember::firstOrCreate(
+                        ['institution_id' => $sdn1->id, 'member_type' => 'STUDENT', 'resident_id' => $studentRes->id],
+                        [
+                            'source_type' => 'RESIDENT',
+                            'role_or_class' => 'Kelas '.($idx + 5).' A',
+                            'nip_or_nisn' => '012345678'.($idx + 1),
+                            'employment_or_status' => 'Aktif',
+                            'is_active' => true,
+                            'created_by' => $actorId,
+                            'updated_by' => $actorId,
+                        ]
+                    );
+                }
+            }
         }
     }
 }

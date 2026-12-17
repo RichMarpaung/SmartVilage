@@ -13,15 +13,24 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'category_group',
     'sub_category',
     'name',
+    'facility_type',
+    'religion_type',
     'good_qty',
     'damaged_qty',
     'unit',
     'availability_status',
     'condition_status',
     'ownership',
+    'manager_name',
+    'leader_name',
+    'leader_role',
+    'leader_phone',
+    'capacity',
     'hamlet_id',
     'village_land_parcel_id',
     'location_text',
+    'latitude',
+    'longitude',
     'notes',
     'created_by',
     'updated_by',
@@ -35,6 +44,8 @@ class VillageInfrastructure extends Model
         return [
             'good_qty' => 'decimal:2',
             'damaged_qty' => 'decimal:2',
+            'latitude' => 'float',
+            'longitude' => 'float',
         ];
     }
 

@@ -6,6 +6,7 @@ use App\Models\Concerns\HasUid;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 #[Fillable([
     'uid',
@@ -53,5 +54,20 @@ class VillageEducationInstitution extends Model
     public function hamlet(): BelongsTo
     {
         return $this->belongsTo(Hamlet::class);
+    }
+
+    public function members(): HasMany
+    {
+        return $this->hasMany(VillageEducationMember::class, 'institution_id');
+    }
+
+    public function teachers(): HasMany
+    {
+        return $this->hasMany(VillageEducationMember::class, 'institution_id')->where('member_type', 'TEACHER');
+    }
+
+    public function students(): HasMany
+    {
+        return $this->hasMany(VillageEducationMember::class, 'institution_id')->where('member_type', 'STUDENT');
     }
 }

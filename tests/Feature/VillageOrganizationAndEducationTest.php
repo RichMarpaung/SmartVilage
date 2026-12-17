@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Livewire\VillageEducationManager;
 use App\Livewire\VillageOrganizations;
+use App\Models\Resident;
 use App\Models\User;
 use App\Models\Village;
 use App\Models\VillageEducationInstitution;
@@ -85,11 +86,64 @@ class VillageOrganizationAndEducationTest extends TestCase
             ])
             ->assertHasNoErrors()
             ->assertDispatched('education-saved')
-            ->assertSee('SDN Uji Harapan Tobadak');
+            ->assertSee('SDN Uji Harapan Tobadak')
+            ->assertSee('Lihat Daftar (1)')
+            ->call('openGroup', 'FORMAL', 'SD / MI')
+            ->assertSee('Daftar SD / MI')
+            ->assertSee('SDN Uji Harapan Tobadak')
+            ->call('closeGroup')
+            ->assertSee('Lihat Daftar (1)');
 
         $edu = VillageEducationInstitution::where('village_id', $operator->scope_id)
             ->where('name', 'SDN Uji Harapan Tobadak')
             ->firstOrFail();
+
+        $resident = Resident::where('village_id', $operator->scope_id)->where('life_status', 'ALIVE')->firstOrFail();
+
+        Livewire::test(VillageEducationManager::class)
+            ->call('openMembers', $edu->id, 'TEACHER')
+            ->set('memberSourceType', 'RESIDENT')
+            ->call('selectResident', $resident->id)
+            ->set('memberRoleOrClass', 'Guru Kelas V')
+            ->set('memberEmploymentOrStatus', 'PPPK')
+            ->call('addMember')
+            ->assertHasNoErrors()
+            ->assertSee($resident->full_name)
+            ->assertSee('Penduduk Mateng')
+            ->set('memberSourceType', 'MANUAL')
+            ->set('memberManualName', 'Guru Luar Daerah Uji')
+            ->set('memberManualGender', 'FEMALE')
+            ->set('memberManualReason', 'Domisili luar Kabupaten Mamuju Tengah')
+            ->set('memberRoleOrClass', 'Guru PJOK')
+            ->call('addMember')
+            ->assertHasNoErrors()
+            ->assertSee('Guru Luar Daerah Uji')
+            ->assertSee('Input Manual')
+            ->call('switchMemberTab', 'STUDENT')
+            ->set('memberSourceType', 'RESIDENT')
+            ->call('selectResident', $resident->id)
+            ->set('memberRoleOrClass', 'Kelas VI A')
+            ->call('addMember')
+            ->assertHasNoErrors()
+            ->assertSee('Kelas VI A');
+
+        $this->assertDatabaseHas('village_education_members', [
+            'institution_id' => $edu->id,
+            'member_type' => 'TEACHER',
+            'source_type' => 'RESIDENT',
+            'resident_id' => $resident->id,
+        ]);
+        $this->assertDatabaseHas('village_education_members', [
+            'institution_id' => $edu->id,
+            'member_type' => 'TEACHER',
+            'source_type' => 'MANUAL',
+            'manual_name' => 'Guru Luar Daerah Uji',
+        ]);
+        $this->assertDatabaseHas('village_education_members', [
+            'institution_id' => $edu->id,
+            'member_type' => 'STUDENT',
+            'resident_id' => $resident->id,
+        ]);
 
         $village = Village::findOrFail($operator->scope_id);
         $this->get(route('village-profile.print', ['village' => $village->uid]))

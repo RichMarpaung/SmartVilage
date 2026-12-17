@@ -40,6 +40,35 @@ class VillageInfrastructureCatalog
         'Adat / Perorangan' => 'Adat / Perorangan',
     ];
 
+    public const RELIGIONS = [
+        'Islam' => 'Islam',
+        'Kristen' => 'Kristen Protestan',
+        'Katolik' => 'Katolik',
+        'Hindu' => 'Hindu',
+        'Buddha' => 'Buddha',
+        'Konghucu' => 'Konghucu',
+    ];
+
+    public const WORSHIP_TYPES = [
+        'Masjid' => 'Masjid',
+        'Mushola / Langgar' => 'Mushola / Langgar',
+        'Gereja Kristen' => 'Gereja Kristen',
+        'Gereja Katolik' => 'Gereja Katolik',
+        'Pura' => 'Pura',
+        'Vihara' => 'Vihara',
+        'Klenteng' => 'Klenteng',
+    ];
+
+    public const LEADER_ROLES = [
+        'Ustadz / Imam Masjid' => 'Ustadz / Imam Masjid',
+        'Pendeta' => 'Pendeta',
+        'Pastor / Romo' => 'Pastor / Romo',
+        'Pemangku / Pinandita' => 'Pemangku / Pinandita',
+        'Biksu / Pandita' => 'Biksu / Pandita',
+        'Ketua Pengelola' => 'Ketua Pengelola / Koordinator',
+        'Penanggung Jawab' => 'Penanggung Jawab Operasional',
+    ];
+
     /**
      * @return array<string, array{
      *     group_key: string,
