@@ -216,6 +216,8 @@ class VillageEducationManager extends Component
             ? Hamlet::whereIn('village_id', $dropdownVillageIds)->where('is_active', true)->orderBy('name')->get(['id', 'village_id', 'name'])
             : collect();
 
+        $mapVillageId = $activeVillageId ?: ($villages->first()?->id ? (int) $villages->first()->id : null);
+
         return view('livewire.village-education-manager', [
             'records' => $records,
             'summary' => $summary,
@@ -224,6 +226,7 @@ class VillageEducationManager extends Component
             'defaultVillageId' => (string) ($activeVillageId ?? $villages->first()?->id ?? ''),
             'canManage' => $canManage,
             'requiresVillageFilter' => $requiresVillageFilter,
+            'mapPickerOptions' => \App\Support\MapConfiguration::options($this->actor(), $mapVillageId, null, ['editable' => true, 'selectionZoom' => 16]),
         ]);
     }
 

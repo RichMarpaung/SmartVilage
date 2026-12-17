@@ -34,6 +34,7 @@ class DemoSeeder extends Seeder
                 SocialAssistanceDemoSeeder::class,
                 PublicServiceLettersDemoSeeder::class,
                 PopulationStatusDemoSeeder::class,
+                ApbdesDemoSeeder::class,
             ]);
         }
     }
