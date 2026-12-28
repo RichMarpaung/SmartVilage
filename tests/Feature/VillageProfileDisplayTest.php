@@ -58,11 +58,33 @@ class VillageProfileDisplayTest extends TestCase
             ->assertOk()
             ->assertSee('LAPORAN PROFIL DESA DAN KELURAHAN')
             ->assertSee('I. Potensi Sumber Daya Alam')
-            ->assertSee('II. Potensi Sumber Daya Manusia')
-            ->assertSee('III. Potensi Kelembagaan')
-            ->assertSee('IV. Prasarana, Sarana, Kesehatan')
-            ->assertSee('V. Keuangan Desa, Pajak')
-            ->assertSee('VI. Kesejahteraan Sosial');
+            ->assertSee('II. Potensi Sumber Daya Manusia (Kependudukan)')
+            ->assertSee('III. Potensi Kelembagaan Desa')
+            ->assertSee('IV. Potensi Prasarana dan Sarana')
+            ->assertSee('I. Perkembangan Kependudukan')
+            ->assertSee('VIII. Pendidikan Masyarakat')
+            ->assertSee('XII. Pemerintahan Desa, Keuangan, Pembinaan');
+    }
+
+    public function test_prodeskel_input_page_saves_and_reflects_in_print_report(): void
+    {
+        $this->seed();
+
+        $operator = $this->activate('operator_desa');
+        $village = Village::findOrFail($operator->scope_id);
+
+        $this->get('/administrasi-desa/prodeskel')
+            ->assertOk()
+            ->assertSee('Input Data Tambahan Prodeskel');
+
+        Livewire::test(\App\Livewire\ProdeskelInput::class)
+            ->set('sections.sda_geo.batas_utara', 'Desa Sukamaju')
+            ->call('saveActiveSection')
+            ->assertHasNoErrors();
+
+        $this->get(route('village-profile.print', ['village' => $village->uid]))
+            ->assertOk()
+            ->assertSee('Desa Sukamaju');
     }
 
     private function activate(string $code): User

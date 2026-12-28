@@ -40,4 +40,23 @@ class VillageRegisterEntry extends Model
     {
         return $this->belongsTo(User::class, 'updated_by');
     }
+
+    public function documentPath(): ?string
+    {
+        $path = $this->extra['document_path'] ?? null;
+
+        return is_string($path) && $path !== '' ? $path : null;
+    }
+
+    public function documentName(): ?string
+    {
+        $name = $this->extra['document_name'] ?? null;
+
+        return is_string($name) && $name !== '' ? $name : null;
+    }
+
+    public function documentUrl(): ?string
+    {
+        return $this->documentPath() ? route('village-register-entries.document', ['uid' => $this->uid]) : null;
+    }
 }

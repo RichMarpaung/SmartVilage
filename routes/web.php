@@ -208,6 +208,7 @@ Route::middleware(['auth', 'active-user', 'private-response'])->group(function (
     Route::get('/administrasi-desa/peraturan/cetak', PrintVillageRegulationBookController::class)->name('village-regulations.print');
     Route::get('/administrasi-desa/buku-administrasi-umum/{book}/cetak', PrintGeneralAdministrationBookController::class)->name('general-administration-books.print');
     Route::get('/buku-desa/register/{book}/cetak', PrintVillageRegisterBookController::class)->name('village-register-books.print');
+    Route::get('/buku-desa/register/catatan/{uid}/dokumen', \App\Http\Controllers\ShowVillageRegisterEntryDocumentController::class)->name('village-register-entries.document');
     Route::get('/administrasi-desa/keputusan-kepala-desa/cetak', PrintVillageHeadDecisionBookController::class)->name('village-head-decisions.print');
     Route::get('/administrasi-desa/aparat-pemerintah-desa/unduh-template-impor', [DownloadVillageImportTemplateController::class, 'officials'])->name('village-officials.import-template');
     Route::get('/administrasi-desa/aparat-pemerintah-desa/cetak', PrintVillageOfficialBookController::class)->name('village-officials.print');

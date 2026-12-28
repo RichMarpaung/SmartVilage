@@ -169,6 +169,17 @@
                         <p class="text-xs font-bold uppercase text-stone-400">Keterangan / Catatan</p>
                         <p class="mt-1.5 whitespace-pre-line text-sm text-stone-700">{{ $detail->notes ?: 'Tidak ada keterangan tambahan.' }}</p>
                     </div>
+                    <div class="rounded-2xl bg-stone-50 p-4 sm:col-span-2">
+                        <p class="text-xs font-bold uppercase text-stone-400">Dokumen Pendukung</p>
+                        @if($detail->documentUrl())
+                            <a href="{{ $detail->documentUrl() }}" target="_blank" class="mt-2 inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-700 hover:bg-emerald-100">
+                                <x-icon name="file" class="h-4 w-4" />
+                                <span>{{ $detail->documentName() ?: 'Lihat / Unduh Dokumen' }}</span>
+                            </a>
+                        @else
+                            <p class="mt-1.5 text-sm text-stone-500">Belum ada dokumen diunggah.</p>
+                        @endif
+                    </div>
                 </div>
                 <footer class="flex flex-wrap items-center justify-between gap-2 border-t border-stone-100 p-5 sm:px-6">
                     <div>
@@ -213,6 +224,19 @@
                         <label><span class="mb-1.5 block text-sm font-semibold text-stone-700">Status</span><x-select wire:model="form.status">@foreach($bookMeta['statuses'] as $val => $lbl)<option value="{{ $val }}">{{ $lbl }}</option>@endforeach</x-select></label>
                         <label><span class="mb-1.5 block text-sm font-semibold text-stone-700">Tahun</span><x-input type="number" min="2000" max="2100" wire:model="form.fiscal_year" /></label>
                         <label class="sm:col-span-2"><span class="mb-1.5 block text-sm font-semibold text-stone-700">Keterangan</span><x-textarea wire:model="form.notes" rows="3" /></label>
+                        <div class="sm:col-span-2">
+                            <span class="mb-1.5 block text-sm font-semibold text-stone-700">Dokumen Pendukung <span class="font-normal text-stone-400">(opsional, PDF / Gambar / Word / Excel, maks 5 MB)</span></span>
+                            <input type="file" wire:model="documentFile" accept=".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx,.xls,.xlsx" class="block w-full cursor-pointer rounded-2xl border border-stone-200 bg-white p-2.5 text-sm font-medium text-stone-600 file:mr-4 file:cursor-pointer file:rounded-xl file:border-0 file:bg-emerald-50 file:px-3.5 file:py-1.5 file:font-bold file:text-emerald-700 hover:file:bg-emerald-100">
+                            <span wire:loading wire:target="documentFile" class="mt-1 block text-xs font-semibold text-emerald-700">Mengunggah dokumen...</span>
+                            @if($editingUid && ($editDocTarget = $detail ?? $rows->firstWhere('uid', $editingUid)) && $editDocTarget->documentUrl())
+                                <a href="{{ $editDocTarget->documentUrl() }}" target="_blank" class="mt-1.5 inline-flex items-center gap-1 text-xs font-bold text-emerald-700 hover:underline">
+                                    <x-icon name="file" class="h-3.5 w-3.5" /> {{ $editDocTarget->documentName() ?: 'Lihat dokumen saat ini' }}
+                                </a>
+                            @endif
+                            @error('documentFile')
+                                <span class="mt-1.5 block text-xs font-semibold text-rose-600">{{ $message }}</span>
+                            @enderror
+                        </div>
                     </div>
                     @if($errors->any())
                         <p class="text-sm font-semibold text-rose-600">{{ $errors->first() }}</p>

@@ -45,31 +45,39 @@
 
             <x-filter.bar>
                 <x-filter.summary :total="$documents->total()" :from="$documents->firstItem()" :to="$documents->lastItem()" noun="dokumen hukum" />
-                <div class="grid w-full gap-2 sm:w-auto sm:grid-cols-[minmax(13rem,1fr)_11rem_7.5rem_9.5rem]">
-                    <x-filter.search
-                        wire:model.live.debounce.300ms="search"
-                        placeholder="Cari judul, nomor, subjek..."
-                        label="Cari dokumen hukum"
-                        loading-target="search"
-                    />
-                    <x-filter.select wire:model.live="documentType" aria-label="Filter tipe dokumen">
-                        <option value="">Semua tipe</option>
-                        @foreach (\App\Models\JdihDocument::DOCUMENT_TYPES as $key => $label)
-                            <option value="{{ $key }}">{{ $label }}</option>
-                        @endforeach
-                    </x-filter.select>
-                    <x-filter.select wire:model.live="yearFilter" aria-label="Filter tahun">
-                        <option value="">Semua tahun</option>
-                        @foreach ($availableYears as $yr)
-                            <option value="{{ $yr }}">{{ $yr }}</option>
-                        @endforeach
-                    </x-filter.select>
-                    <x-filter.select wire:model.live="statusFilter" aria-label="Filter status">
-                        <option value="">Semua status</option>
-                        @foreach (\App\Models\JdihDocument::STATUSES as $key => $label)
-                            <option value="{{ $key }}">{{ $label }}</option>
-                        @endforeach
-                    </x-filter.select>
+                <div class="flex w-full flex-wrap items-center gap-2 lg:w-auto lg:flex-nowrap">
+                    <div class="w-full sm:w-56">
+                        <x-filter.search
+                            wire:model.live.debounce.300ms="search"
+                            placeholder="Cari judul, nomor, subjek..."
+                            label="Cari dokumen hukum"
+                            loading-target="search"
+                        />
+                    </div>
+                    <div class="w-full sm:w-40">
+                        <x-filter.select wire:model.live="documentType" aria-label="Filter tipe dokumen">
+                            <option value="">Semua tipe</option>
+                            @foreach (\App\Models\JdihDocument::DOCUMENT_TYPES as $key => $label)
+                                <option value="{{ $key }}">{{ $label }}</option>
+                            @endforeach
+                        </x-filter.select>
+                    </div>
+                    <div class="w-full sm:w-28">
+                        <x-filter.select wire:model.live="yearFilter" aria-label="Filter tahun">
+                            <option value="">Semua tahun</option>
+                            @foreach ($availableYears as $yr)
+                                <option value="{{ $yr }}">{{ $yr }}</option>
+                            @endforeach
+                        </x-filter.select>
+                    </div>
+                    <div class="w-full sm:w-36">
+                        <x-filter.select wire:model.live="statusFilter" aria-label="Filter status">
+                            <option value="">Semua status</option>
+                            @foreach (\App\Models\JdihDocument::STATUSES as $key => $label)
+                                <option value="{{ $key }}">{{ $label }}</option>
+                            @endforeach
+                        </x-filter.select>
+                    </div>
                 </div>
             </x-filter.bar>
 

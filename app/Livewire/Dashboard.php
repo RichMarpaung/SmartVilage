@@ -510,6 +510,9 @@ class Dashboard extends Component
         if (in_array($this->activePage, ['administration_profile', 'village_profile'], true)) {
             return 'Profil Desa';
         }
+        if ($this->activePage === 'administration_prodeskel') {
+            return 'Input Data Prodeskel';
+        }
         if ($this->activePage === 'health' || str_starts_with($this->activePage, 'health_')) {
             return match ($this->activePage) {
                 'health_programs' => 'Kegiatan & Layanan Kesehatan',
@@ -750,7 +753,7 @@ class Dashboard extends Component
             $pages->push('population_gis');
         }
         if ($this->hasPermission('profil_desa.view')) {
-            $pages->push(...ProdeskelSections::keys());
+            $pages->push('administration_prodeskel', ...ProdeskelSections::keys());
         }
         if ($this->hasPermission('lembaga_desa.view')) {
             $pages->push('administration_organizations');
@@ -1937,6 +1940,9 @@ class Dashboard extends Component
     ): array {
         $build = function () use ($dashboardItem, $includeCitizenRegistrations, $alwaysIncludeMaster, $includeUserManagement): array {
             $villageProfile = $this->villageProfileMenu();
+            $prodeskelMenu = $this->hasPermission('profil_desa.view')
+                ? ['key' => 'administration_prodeskel', 'label' => 'Input Data Prodeskel', 'icon' => 'clipboard', 'section' => 'Pemerintahan']
+                : null;
             $administration = $this->canViewAdministration() ? $this->administrationMenu() : null;
             $correspondence = $this->canViewAdministration() ? $this->correspondenceMenu() : null;
             $villageBooks = $this->villageBooksMenu();
@@ -1953,6 +1959,7 @@ class Dashboard extends Component
             return [
                 $dashboardItem,
                 ...($villageProfile ? [$villageProfile] : []),
+                ...($prodeskelMenu ? [$prodeskelMenu] : []),
                 ...($administration ? [$administration] : []),
                 ...($correspondence ? [$correspondence] : []),
                 ...($villageBooks ? [$villageBooks] : []),

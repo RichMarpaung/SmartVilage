@@ -11,13 +11,16 @@ use App\Support\AdministrationScope;
 use App\Support\VillageRegisterCatalog;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
+use Livewire\WithFileUploads;
 
 class VillageRegisterBooks extends Component
 {
     use InteractsWithAdministrationVillage;
+    use WithFileUploads;
 
     public string $groupKey = 'development_books';
 
@@ -47,6 +50,8 @@ class VillageRegisterBooks extends Component
     public ?string $detailUid = null;
 
     public array $form = [];
+
+    public mixed $documentFile = null;
 
     public ?string $notice = null;
 
@@ -125,6 +130,7 @@ class VillageRegisterBooks extends Component
             'notes' => '',
         ];
         $this->initializeAdministrationVillage();
+        $this->documentFile = null;
         $this->detailUid = null;
         $this->formOpen = true;
         $this->notice = null;
@@ -151,6 +157,7 @@ class VillageRegisterBooks extends Component
             'notes' => $entry->notes ?? '',
         ];
         $this->initializeAdministrationVillage((int) $entry->village_id);
+        $this->documentFile = null;
         $this->detailUid = null;
         $this->formOpen = true;
         $this->notice = null;
@@ -166,7 +173,7 @@ class VillageRegisterBooks extends Component
         $bookMeta = $group['books'][$this->activeBook];
         $allowedStatuses = array_keys($bookMeta['statuses']);
 
-        $data = $this->validate([
+        $validated = $this->validate([
             'form.village_id' => ['required', 'integer', 'exists:villages,id'],
             'form.fiscal_year' => ['required', 'integer', 'min:2000', 'max:2100'],
             'form.entry_number' => ['nullable', 'string', 'max:120'],
@@ -177,10 +184,14 @@ class VillageRegisterBooks extends Component
             'form.amount' => ['nullable', 'numeric', 'min:0', 'max:9999999999999.99'],
             'form.status' => ['required', Rule::in($allowedStatuses)],
             'form.notes' => ['nullable', 'string', 'max:3000'],
+            'documentFile' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png,webp,doc,docx,xls,xlsx', 'max:5120'],
         ], [
             'form.title.required' => ($bookMeta['title_label'] ?? 'Uraian').' wajib diisi.',
             'form.entry_date.required' => 'Tanggal wajib diisi.',
-        ])['form'];
+            'documentFile.mimes' => 'Format dokumen harus PDF, JPG, PNG, WebP, Word, atau Excel.',
+            'documentFile.max' => 'Ukuran dokumen maksimal 5 MB.',
+        ]);
+        $data = $validated['form'];
 
         $payload = [
             'village_id' => (int) $data['village_id'],
@@ -196,11 +207,27 @@ class VillageRegisterBooks extends Component
             'notes' => blank($data['notes']) ? null : trim($data['notes']),
         ];
 
-        if ($this->editingUid) {
-            $entry = $this->scopedEntries()->where('uid', $this->editingUid)->firstOrFail();
-            $before = $entry->toArray();
-            $entry->update([...$payload, 'updated_by' => $this->user()->id]);
-            $activity->handle($this->user(), 'VILLAGE_REGISTER_UPDATED', "Data {$bookMeta['label']} diperbarui.", $entry, $before, $entry->fresh()->toArray(), (int) $entry->village_id);
+        $existing = $this->editingUid
+            ? $this->scopedEntries()->where('uid', $this->editingUid)->firstOrFail()
+            : null;
+        $oldDocPath = $existing?->documentPath();
+        $extra = is_array($existing?->extra) ? $existing->extra : [];
+
+        if ($this->documentFile) {
+            $extra['document_path'] = $this->documentFile->store('village-register-documents', 'local');
+            $extra['document_name'] = $this->documentFile->getClientOriginalName();
+            $extra['document_mime'] = $this->documentFile->getMimeType();
+        }
+        $payload['extra'] = $extra === [] ? null : $extra;
+
+        if ($existing) {
+            $before = $existing->toArray();
+            $existing->update([...$payload, 'updated_by' => $this->user()->id]);
+            $entry = $existing->fresh();
+            if ($this->documentFile && $oldDocPath && $oldDocPath !== $entry->documentPath()) {
+                Storage::disk('local')->delete($oldDocPath);
+            }
+            $activity->handle($this->user(), 'VILLAGE_REGISTER_UPDATED', "Data {$bookMeta['label']} diperbarui.", $entry, $before, $entry->toArray(), (int) $entry->village_id);
             $this->notice = "Data {$bookMeta['label']} berhasil diperbarui.";
         } else {
             $entry = VillageRegisterEntry::query()->create([
@@ -213,6 +240,7 @@ class VillageRegisterBooks extends Component
         }
 
         $this->registerVillageId = (int) $entry->village_id;
+        $this->documentFile = null;
         $this->formOpen = false;
         $this->editingUid = null;
     }
@@ -225,8 +253,12 @@ class VillageRegisterBooks extends Component
         $entry = $this->scopedEntries()->where('uid', $uid)->firstOrFail();
         $bookMeta = $group['books'][$this->activeBook];
         $snapshot = $entry->toArray();
+        $docPath = $entry->documentPath();
         $villageId = (int) $entry->village_id;
         $entry->delete();
+        if ($docPath) {
+            Storage::disk('local')->delete($docPath);
+        }
 
         $activity->handle($this->user(), 'VILLAGE_REGISTER_DELETED', "Data {$bookMeta['label']} dihapus.", null, $snapshot, null, $villageId);
         $this->detailUid = null;
@@ -248,6 +280,7 @@ class VillageRegisterBooks extends Component
     {
         $this->formOpen = false;
         $this->editingUid = null;
+        $this->documentFile = null;
         $this->resetValidation();
     }
 

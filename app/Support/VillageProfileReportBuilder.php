@@ -47,6 +47,7 @@ use App\Models\VillageLandDispute;
 use App\Models\VillageLandParcel;
 use App\Models\VillageOfficialAssignment;
 use App\Models\VillageOrganization;
+use App\Models\VillageProdeskelEntry;
 use App\Models\VillageRegisterEntry;
 use App\Models\VillageRegulation;
 use App\Models\VillageRevenueBill;
@@ -95,6 +96,7 @@ class VillageProfileReportBuilder
             'finance' => $this->finance($villageId, $year),
             'administration' => $this->administration($villageId, $year),
             'welfare' => $this->welfare($villageId),
+            'prodeskel_extra' => VillageProdeskelEntry::where('village_id', $villageId)->where('year', $year)->first()?->payload ?? [],
         ];
     }
 
@@ -375,20 +377,39 @@ class VillageProfileReportBuilder
             ->orderBy('name')
             ->get(['name', 'type', 'legal_basis_number']);
 
+        $formatPeriod = static function ($o): string {
+            $start = $o->started_at ? Carbon::parse($o->started_at)->format('d/m/Y') : '—';
+            $end = $o->ended_at ? Carbon::parse($o->ended_at)->format('d/m/Y') : 'Aktif';
+
+            return $start === '—' && $end === 'Aktif' ? 'Aktif' : "{$start} – {$end}";
+        };
+
+        $bpdFemaleCount = $bpd->filter(fn ($o) => strtoupper((string) $o->gender) === 'FEMALE' || strtoupper((string) $o->gender) === 'P')->count();
+        $bpdTotal = $bpd->count();
+
         return [
             'pemdes_count' => $pemdes->count(),
             'pemdes' => $pemdes->map(fn ($o) => [
                 'name' => $o->official_name,
                 'position' => $o->position_name ?: ($o->position?->name ?? 'Perangkat Desa'),
                 'identifier' => $o->nip ?: ($o->niap ?: '—'),
-                'education' => $o->last_education ?: '—',
-                'appointment_type' => $o->appointment_type ?: 'DEFINITIVE',
+                'education' => VillageOfficialAssignment::EDUCATIONS[$o->last_education] ?? ($o->last_education ?: '—'),
+                'appointment_type' => VillageOfficialAssignment::APPOINTMENT_TYPES[$o->appointment_type] ?? ($o->appointment_type ?: 'Definitif'),
+                'period' => $formatPeriod($o),
             ])->all(),
-            'bpd_count' => $bpd->count(),
+            'bpd_count' => $bpdTotal,
+            'bpd_female_count' => $bpdFemaleCount,
+            'bpd_female_percentage' => $bpdTotal > 0 ? round(($bpdFemaleCount / $bpdTotal) * 100, 1) : 0.0,
             'bpd' => $bpd->map(fn ($o) => [
                 'name' => $o->official_name,
                 'position' => $o->position_name ?: ($o->position?->name ?? 'Anggota BPD'),
-                'education' => $o->last_education ?: '—',
+                'gender' => match (strtoupper((string) $o->gender)) {
+                    'MALE', 'L' => 'L',
+                    'FEMALE', 'P' => 'P',
+                    default => '—',
+                },
+                'education' => VillageOfficialAssignment::EDUCATIONS[$o->last_education] ?? ($o->last_education ?: '—'),
+                'period' => $formatPeriod($o),
             ])->all(),
             'organizations_count' => $organizations->count(),
             'organizations' => $organizations->map(fn ($org) => [
