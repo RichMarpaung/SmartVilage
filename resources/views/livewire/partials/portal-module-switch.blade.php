@@ -8,6 +8,8 @@
     @include('livewire.partials.mapping-shell')
 @elseif (in_array($activePage, ['village_profile', 'administration_profile']))
     <livewire:village-profile />
+@elseif ($activePage === 'administration_prodeskel')
+    <livewire:prodeskel-input />
 @elseif ($activePage === 'village_books')
     <livewire:village-books-workspace :key="'village-books-workspace'" />
 @elseif (\App\Support\VillageRegisterCatalog::findGroup($activePage) !== null)

@@ -24,6 +24,7 @@ class PortalPages
         'pertanahan_desa' => 'pertanahan-desa',
         'jdih' => 'jdih',
         'administration_profile' => 'administrasi-desa/profil',
+        'administration_prodeskel' => 'administrasi-desa/prodeskel',
         'administration_incoming' => 'administrasi-desa/surat-masuk',
         'administration_outgoing' => 'administrasi-desa/surat-keluar',
         'administration_archives' => 'administrasi-desa/arsip-digital',

@@ -10,6 +10,7 @@
                 <p class="mt-1.5 text-sm text-stone-500">Informasi resmi kantor, kontak, hierarki wilayah, dan aparatur pemerintah desa.</p>
             </div>
             @if($village)<div class="flex flex-wrap gap-2">
+                <a href="{{ \App\Support\PortalPages::url('administration_prodeskel') }}"><x-button variant="secondary"><x-icon name="clipboard" class="h-4 w-4" /> Input Data Prodeskel</x-button></a>
                 @if($canExport)<a href="{{ route('village-profile.print', ['village' => $village->uid]) }}" target="_blank"><x-button variant="secondary"><x-icon name="file" class="h-4 w-4" /> Cetak</x-button></a>@endif
                 @if($canManage)<x-button wire:click="openForm"><x-icon name="edit" class="h-4 w-4" /> @if($settingsContext) Ubah Profil @else Atur Profil & Logo @endif</x-button>@endif
             </div>@endif
