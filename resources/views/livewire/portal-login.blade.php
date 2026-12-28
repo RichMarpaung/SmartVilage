@@ -249,7 +249,16 @@
 
     @if ($showRegistration)
         <x-modal maxWidth="max-w-2xl" class="flex max-h-[90vh] flex-col overflow-hidden" aria-labelledby="registration-title" x-on:keydown.escape.window="$wire.closeRegistration()">
-            <form wire:submit="register" novalidate class="flex min-h-0 flex-col">
+            <form
+                wire:submit="register"
+                novalidate
+                class="flex min-h-0 flex-col"
+                x-data="{ ktpUploading: false }"
+                x-on:livewire-upload-start="ktpUploading = true"
+                x-on:livewire-upload-finish="ktpUploading = false"
+                x-on:livewire-upload-cancel="ktpUploading = false"
+                x-on:livewire-upload-error="ktpUploading = false"
+            >
                 <div class="flex shrink-0 items-start justify-between gap-4 border-b border-stone-100 px-6 py-5">
                     <div>
                         <h2 id="registration-title" class="text-xl font-bold text-stone-800">Registrasi Masyarakat</h2>
@@ -306,10 +315,12 @@
                         <p role="alert" class="mb-3 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">{{ $errors->first() }}</p>
                     @endif
                     <div class="flex justify-end gap-3">
-                        <x-button variant="secondary" wire:click="closeRegistration" wire:loading.attr="disabled" wire:target="register">Batal</x-button>
-                        <x-button type="submit" wire:loading.attr="disabled" wire:target="register">
-                            <span wire:loading.remove wire:target="register">Daftar</span>
-                            <span wire:loading wire:target="register">Memeriksa data…</span>
+                        <x-button variant="secondary" wire:click="closeRegistration" wire:loading.attr="disabled" wire:target="register,ktpPhoto">Batal</x-button>
+                        <x-button type="submit" x-bind:disabled="ktpUploading" wire:loading.attr="disabled" wire:target="register,ktpPhoto">
+                            <span x-show="!ktpUploading" wire:loading.remove wire:target="register,ktpPhoto">Daftar</span>
+                            <span x-show="ktpUploading" x-cloak>Mengunggah foto…</span>
+                            <span x-show="!ktpUploading" wire:loading wire:target="ktpPhoto">Membaca NIK…</span>
+                            <span x-show="!ktpUploading" wire:loading wire:target="register">Memeriksa data…</span>
                         </x-button>
                     </div>
                 </div>

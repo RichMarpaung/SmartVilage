@@ -29,20 +29,34 @@
         @endforeach
     </section>
 
-    {{-- Tab Navigasi (Politik | Adat) --}}
-    <div class="flex flex-wrap gap-2 border-b border-stone-200/80">
-        <button type="button" wire:click="setTab('politics')"
-                class="inline-flex cursor-pointer items-center gap-2 rounded-t-2xl border-b-2 px-5 py-3 text-sm font-bold transition {{ $activeTab === 'politics' ? 'border-emerald-600 bg-white text-emerald-700 shadow-sm ring-1 ring-stone-900/5' : 'border-transparent text-stone-500 hover:bg-white/50 hover:text-stone-800' }}">
-            <x-icon name="landmark" class="h-4 w-4" />
-            <span>Partai Politik &amp; Kader</span>
-            <span class="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-bold text-emerald-800">{{ $stats['parties'] }}</span>
-        </button>
-        <button type="button" wire:click="setTab('customs')"
-                class="inline-flex cursor-pointer items-center gap-2 rounded-t-2xl border-b-2 px-5 py-3 text-sm font-bold transition {{ $activeTab === 'customs' ? 'border-emerald-600 bg-white text-emerald-700 shadow-sm ring-1 ring-stone-900/5' : 'border-transparent text-stone-500 hover:bg-white/50 hover:text-stone-800' }}">
-            <x-icon name="shield" class="h-4 w-4" />
-            <span>Ketua Adat &amp; Pemangku Adat</span>
-            <span class="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-800">{{ $stats['customs'] }}</span>
-        </button>
+    {{-- Tab Navigasi (Politik | Adat) & Output Laporan --}}
+    <div class="flex flex-wrap items-end justify-between gap-3 border-b border-stone-200/80">
+        <div class="flex flex-wrap gap-2">
+            <button type="button" wire:click="setTab('politics')"
+                    class="inline-flex cursor-pointer items-center gap-2 rounded-t-2xl border-b-2 px-5 py-3 text-sm font-bold transition {{ $activeTab === 'politics' ? 'border-emerald-600 bg-white text-emerald-700 shadow-sm ring-1 ring-stone-900/5' : 'border-transparent text-stone-500 hover:bg-white/50 hover:text-stone-800' }}">
+                <x-icon name="landmark" class="h-4 w-4" />
+                <span>Partai Politik &amp; Kader</span>
+                <span class="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-bold text-emerald-800">{{ $stats['parties'] }}</span>
+            </button>
+            <button type="button" wire:click="setTab('customs')"
+                    class="inline-flex cursor-pointer items-center gap-2 rounded-t-2xl border-b-2 px-5 py-3 text-sm font-bold transition {{ $activeTab === 'customs' ? 'border-emerald-600 bg-white text-emerald-700 shadow-sm ring-1 ring-stone-900/5' : 'border-transparent text-stone-500 hover:bg-white/50 hover:text-stone-800' }}">
+                <x-icon name="shield" class="h-4 w-4" />
+                <span>Ketua Adat &amp; Pemangku Adat</span>
+                <span class="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-800">{{ $stats['customs'] }}</span>
+            </button>
+        </div>
+        <div class="flex flex-wrap items-center gap-2 pb-2">
+            <a href="{{ route('politics-customs.report.print', ['section' => 'all']) }}" target="_blank" rel="noopener noreferrer"
+               class="inline-flex items-center gap-1.5 rounded-xl border border-stone-200 bg-white px-3.5 py-2 text-xs font-bold text-stone-700 shadow-sm transition hover:bg-stone-50">
+                <x-icon name="file" class="h-4 w-4 text-emerald-600" />
+                Cetak Laporan Lengkap (PDF)
+            </a>
+            <a href="{{ route('politics-customs.report.download', ['section' => 'all']) }}"
+               class="inline-flex items-center gap-1.5 rounded-xl border border-stone-200 bg-white px-3.5 py-2 text-xs font-bold text-stone-700 shadow-sm transition hover:bg-stone-50">
+                <x-icon name="download" class="h-4 w-4 text-sky-600" />
+                Unduh Lengkap (CSV)
+            </a>
+        </div>
     </div>
 
     {{-- TAB 1: PARTAI POLITIK & KADER --}}
@@ -56,12 +70,31 @@
                     <h2 class="mt-2 text-2xl font-bold tracking-tight text-stone-900">Daftar Partai Politik &amp; Kader</h2>
                     <p class="mt-1 max-w-2xl text-sm leading-6 text-stone-500">Pendataan partai politik tingkat desa/ranting beserta daftar pengurus dan kader yang terdaftar.</p>
                 </div>
-                @if ($canManage)
-                    <x-button variant="primary" wire:click="openCreateParty" class="shrink-0">
-                        <x-icon name="file-plus" class="h-4 w-4" />
-                        Tambah Partai Politik
-                    </x-button>
-                @endif
+                <div class="flex flex-wrap items-center gap-2 shrink-0">
+                    @php
+                        $partyReportParams = array_filter([
+                            'section' => 'politics',
+                            'status' => $partyStatusFilter,
+                            'search' => trim($partySearch),
+                        ], fn ($v) => $v !== '');
+                    @endphp
+                    <a href="{{ route('politics-customs.report.print', $partyReportParams) }}" target="_blank" rel="noopener noreferrer"
+                       class="inline-flex items-center gap-1.5 rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs font-bold text-stone-700 transition hover:bg-stone-50">
+                        <x-icon name="file" class="h-4 w-4 text-emerald-600" />
+                        Cetak PDF
+                    </a>
+                    <a href="{{ route('politics-customs.report.download', $partyReportParams) }}"
+                       class="inline-flex items-center gap-1.5 rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs font-bold text-stone-700 transition hover:bg-stone-50">
+                        <x-icon name="download" class="h-4 w-4 text-sky-600" />
+                        Unduh CSV
+                    </a>
+                    @if ($canManage)
+                        <x-button variant="primary" wire:click="openCreateParty" class="shrink-0">
+                            <x-icon name="file-plus" class="h-4 w-4" />
+                            Tambah Partai Politik
+                        </x-button>
+                    @endif
+                </div>
             </div>
 
             <x-filter.bar>
@@ -183,12 +216,32 @@
                     <h2 class="mt-2 text-2xl font-bold tracking-tight text-stone-900">Pencatatan Ketua &amp; Pemangku Adat</h2>
                     <p class="mt-1 max-w-2xl text-sm leading-6 text-stone-500">Data ketua adat, pemangku adat, tokoh adat, dan pengurus lembaga adat yang tercatat di desa.</p>
                 </div>
-                @if ($canManage)
-                    <x-button variant="primary" wire:click="openCreateCustomLeader" class="shrink-0">
-                        <x-icon name="file-plus" class="h-4 w-4" />
-                        Tambah Ketua / Pemangku Adat
-                    </x-button>
-                @endif
+                <div class="flex flex-wrap items-center gap-2 shrink-0">
+                    @php
+                        $customReportParams = array_filter([
+                            'section' => 'customs',
+                            'position' => $customPositionFilter,
+                            'status' => $customStatusFilter,
+                            'search' => trim($customSearch),
+                        ], fn ($v) => $v !== '');
+                    @endphp
+                    <a href="{{ route('politics-customs.report.print', $customReportParams) }}" target="_blank" rel="noopener noreferrer"
+                       class="inline-flex items-center gap-1.5 rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs font-bold text-stone-700 transition hover:bg-stone-50">
+                        <x-icon name="file" class="h-4 w-4 text-emerald-600" />
+                        Cetak PDF
+                    </a>
+                    <a href="{{ route('politics-customs.report.download', $customReportParams) }}"
+                       class="inline-flex items-center gap-1.5 rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs font-bold text-stone-700 transition hover:bg-stone-50">
+                        <x-icon name="download" class="h-4 w-4 text-sky-600" />
+                        Unduh CSV
+                    </a>
+                    @if ($canManage)
+                        <x-button variant="primary" wire:click="openCreateCustomLeader" class="shrink-0">
+                            <x-icon name="file-plus" class="h-4 w-4" />
+                            Tambah Ketua / Pemangku Adat
+                        </x-button>
+                    @endif
+                </div>
             </div>
 
             <x-filter.bar>
@@ -327,11 +380,23 @@
                             <h4 class="text-base font-bold text-stone-900">Daftar Kader &amp; Pengurus ({{ $detailParty->cadres->count() }})</h4>
                             <p class="text-xs text-stone-500">Kader yang tergabung dalam {{ $detailParty->name }}.</p>
                         </div>
-                        @if ($canManage)
-                            <x-button variant="primary" size="sm" wire:click="openCreateCadre({{ $detailParty->id }})">
-                                <x-icon name="file-plus" class="h-4 w-4" /> Tambah Kader
-                            </x-button>
-                        @endif
+                        <div class="flex flex-wrap items-center gap-2">
+                            <a href="{{ route('politics-customs.report.print', ['section' => 'politics', 'party_id' => $detailParty->id]) }}" target="_blank" rel="noopener noreferrer"
+                               class="inline-flex items-center gap-1.5 rounded-xl border border-stone-200 bg-white px-3 py-1.5 text-xs font-bold text-stone-700 transition hover:bg-stone-50">
+                                <x-icon name="file" class="h-3.5 w-3.5 text-emerald-600" />
+                                Cetak PDF
+                            </a>
+                            <a href="{{ route('politics-customs.report.download', ['section' => 'politics', 'party_id' => $detailParty->id]) }}"
+                               class="inline-flex items-center gap-1.5 rounded-xl border border-stone-200 bg-white px-3 py-1.5 text-xs font-bold text-stone-700 transition hover:bg-stone-50">
+                                <x-icon name="download" class="h-3.5 w-3.5 text-sky-600" />
+                                CSV
+                            </a>
+                            @if ($canManage)
+                                <x-button variant="primary" size="sm" wire:click="openCreateCadre({{ $detailParty->id }})">
+                                    <x-icon name="file-plus" class="h-4 w-4" /> Tambah Kader
+                                </x-button>
+                            @endif
+                        </div>
                     </div>
 
                     <div class="overflow-x-auto rounded-2xl border border-stone-200">

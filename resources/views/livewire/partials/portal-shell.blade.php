@@ -37,7 +37,7 @@
             </div>
 
             <div id="portal-sidebar-scroll"
-                 x-on:scroll.passive="try { sessionStorage.setItem('sv_sidebar_scroll', String($el.scrollTop)); } catch (e) {}"
+                 x-on:scroll.passive="(() => { try { sessionStorage.setItem('sv_sidebar_scroll', String($el.scrollTop)); } catch (e) {} })()"
                  class="relative z-10 min-h-0 flex-1 overflow-y-auto [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar]:w-1.5 {{ $hasVillageSidebar ? '[&::-webkit-scrollbar-thumb]:bg-white/20' : '[&::-webkit-scrollbar-thumb]:bg-stone-200' }}">
                 @include('livewire.partials.dashboard-nav')
             </div>

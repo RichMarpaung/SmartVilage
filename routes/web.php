@@ -142,6 +142,8 @@ Route::get('/umkm/media/{type}/{uid}', \App\Http\Controllers\ShowUmkmMediaContro
 Route::middleware(['auth', 'active-user', 'private-response'])->group(function (): void {
     Route::get('/pendaftaran-masyarakat/ktp/{uid}', ShowCitizenRegistrationKtpController::class)->name('citizen-registration.ktp');
     Route::get('/masyarakat/politik-adat/kader/{uid}/sk', \App\Http\Controllers\ShowPoliticalCadreDocumentController::class)->name('politics-cadres.sk-document');
+    Route::get('/masyarakat/politik-adat/laporan/cetak', [\App\Http\Controllers\PoliticsAndCustomsReportController::class, 'print'])->name('politics-customs.report.print');
+    Route::get('/masyarakat/politik-adat/laporan/unduh', [\App\Http\Controllers\PoliticsAndCustomsReportController::class, 'download'])->name('politics-customs.report.download');
     Route::get('/jdih/dokumen/{uid}', \App\Http\Controllers\ShowJdihDocumentController::class)->name('jdih.document.show');
     Route::view('/password/change', 'pages.change-password')->name('password.change');
     Route::put('/password/change', function (Request $request, RevokeUserSessions $sessions) {
@@ -200,6 +202,8 @@ Route::middleware(['auth', 'active-user', 'private-response'])->group(function (
     Route::get('/administrasi-desa/lembaga-desa/{uid}/logo', \App\Http\Controllers\ShowVillageOrganizationLogoController::class)->name('village-organizations.logo');
     Route::get('/administrasi-desa/lembaga-desa/{uid}/akta', \App\Http\Controllers\ShowVillageOrganizationDeedController::class)->name('village-organizations.deed');
     Route::get('/masyarakat/lembaga-pendidikan/{uid}/dokumen', \App\Http\Controllers\ShowVillageEducationDocumentController::class)->name('village-education.document');
+    Route::get('/masyarakat/anak-tidak-sekolah/laporan/cetak', [\App\Http\Controllers\OutOfSchoolChildrenReportController::class, 'print'])->name('ats.report.print');
+    Route::get('/masyarakat/anak-tidak-sekolah/laporan/unduh', [\App\Http\Controllers\OutOfSchoolChildrenReportController::class, 'download'])->name('ats.report.download');
     Route::get('/administrasi-desa/aparat/{uid}/cv', \App\Http\Controllers\PrintVillageOfficialCvController::class)->name('village-officials.cv');
     Route::get('/administrasi-desa/peraturan/cetak', PrintVillageRegulationBookController::class)->name('village-regulations.print');
     Route::get('/administrasi-desa/buku-administrasi-umum/{book}/cetak', PrintGeneralAdministrationBookController::class)->name('general-administration-books.print');

@@ -168,7 +168,12 @@
                             <div class="mt-4 flex items-center justify-between gap-4 rounded-2xl border border-stone-200 bg-white px-4 py-3"><div><p class="text-sm font-bold text-stone-800">Status akun</p><p class="mt-0.5 text-xs text-stone-500">Akun nonaktif tidak dapat masuk ke aplikasi.</p></div><label class="relative inline-flex cursor-pointer items-center"><input type="checkbox" wire:model="userForm.is_active" class="peer sr-only"><span class="h-7 w-12 rounded-full bg-stone-200 transition after:absolute after:left-1 after:top-1 after:h-5 after:w-5 after:rounded-full after:bg-white after:shadow after:transition peer-checked:bg-emerald-500 peer-checked:after:translate-x-5"></span><span class="sr-only">Akun aktif</span></label></div>
                         </section>
                     </div>
-                    <div class="sticky bottom-0 flex items-center justify-between gap-3 border-t border-stone-100 bg-white/95 px-5 py-4 backdrop-blur sm:px-6"><p class="hidden text-xs text-stone-400 sm:block">Pastikan role dan cakupan wilayah sudah benar.</p><div class="ml-auto flex gap-3"><x-button variant="secondary" wire:click="closeForm">Batal</x-button><x-button type="submit" variant="primary"><x-icon name="check" class="h-4 w-4" /> Simpan pengguna</x-button></div></div>
+                    <div class="sticky bottom-0 border-t border-stone-100 bg-white/95 px-5 py-4 backdrop-blur sm:px-6">
+                        @if($errors->any())
+                            <p role="alert" class="mb-3 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700">{{ $errors->first() }}</p>
+                        @endif
+                        <div class="flex items-center justify-between gap-3"><p class="hidden text-xs text-stone-400 sm:block">Pastikan role dan cakupan wilayah sudah benar.</p><div class="ml-auto flex gap-3"><x-button variant="secondary" wire:click="closeForm">Batal</x-button><x-button type="submit" variant="primary" wire:loading.attr="disabled" wire:target="save"><x-icon name="check" class="h-4 w-4" /> Simpan pengguna</x-button></div></div>
+                    </div>
                 </form>
             </div>
         </div>

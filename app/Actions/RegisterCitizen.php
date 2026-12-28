@@ -40,7 +40,7 @@ class RegisterCitizen
     }
 
     /** @return array{0: CitizenRegistration, 1: string} */
-    public function handle(array $data, UploadedFile $photo): array
+    public function handle(array $data, UploadedFile $photo, bool $skipOcr = false, ?string $precomputedOcrNik = null): array
     {
         abort_if(auth()->check(), 403);
 
@@ -50,7 +50,7 @@ class RegisterCitizen
         }
         RateLimiter::hit($key, 3600);
 
-        $ocrNik = $this->readNik($photo);
+        $ocrNik = $skipOcr ? $precomputedOcrNik : $this->readNik($photo);
         $data['nik'] = $ocrNik ?? ($data['nik'] ?? '');
         $data['email'] = Str::lower(trim($data['email'] ?? ''));
         $validated = Validator::make(['registrationForm' => $data, 'ktpPhoto' => $photo], [

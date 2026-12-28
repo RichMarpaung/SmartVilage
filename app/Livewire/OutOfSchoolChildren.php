@@ -19,6 +19,7 @@ class OutOfSchoolChildren extends Component
 {
     public const SECTIONS = [
         'ats_dashboard' => 'Ringkasan & Deteksi Usia',
+        'ats_statistics' => 'Statistik',
         'ats_records' => 'Data Anak Tidak Sekolah',
         'ats_schooling' => 'Anak Bersekolah',
         'ats_followups' => 'Tindak Lanjut & Rekap',

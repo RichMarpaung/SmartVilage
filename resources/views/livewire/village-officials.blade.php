@@ -27,7 +27,13 @@
         @endif
 
         @if($requiresVillageSelection)
-            <x-filter.bar><div class="w-full max-w-xl"><x-searchable-select label="Desa" search-model="registerVillageSearch" select-action="selectRegisterVillage" :options="$registerVillageOptions" :search-value="$registerVillageSearch" :selected-value="$registerVillageId" placeholder="Ketik lalu pilih desa..." empty-text="Desa tidak ditemukan dalam cakupan akses Anda." />@if($registerVillageId)<p class="mt-2 text-xs font-semibold text-emerald-700">Data aktif: {{ $selectedRegisterVillageLabel }}</p>@else<p class="mt-2 text-xs text-amber-700">Pilih satu desa untuk menampilkan data.</p>@endif</div>@if($mode === 'organization')<x-filter.summary :total="count($roleAccounts)" :from="count($roleAccounts) ? 1 : 0" :to="count($roleAccounts)" noun="akun perangkat" />@elseif($mode === 'bpd_structure')<x-filter.summary :total="$bpdHierarchy['total'] ?? 0" :from="($bpdHierarchy['total'] ?? 0) ? 1 : 0" :to="$bpdHierarchy['total'] ?? 0" noun="anggota BPD" />@else<x-filter.summary :total="$table['total']" :from="$table['from']" :to="$table['to']" noun="aparat" />@endif</x-filter.bar>
+            <x-filter.bar class="items-start sm:!items-end">
+                <div class="w-full max-w-xl">
+                    <x-searchable-select label="Desa" search-model="registerVillageSearch" select-action="selectRegisterVillage" :options="$registerVillageOptions" :search-value="$registerVillageSearch" :selected-value="$registerVillageId" placeholder="Ketik lalu pilih desa..." empty-text="Desa tidak ditemukan dalam cakupan akses Anda." />
+                </div>
+                @if($mode === 'organization')<x-filter.summary :total="count($roleAccounts)" :from="count($roleAccounts) ? 1 : 0" :to="count($roleAccounts)" noun="akun perangkat" class="pb-3" />@elseif($mode === 'bpd_structure')<x-filter.summary :total="$bpdHierarchy['total'] ?? 0" :from="($bpdHierarchy['total'] ?? 0) ? 1 : 0" :to="$bpdHierarchy['total'] ?? 0" noun="anggota BPD" class="pb-3" />@else<x-filter.summary :total="$table['total']" :from="$table['from']" :to="$table['to']" noun="aparat" class="pb-3" />@endif
+                @if($registerVillageId)<p class="w-full text-xs font-semibold text-emerald-700">Data aktif: {{ $selectedRegisterVillageLabel }}</p>@else<p class="w-full text-xs text-amber-700">Pilih satu desa untuk menampilkan data.</p>@endif
+            </x-filter.bar>
         @else
             <x-filter.bar>@if($mode === 'organization')<x-filter.summary :total="count($roleAccounts)" :from="count($roleAccounts) ? 1 : 0" :to="count($roleAccounts)" noun="akun perangkat" />@elseif($mode === 'bpd_structure')<x-filter.summary :total="$bpdHierarchy['total'] ?? 0" :from="($bpdHierarchy['total'] ?? 0) ? 1 : 0" :to="$bpdHierarchy['total'] ?? 0" noun="anggota BPD" />@else<x-filter.summary :total="$table['total']" :from="$table['from']" :to="$table['to']" noun="aparat" />@endif</x-filter.bar>
         @endif

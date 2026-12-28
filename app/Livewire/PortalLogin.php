@@ -14,6 +14,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 use Livewire\WithFileUploads;
 
@@ -50,6 +51,9 @@ class PortalLogin extends Component
 
     public string $ocrNotice = '';
 
+    #[Locked]
+    public ?string $ocrNik = null;
+
     public array $registrationForm = [
         'nik' => '',
         'family_card_number' => '',
@@ -62,20 +66,22 @@ class PortalLogin extends Component
     {
         abort_if(Auth::check(), 403);
         $this->resetValidation();
-        $this->reset('registrationForm', 'ktpPhoto', 'ocrNotice');
+        $this->reset('registrationForm', 'ktpPhoto', 'ocrNotice', 'ocrNik');
         $this->showRegistration = true;
     }
 
     public function closeRegistration(): void
     {
         $this->resetValidation();
-        $this->reset('registrationForm', 'ktpPhoto', 'ocrNotice', 'showRegistration');
+        $this->reset('registrationForm', 'ktpPhoto', 'ocrNotice', 'ocrNik', 'showRegistration');
     }
 
     public function updatedKtpPhoto(RegisterCitizen $registration): void
     {
+        $this->ocrNik = null;
         $this->validateKtpPhoto();
         $nik = $registration->readNik($this->ktpPhoto);
+        $this->ocrNik = $nik;
         if ($nik !== null) {
             $this->registrationForm['nik'] = $nik;
         }
@@ -87,7 +93,12 @@ class PortalLogin extends Component
     public function register()
     {
         $this->validateKtpPhoto();
-        [, $token] = app(RegisterCitizen::class)->handle($this->registrationForm, $this->ktpPhoto);
+        [, $token] = app(RegisterCitizen::class)->handle(
+            $this->registrationForm,
+            $this->ktpPhoto,
+            skipOcr: true,
+            precomputedOcrNik: $this->ocrNik,
+        );
 
         return redirect()->route('citizen-registration.status', $token);
     }

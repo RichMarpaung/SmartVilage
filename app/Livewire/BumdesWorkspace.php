@@ -83,7 +83,9 @@ class BumdesWorkspace extends Component
 
     public function selectVillage(int $id, FinanceScope $scope): void
     {
-        $this->villageId = $scope->villages($this->user())->findOrFail($id)->id;
+        $village = $scope->villages($this->user())->findOrFail($id);
+        $this->villageId = $village->id;
+        $this->villageSearch = $village->name;
         $this->resetList();
     }
 
@@ -384,7 +386,7 @@ class BumdesWorkspace extends Component
             'parties' => $isForm ? ($bumdes?->parties()->where('is_active', true)->orderBy('name')->get() ?? collect()) : collect(),
             'products' => $isForm ? ($bumdes?->products()->with('businessUnit')->where('is_active', true)->orderBy('name')->get() ?? collect()) : collect(),
             'cashAccounts' => $isForm ? ($bumdes?->cashAccounts()->where('is_active', true)->orderBy('name')->get() ?? collect()) : collect(),
-            'villageOptions' => $isForm ? $scope->villages($this->user())->when($this->villageSearch, fn (Builder $q) => $q->where('name', 'like', '%'.trim($this->villageSearch).'%'))->orderBy('name')->limit(20)->get()->map(fn (Village $v) => ['value' => $v->id, 'label' => $v->name, 'description' => $v->code])->all() : [],
+            'villageOptions' => $this->villageOptions($scope),
             'residentOptions' => $isForm ? $this->referenceResidents() : [],
             'institutionOptions' => $isForm ? $this->referenceInstitutions() : [],
             'villageAssetOptions' => $isForm ? $this->referenceVillageAssets() : [],
@@ -632,6 +634,22 @@ class BumdesWorkspace extends Component
         return (match ($type) {
             'unit' => $b->units(), 'party' => $b->parties(), 'product' => $b->products(), 'cash' => $b->cashAccounts(), 'asset' => $b->assets(), default => abort(404)
         })->where('uid', $uid)->firstOrFail();
+    }
+
+    private function villageOptions(FinanceScope $scope): array
+    {
+        $term = trim($this->villageSearch);
+        if (mb_strlen($term) < 2) {
+            return [];
+        }
+
+        return $scope->villages($this->user())
+            ->where(fn (Builder $q) => $q->where('name', 'like', '%'.$term.'%')->orWhere('code', 'like', '%'.$term.'%'))
+            ->orderBy('name')
+            ->limit(20)
+            ->get()
+            ->map(fn (Village $v) => ['value' => $v->id, 'label' => $v->name, 'description' => $v->code])
+            ->all();
     }
 
     private function referenceResidents(): array

@@ -21,9 +21,13 @@
             const below = window.innerHeight - rect.bottom - 16;
             const above = rect.top - 16;
             const placeAbove = below < 160 && above > below;
-            const height = Math.min(288, Math.max(80, placeAbove ? above : below));
-            const top = placeAbove ? Math.max(8, rect.top - height - 8) : rect.bottom + 8;
-            this.dropdownStyle = `left: ${rect.left}px; top: ${top}px; width: ${rect.width}px; max-height: ${height}px`;
+            const maxHeight = Math.min(288, Math.max(80, placeAbove ? above : below));
+            if (placeAbove) {
+                const bottom = Math.max(8, window.innerHeight - rect.top + 8);
+                this.dropdownStyle = `left: ${rect.left}px; bottom: ${bottom}px; width: ${rect.width}px; max-height: ${maxHeight}px`;
+            } else {
+                this.dropdownStyle = `left: ${rect.left}px; top: ${rect.bottom + 8}px; width: ${rect.width}px; max-height: ${maxHeight}px`;
+            }
         },
     }"
     x-init="$watch('open', value => value && $nextTick(() => updateDropdownPosition()))"

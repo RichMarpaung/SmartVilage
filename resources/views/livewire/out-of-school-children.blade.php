@@ -8,6 +8,9 @@
                 <button type="button" @click="activeTab = 'ats_dashboard'" :class="activeTab === 'ats_dashboard' ? 'bg-emerald-600 text-white shadow-sm' : 'text-stone-600 hover:bg-stone-100/80 hover:text-stone-900'" class="shrink-0 rounded-xl px-4 py-2.5 text-sm font-bold transition">
                     Ringkasan &amp; Deteksi Radar
                 </button>
+                <button type="button" @click="activeTab = 'ats_statistics'" :class="activeTab === 'ats_statistics' ? 'bg-emerald-600 text-white shadow-sm' : 'text-stone-600 hover:bg-stone-100/80 hover:text-stone-900'" class="shrink-0 rounded-xl px-4 py-2.5 text-sm font-bold transition">
+                    Statistik
+                </button>
                 <button type="button" @click="activeTab = 'ats_records'" :class="activeTab === 'ats_records' ? 'bg-emerald-600 text-white shadow-sm' : 'text-stone-600 hover:bg-stone-100/80 hover:text-stone-900'" class="shrink-0 rounded-xl px-4 py-2.5 text-sm font-bold transition">
                     Data ATS ({{ $summary['ats_total'] }})
                 </button>
@@ -18,7 +21,34 @@
                     Tindak Lanjut &amp; Rekapitulasi
                 </button>
             </div>
-            <div class="flex items-center gap-2">
+            <div class="flex flex-wrap items-center gap-2">
+                @php
+                    $atsReportParams = array_filter([
+                        'section' => match ($section) {
+                            'ats_dashboard' => 'radar',
+                            'ats_followups' => 'ats_followups',
+                            'ats_records' => 'ats_records',
+                            default => 'all',
+                        },
+                        'village_id' => $villageFilter,
+                        'hamlet_id' => $hamletFilter,
+                        'category' => $categoryFilter,
+                        'education_level' => $levelFilter,
+                        'follow_up_status' => $followUpStatusFilter,
+                        'follow_up_plan' => $followUpPlanFilter,
+                        'search' => trim($search),
+                    ], fn ($v) => $v !== '' && $v !== null);
+                @endphp
+                <a href="{{ route('ats.report.print', $atsReportParams) }}" target="_blank" rel="noopener noreferrer"
+                   class="inline-flex items-center gap-1.5 rounded-xl border border-stone-200 bg-white px-3.5 py-2.5 text-xs font-bold text-stone-700 shadow-sm transition hover:bg-stone-50">
+                    <x-icon name="file" class="h-4 w-4 text-emerald-600" />
+                    Cetak PDF
+                </a>
+                <a href="{{ route('ats.report.download', $atsReportParams) }}"
+                   class="inline-flex items-center gap-1.5 rounded-xl border border-stone-200 bg-white px-3.5 py-2.5 text-xs font-bold text-stone-700 shadow-sm transition hover:bg-stone-50">
+                    <x-icon name="download" class="h-4 w-4 text-sky-600" />
+                    Unduh CSV
+                </a>
                 @if ($canManage)
                     <x-button variant="primary" wire:click="openCreate">
                         <x-icon name="file-plus" class="h-4 w-4" />
@@ -37,6 +67,12 @@
                 ['label' => 'Terdeteksi Perlu Konfirmasi', 'value' => $summary['detected_total'], 'sub' => $summary['unrecorded_mismatch'].' belum didata operator', 'icon' => 'alert', 'tone' => 'amber'],
                 ['label' => 'Tercatat Anak Tidak Sekolah', 'value' => $summary['ats_total'], 'sub' => 'BPS, Putus Sekolah (DO), & LTM', 'icon' => 'clock', 'tone' => 'rose'],
                 ['label' => 'Ditindaklanjuti / Kembali Belajar', 'value' => $summary['followup_home_visit'] + $summary['followup_pkbm'] + $summary['followup_resolved'], 'sub' => 'Pendampingan, PKBM, & sekolah formal', 'icon' => 'check', 'tone' => 'blue'],
+            ],
+            'ats_statistics' => [
+                ['label' => 'Anak Usia Sekolah (5–18 Thn)', 'value' => $summary['school_age_total'], 'sub' => 'Penduduk hidup usia 5–18 tahun', 'icon' => 'users', 'tone' => 'emerald'],
+                ['label' => 'Terdeteksi Perlu Konfirmasi', 'value' => $summary['detected_total'], 'sub' => $summary['unrecorded_mismatch'].' belum didata operator', 'icon' => 'alert', 'tone' => 'amber'],
+                ['label' => 'Tercatat Anak Tidak Sekolah', 'value' => $summary['ats_total'], 'sub' => 'BPS, Putus Sekolah (DO), & LTM', 'icon' => 'clock', 'tone' => 'rose'],
+                ['label' => 'Terverifikasi Aktif Bersekolah', 'value' => $summary['active_school_verified'], 'sub' => 'Telah dikonfirmasi aktif belajar', 'icon' => 'check', 'tone' => 'blue'],
             ],
             'ats_records' => [
                 ['label' => 'Total ATS Tercatat', 'value' => $summary['ats_total'], 'sub' => 'Anak usia 5–18 tahun', 'icon' => 'users', 'tone' => 'rose'],
@@ -86,7 +122,7 @@
         </section>
     @endforeach
 
-    <div x-show="activeTab === 'ats_dashboard'" x-cloak class="space-y-6">
+    <div x-show="activeTab === 'ats_statistics'" x-cloak class="space-y-6">
         {{-- Matriks Pemantauan Jenjang Usia (PAUD, SD, SMP, SMA/SMK) & Kategori ATS --}}
         <section class="grid gap-4 lg:grid-cols-12">
             <article class="rounded-[1.7rem] border border-white/80 bg-white/90 p-5 shadow-lg shadow-emerald-950/5 backdrop-blur lg:col-span-7 sm:p-6">
@@ -142,7 +178,9 @@
                 </div>
             </article>
         </section>
+    </div>
 
+    <div x-show="activeTab === 'ats_dashboard'" x-cloak class="space-y-6">
         {{-- Tabel Radar Deteksi Usia & Pendidikan (Mengikuti pola kanonis Data Penduduk) --}}
         <section class="overflow-hidden rounded-[1.7rem] border border-white/80 bg-white/90 shadow-lg shadow-emerald-950/5 backdrop-blur">
             <div class="p-5 sm:p-6 pb-2">

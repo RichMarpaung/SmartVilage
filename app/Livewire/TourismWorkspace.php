@@ -500,7 +500,7 @@ class TourismWorkspace extends Component
             'missingVisitDates' => $detail instanceof TourismDestination ? $this->missingVisitDates($detail) : [],
             'categories' => $isModal ? TourismCategory::query()->where('is_active', true)->orderBy('name')->get() : collect(),
             'destinationOptions' => $isModal ? $this->destinations()->orderBy('name')->get() : collect(),
-            'villageOptions' => $isModal ? $this->villageOptions($villages) : [],
+            'villageOptions' => $this->villageOptions($villages),
             'mapPickerOptions' => ($this->formOpen && $this->formType === 'destination' && $village)
                 ? MapConfiguration::options($this->user(), $village, $this->form['address'] ?? null, ['editable' => true, 'selectionZoom' => 16])
                 : null,
@@ -664,11 +664,18 @@ class TourismWorkspace extends Component
 
     private function villageOptions(FinanceScope $scope): array
     {
-        if (mb_strlen($this->villageSearch) < 2) {
+        $term = trim($this->villageSearch);
+        if (mb_strlen($term) < 2) {
             return [];
         }
 
-        return $scope->villages($this->user())->where('name', 'like', '%'.$this->villageSearch.'%')->limit(15)->get()->map(fn ($v) => ['value' => $v->id, 'label' => $v->name, 'description' => $v->code])->all();
+        return $scope->villages($this->user())
+            ->where(fn (Builder $q) => $q->where('name', 'like', '%'.$term.'%')->orWhere('code', 'like', '%'.$term.'%'))
+            ->orderBy('name')
+            ->limit(15)
+            ->get()
+            ->map(fn ($v) => ['value' => $v->id, 'label' => $v->name, 'description' => $v->code])
+            ->all();
     }
 
     private function authorizeManage(): void
