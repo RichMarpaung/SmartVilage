@@ -25,18 +25,46 @@
                     </span>
                     <h1 class="mt-3 text-xl font-bold text-stone-900 sm:text-2xl">{{ $title }}</h1>
                     <p class="mt-1 font-mono text-xs font-semibold text-stone-500">No. {{ $number }}</p>
+                    <p class="mx-auto mt-3 max-w-md rounded-xl bg-emerald-50/90 px-3.5 py-2 text-xs font-medium leading-relaxed text-emerald-800 ring-1 ring-emerald-200/70">
+                        Surat ini <strong>benar berasal dan diterbitkan secara resmi</strong> melalui aplikasi <strong>Smart Village</strong>.
+                    </p>
                 @else
                     <span class="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-3 py-1 text-xs font-extrabold uppercase tracking-wider text-amber-800">
                         Dokumen Belum Disahkan
                     </span>
                     <h1 class="mt-3 text-xl font-bold text-stone-900 sm:text-2xl">{{ $title }}</h1>
-                    <p class="mt-1 text-xs text-amber-700">Surat ini masih dalam tahap draf atau menunggu pengesahan resmi.</p>
+                    <p class="mt-1 font-mono text-xs font-semibold text-stone-500">No. {{ $number }}</p>
+                    <p class="mx-auto mt-3 max-w-md rounded-xl bg-amber-50/90 px-3.5 py-2 text-xs font-medium leading-relaxed text-amber-800 ring-1 ring-amber-200/70">
+                        Surat ini tercatat pada sistem <strong>Smart Village</strong>, namun masih dalam tahap draf atau menunggu pengesahan resmi.
+                    </p>
                 @endif
             </div>
 
-            <!-- Content Details -->
+            <!-- Content Details (Detail Surat Saja, Tanpa Lampiran Dokumen) -->
             <div class="border-t border-stone-100 px-6 py-5 sm:px-8">
+                <p class="mb-2 text-[11px] font-bold uppercase tracking-wider text-stone-400">Detail Surat</p>
                 <dl class="divide-y divide-stone-100 text-sm">
+                    @if(!empty($letterCode) || !empty($classificationCode))
+                        <div class="py-3 sm:grid sm:grid-cols-3 sm:gap-4">
+                            <dt class="font-medium text-stone-500">Kode Jenis Surat</dt>
+                            <dd class="mt-1 font-mono text-xs font-bold text-stone-800 sm:col-span-2 sm:mt-0">
+                                {{ $letterCode ?? '-' }}
+                                @if(!empty($classificationCode))
+                                    <span class="font-normal text-stone-400"> · Klas. {{ $classificationCode }}</span>
+                                @endif
+                            </dd>
+                        </div>
+                    @endif
+
+                    @if(!empty($subjectMatter) && mb_strtolower(trim($subjectMatter)) !== mb_strtolower(trim($title)))
+                        <div class="py-3 sm:grid sm:grid-cols-3 sm:gap-4">
+                            <dt class="font-medium text-stone-500">Perihal</dt>
+                            <dd class="mt-1 font-semibold text-stone-800 sm:col-span-2 sm:mt-0">
+                                {{ $subjectMatter }}
+                            </dd>
+                        </div>
+                    @endif
+
                     <div class="py-3 sm:grid sm:grid-cols-3 sm:gap-4">
                         <dt class="font-medium text-stone-500">Instansi Penerbit</dt>
                         <dd class="mt-1 font-bold text-stone-800 sm:col-span-2 sm:mt-0">
@@ -80,6 +108,11 @@
                             </dd>
                         </div>
                     @endif
+
+                    <div class="py-3 sm:grid sm:grid-cols-3 sm:gap-4">
+                        <dt class="font-medium text-stone-500">ID Verifikasi</dt>
+                        <dd class="mt-1 font-mono text-xs text-stone-600 sm:col-span-2 sm:mt-0">{{ $uid }}</dd>
+                    </div>
                 </dl>
             </div>
 

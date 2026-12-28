@@ -188,8 +188,9 @@ class LetterWorkflow
         }
         $step = $run->steps[$run->current_step] ?? null;
         $isStepUser = $step && (int) $step['user_id'] === $actor->id;
-        $isServiceVerifier = $kind === 'verify' && $actor->hasPermission('pelayanan_publik.verify');
-        $isServiceSigner = $kind === 'sign' && ($actor->hasPermission('pelayanan_publik.approve') || $actor->hasPermission('surat_keluar.approve'));
+        $canBypassStepUser = $actor->hasActiveRole('super_admin') || ($step && empty($step['user_id']));
+        $isServiceVerifier = $kind === 'verify' && $canBypassStepUser && $actor->hasPermission('pelayanan_publik.verify');
+        $isServiceSigner = $kind === 'sign' && $canBypassStepUser && ($actor->hasPermission('pelayanan_publik.approve') || $actor->hasPermission('surat_keluar.approve'));
 
         return $actor->is_active && in_array($run->state, ['VERIFYING', 'SIGNING'], true)
             && $step && $step['kind'] === $kind && ($isStepUser || $isServiceVerifier || $isServiceSigner)

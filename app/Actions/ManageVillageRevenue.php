@@ -398,9 +398,28 @@ class ManageVillageRevenue
             ['village_id' => $villageId, 'type' => $type, 'year' => $year],
             ['current_number' => 0],
         );
-        $sequence->increment('current_number');
+        $next = (int) $sequence->current_number + 1;
+        $prefix = $type === 'REVENUE_BILL' ? sprintf('TAG/%d/', $year) : sprintf('BYR/%d/', $year);
 
-        return (int) $sequence->fresh()->current_number;
+        $exists = fn (int $num): bool => $type === 'REVENUE_BILL'
+            ? VillageRevenueBill::query()->where('bill_number', $prefix.sprintf('%06d', $num))->exists()
+            : VillageRevenuePayment::query()->where('receipt_number', $prefix.sprintf('%06d', $num))->exists();
+
+        if ($exists($next)) {
+            $maxExisting = $type === 'REVENUE_BILL'
+                ? VillageRevenueBill::query()->where('bill_number', 'like', $prefix.'%')->max('bill_number')
+                : VillageRevenuePayment::query()->where('receipt_number', 'like', $prefix.'%')->max('receipt_number');
+            if (is_string($maxExisting) && preg_match('/(\d+)$/', $maxExisting, $matches)) {
+                $next = max($next, (int) $matches[1] + 1);
+            }
+            while ($exists($next)) {
+                $next++;
+            }
+        }
+
+        $sequence->update(['current_number' => $next]);
+
+        return $next;
     }
 
     /** @return array{string, string, string} */

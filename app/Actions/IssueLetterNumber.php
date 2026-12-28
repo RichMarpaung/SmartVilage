@@ -44,7 +44,11 @@ class IssueLetterNumber
             $next = (int) $counter->current_number + 1;
             $type = app(LetterWorkflow::class)->type($source);
             $settings = $type === 'outgoing'
-                ? ['classification_code' => $source->classification_code ?: 'ADM', 'number_format' => '{nomor}/{kode}/{kode_desa}/{tahun}', 'sequence_digits' => 3]
+                ? [
+                    'classification_code' => $source->classification_code ?: \App\Support\PublicServiceCatalog::classificationFor((string) $source->letter_type),
+                    'number_format' => '{kode}/{nomor}/{kode_desa}/{tahun}',
+                    'sequence_digits' => 3,
+                ]
                 : LetterNumberFormat::settings($villageId, $type);
             $number = LetterNumberFormat::render($settings, $village, $next, $date);
             if (mb_strlen($number) > 255) {

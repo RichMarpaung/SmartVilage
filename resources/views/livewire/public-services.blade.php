@@ -38,6 +38,7 @@
                 <p class="mt-1 max-w-3xl text-sm leading-6 text-stone-500">{{ $sectionMeta[1] }}</p>
             </div>
             <div class="flex flex-wrap items-center gap-2.5">
+                <x-button variant="secondary" :href="route('dashboard', ['page' => 'public_service_scan'])"><x-icon name="qr-code" class="h-4 w-4" /> Scan Surat</x-button>
                 @if(auth()->user()->hasPermission('profil_desa.manage') || auth()->user()->hasPermission('profil_desa.approve'))
                     <x-button variant="secondary" :href="route('dashboard', ['page' => 'public_service_numbers'])"><x-icon name="settings" class="h-4 w-4" /> Pengaturan Nomor Surat</x-button>
                 @endif
@@ -297,105 +298,103 @@
                 </div>
             </div>
 
-            {{-- Filter Bar: Search & Kategori Kancing --}}
-            <div class="border-t border-stone-100 bg-stone-50/50 p-4 sm:px-6">
-                <div class="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-                    {{-- Kategori Pills --}}
-                    @php
-                        $categoryCounts = collect($serviceCatalog)->groupBy('category_key')->map->count();
-                        $catalogCategories = array_merge(
-                            ['pencatatan_sipil' => 'Pencatatan Sipil'],
-                            \App\Support\PublicServiceCatalog::CATEGORIES
-                        );
-                    @endphp
-                    <div class="flex flex-wrap gap-1.5">
-                        <button type="button" @click="catFilter = 'all'"
-                            :class="catFilter === 'all' ? 'bg-emerald-600 text-white shadow-sm font-bold' : 'bg-white text-stone-600 hover:bg-stone-100 border border-stone-200'"
-                            class="inline-flex cursor-pointer items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition">
-                            Semua Layanan ({{ count($serviceCatalog) }})
-                        </button>
-                        @foreach($catalogCategories as $catKey => $catLabel)
-                            <button type="button" @click="catFilter = '{{ $catKey }}'"
-                                :class="catFilter === '{{ $catKey }}' ? 'bg-emerald-600 text-white shadow-sm font-bold' : 'bg-white text-stone-600 hover:bg-stone-100 border border-stone-200'"
-                                class="inline-flex cursor-pointer items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition">
-                                {{ $catLabel }} ({{ $categoryCounts->get($catKey, 0) }})
-                            </button>
-                        @endforeach
+            {{-- Filter Bar: Pencarian & Dropdown Jenis Surat --}}
+            @php
+                $categoryCounts = collect($serviceCatalog)->groupBy('category_key')->map->count();
+                $catalogCategories = array_merge(
+                    ['pencatatan_sipil' => 'Pencatatan Sipil'],
+                    \Illuminate\Support\Arr::except(\App\Support\PublicServiceCatalog::CATEGORIES, ['all'])
+                );
+            @endphp
+            <x-filter.bar class="bg-stone-50/50">
+                <div class="flex flex-col gap-3 w-full sm:flex-row sm:items-center">
+                    <div class="flex-1 min-w-0">
+                        <x-filter.search
+                            x-model="searchCatalog"
+                            placeholder="Cari nama surat, kode jenis (mis. SKD, SKTM, 470), atau deskripsi..."
+                            label="Cari layanan surat" />
                     </div>
-
-                    {{-- Kotak Pencarian --}}
-                    <div class="relative w-full sm:w-72">
-                        <input type="text" x-model="searchCatalog" placeholder="Cari nama atau deskripsi surat..."
-                            class="w-full rounded-xl border border-stone-200 bg-white px-3 py-1.5 pl-8 text-xs text-stone-800 placeholder-stone-400 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500">
-                        <span class="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-stone-400">
-                            <x-icon name="search" class="h-3.5 w-3.5" />
-                        </span>
+                    <div class="w-full sm:w-72 shrink-0">
+                        <x-filter.select x-model="catFilter" label="Filter jenis surat">
+                            <option value="all">Semua Layanan ({{ count($serviceCatalog) }})</option>
+                            @foreach($catalogCategories as $catKey => $catLabel)
+                                <option value="{{ $catKey }}">{{ $catLabel }} ({{ $categoryCounts->get($catKey, 0) }})</option>
+                            @endforeach
+                        </x-filter.select>
                     </div>
                 </div>
-            </div>
+            </x-filter.bar>
 
-            {{-- Tabel 25 Layanan Pelayanan Publik --}}
+            {{-- Tabel Layanan Pelayanan Publik --}}
             <div class="overflow-x-auto border-t border-stone-100">
-                <table class="w-full min-w-[750px] text-left text-xs">
-                    <thead class="bg-stone-50/80 font-bold uppercase tracking-wider text-stone-500 border-b border-stone-200">
-                        <tr>
-                            <th class="w-12 px-4 py-3 text-center">No</th>
-                            <th class="w-44 px-4 py-3">Kategori & Kode</th>
-                            <th class="w-64 px-4 py-3">Nama Layanan Surat</th>
-                            <th class="px-4 py-3">Deskripsi & Peruntukan</th>
-                            <th class="w-40 px-4 py-3 text-right">Aksi</th>
+                <table class="min-w-full text-left">
+                    <thead>
+                        <tr class="bg-stone-50/70 text-left">
+                            <th class="w-14 px-5 py-3 text-xs font-bold uppercase tracking-[0.12em] text-stone-400">#</th>
+                            <th class="w-36 px-5 py-3 text-xs font-bold uppercase tracking-[0.12em] text-stone-500">Kode</th>
+                            <th class="w-80 px-5 py-3 text-xs font-bold uppercase tracking-[0.12em] text-stone-500">Nama Layanan</th>
+                            <th class="px-5 py-3 text-xs font-bold uppercase tracking-[0.12em] text-stone-500">Peruntukan</th>
+                            <th class="w-44 px-5 py-3 text-right text-xs font-bold uppercase tracking-[0.12em] text-stone-500">Aksi</th>
                         </tr>
                     </thead>
-                    <tbody class="divide-y divide-stone-100 text-stone-700">
+                    <tbody>
                         @foreach($serviceCatalog as $service)
                             @php
                                 $badgeColor = match($service['category_key'] ?? '') {
-                                    'pencatatan_sipil' => 'bg-rose-50 text-rose-800 ring-rose-600/20',
-                                    'keterangan' => 'bg-emerald-50 text-emerald-800 ring-emerald-600/20',
-                                    'pengantar' => 'bg-sky-50 text-sky-800 ring-sky-600/20',
-                                    'nikah' => 'bg-pink-50 text-pink-800 ring-pink-600/20',
-                                    'pernyataan' => 'bg-amber-50 text-amber-800 ring-amber-600/20',
-                                    'kuasa' => 'bg-purple-50 text-purple-800 ring-purple-600/20',
-                                    'rekomendasi' => 'bg-indigo-50 text-indigo-800 ring-indigo-600/20',
-                                    'perjanjian' => 'bg-teal-50 text-teal-800 ring-teal-600/20',
-                                    default => 'bg-stone-50 text-stone-700 ring-stone-600/20',
+                                    'pencatatan_sipil' => 'bg-rose-50 text-rose-700 ring-rose-100',
+                                    'keterangan' => 'bg-emerald-50 text-emerald-700 ring-emerald-100',
+                                    'pengantar' => 'bg-sky-50 text-sky-700 ring-sky-100',
+                                    'nikah' => 'bg-pink-50 text-pink-700 ring-pink-100',
+                                    'pernyataan' => 'bg-amber-50 text-amber-700 ring-amber-100',
+                                    'kuasa' => 'bg-purple-50 text-purple-700 ring-purple-100',
+                                    'rekomendasi' => 'bg-indigo-50 text-indigo-700 ring-indigo-100',
+                                    'perjanjian' => 'bg-teal-50 text-teal-700 ring-teal-100',
+                                    default => 'bg-stone-50 text-stone-700 ring-stone-200',
                                 };
+                                $searchHaystack = strtolower(trim(implode(' ', [
+                                    $service['name'] ?? '',
+                                    $service['description'] ?? '',
+                                    $service['letter_code'] ?? '',
+                                    $service['classification_code'] ?? '',
+                                    $service['code'] ?? '',
+                                    $service['category'] ?? '',
+                                ])));
                             @endphp
-                            <tr class="hover:bg-emerald-50/40 transition"
-                                x-show="(catFilter === 'all' || catFilter === '{{ $service['category_key'] ?? 'keterangan' }}') && (@js(strtolower(($service['name'] ?? '').' '.($service['description'] ?? '').' '.($service['code'] ?? ''))).includes(searchCatalog.toLowerCase()))">
-                                <td class="px-4 py-3 text-center font-bold text-stone-400">{{ $service['number'] ?? $loop->iteration }}</td>
-                                <td class="px-4 py-3">
-                                    <div class="space-y-1">
-                                        <span class="inline-flex items-center rounded-md px-2 py-0.5 text-[10px] font-bold ring-1 ring-inset {{ $badgeColor }}">
+                            <tr class="border-t border-stone-100 transition odd:bg-stone-50/30 hover:bg-emerald-50/50"
+                                x-show="(catFilter === 'all' || catFilter === '{{ $service['category_key'] ?? 'keterangan' }}') && (@js($searchHaystack).includes(searchCatalog.trim().toLowerCase()))">
+                                <td class="px-5 py-3.5 text-sm font-semibold tabular-nums text-stone-400">{{ $loop->iteration }}</td>
+                                <td class="px-5 py-3.5 whitespace-nowrap">
+                                    <p class="font-mono text-sm font-bold text-stone-800">{{ $service['letter_code'] ?? $service['code'] }}</p>
+                                    @if(!empty($service['classification_code']))
+                                        <p class="mt-0.5 font-mono text-xs text-stone-400">Klas. {{ $service['classification_code'] }}</p>
+                                    @endif
+                                </td>
+                                <td class="px-5 py-3.5">
+                                    <p class="text-sm font-bold text-stone-800">{{ $service['name'] }}</p>
+                                    <div class="mt-1 flex flex-wrap items-center gap-1.5">
+                                        <span class="inline-flex items-center rounded-lg px-2 py-0.5 text-[11px] font-semibold ring-1 ring-inset {{ $badgeColor }}">
                                             {{ $service['category'] ?? 'Surat' }}
                                         </span>
-                                        <p class="font-mono text-[10px] text-stone-400 font-semibold">{{ $service['code'] }}</p>
+                                        @if(($service['request_count'] ?? 0) > 0)
+                                            <span class="inline-flex items-center rounded-lg bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700 ring-1 ring-emerald-100">
+                                                {{ $service['request_count'] }} permohonan
+                                            </span>
+                                        @endif
                                     </div>
                                 </td>
-                                <td class="px-4 py-3">
-                                    <div class="flex items-center gap-2.5">
-                                        <span class="grid h-8 w-8 place-items-center rounded-lg bg-stone-100 text-stone-600 shrink-0">
-                                            <x-icon :name="$service['icon'] ?? 'file'" class="h-4 w-4" />
-                                        </span>
-                                        <div>
-                                            <p class="font-bold text-stone-900 text-xs">{{ $service['name'] }}</p>
-                                            <p class="text-[10px] text-stone-400 font-mono">{{ $service['title'] ?? '' }}</p>
-                                        </div>
-                                    </div>
-                                </td>
-                                <td class="px-4 py-3 text-stone-600 leading-relaxed text-xs">
+                                <td class="px-5 py-3.5 text-sm leading-relaxed text-stone-600">
                                     {{ $service['description'] }}
                                 </td>
-                                <td class="px-4 py-3 text-right">
+                                <td class="px-5 py-3.5 text-right whitespace-nowrap">
                                     @if($service['is_civil'] ?? false)
                                         <a href="{{ $service['url'] }}"
-                                            class="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white shadow-sm shadow-emerald-700/20 hover:bg-emerald-700 transition">
-                                            <x-icon name="file-plus" class="h-3.5 w-3.5" /> Pesan Layanan
+                                            class="inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white shadow-sm shadow-emerald-700/20 hover:bg-emerald-700 transition">
+                                            Pesan Layanan
                                         </a>
                                     @else
                                         <button type="button" wire:click="openOrderModal('{{ $service['code'] }}')"
-                                            class="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white shadow-sm shadow-emerald-700/20 hover:bg-emerald-700 transition">
-                                            <x-icon name="file-plus" class="h-3.5 w-3.5" /> Pesan Layanan
+                                            class="inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white shadow-sm shadow-emerald-700/20 hover:bg-emerald-700 transition">
+                                            Pesan Layanan
                                         </button>
                                     @endif
                                 </td>

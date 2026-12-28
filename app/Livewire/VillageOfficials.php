@@ -57,6 +57,10 @@ class VillageOfficials extends Component
 
     public ?string $detailUid = null;
 
+    public bool $cvFormOpen = false;
+
+    public array $cvForm = [];
+
     public array $form = [];
 
     public $photo = null;
@@ -77,7 +81,7 @@ class VillageOfficials extends Component
 
     public function mount(string $mode = 'organization', string $scopeTab = 'officials'): void
     {
-        abort_unless(in_array($mode, ['organization', 'register'], true), 404);
+        abort_unless(in_array($mode, ['organization', 'bpd_structure', 'register'], true), 404);
         abort_unless($this->canViewOfficials(), 403);
         $this->mode = $mode;
         $this->scopeTab = in_array($scopeTab, ['officials', 'bpd', 'history'], true) ? $scopeTab : 'officials';
@@ -291,16 +295,131 @@ class VillageOfficials extends Component
 
     public function showDetail(string $uid): void
     {
-        $this->scopedAssignments()->where('uid', $uid)->firstOrFail();
+        $assignment = $this->scopedAssignments()->where('uid', $uid)->firstOrFail();
         $this->detailUid = $uid;
         $this->formOpen = false;
         $this->accountModalOpen = false;
+        $this->cvFormOpen = false;
+        $this->loadCvForm($assignment);
         $this->notice = null;
     }
 
     public function closeDetail(): void
     {
         $this->detailUid = null;
+        $this->cvFormOpen = false;
+    }
+
+    public function openCvForm(): void
+    {
+        abort_unless($this->canManageOfficials(), 403);
+        if (! $this->detailUid) {
+            return;
+        }
+        $assignment = $this->scopedAssignments()->where('uid', $this->detailUid)->firstOrFail();
+        $this->loadCvForm($assignment);
+        $this->cvFormOpen = true;
+    }
+
+    public function closeCvForm(): void
+    {
+        $this->cvFormOpen = false;
+    }
+
+    public function addCvRow(string $section): void
+    {
+        if (! in_array($section, ['education_history', 'career_history', 'organization_history'], true)) {
+            return;
+        }
+        $rows = $this->cvForm[$section] ?? [];
+        $rows[] = match ($section) {
+            'education_history' => ['period' => '', 'institution' => ''],
+            'career_history' => ['period' => '', 'role_institution' => ''],
+            'organization_history' => ['period' => '', 'role_organization' => ''],
+        };
+        $this->cvForm[$section] = $rows;
+    }
+
+    public function removeCvRow(string $section, int $index): void
+    {
+        if (! isset($this->cvForm[$section][$index])) {
+            return;
+        }
+        unset($this->cvForm[$section][$index]);
+        $this->cvForm[$section] = array_values($this->cvForm[$section]);
+    }
+
+    public function saveCvProfile(): void
+    {
+        abort_unless($this->canManageOfficials(), 403);
+        if (! $this->detailUid) {
+            return;
+        }
+        $assignment = $this->scopedAssignments()->where('uid', $this->detailUid)->firstOrFail();
+
+        $validated = $this->validate([
+            'cvForm.period_number' => ['nullable', 'integer', 'min:1', 'max:20'],
+            'cvForm.phone' => ['nullable', 'string', 'max:40'],
+            'cvForm.email' => ['nullable', 'email', 'max:120'],
+            'cvForm.domicile_address' => ['nullable', 'string', 'max:255'],
+            'cvForm.trainings' => ['nullable', 'string', 'max:1000'],
+            'cvForm.skills' => ['nullable', 'string', 'max:500'],
+            'cvForm.education_history' => ['array'],
+            'cvForm.education_history.*.period' => ['nullable', 'string', 'max:60'],
+            'cvForm.education_history.*.institution' => ['nullable', 'string', 'max:180'],
+            'cvForm.career_history' => ['array'],
+            'cvForm.career_history.*.period' => ['nullable', 'string', 'max:60'],
+            'cvForm.career_history.*.role_institution' => ['nullable', 'string', 'max:200'],
+            'cvForm.organization_history' => ['array'],
+            'cvForm.organization_history.*.period' => ['nullable', 'string', 'max:60'],
+            'cvForm.organization_history.*.role_organization' => ['nullable', 'string', 'max:200'],
+        ])['cvForm'];
+
+        $cleanRows = static fn (array $rows, string $firstKey, string $secondKey): array => collect($rows)
+            ->map(fn ($r) => [
+                $firstKey => trim((string) ($r[$firstKey] ?? '')),
+                $secondKey => trim((string) ($r[$secondKey] ?? '')),
+            ])
+            ->filter(fn ($r) => $r[$firstKey] !== '' || $r[$secondKey] !== '')
+            ->values()
+            ->all();
+
+        $cvProfile = [
+            'period_number' => ! empty($validated['period_number']) ? (int) $validated['period_number'] : null,
+            'phone' => trim((string) ($validated['phone'] ?? '')) ?: null,
+            'email' => trim((string) ($validated['email'] ?? '')) ?: null,
+            'domicile_address' => trim((string) ($validated['domicile_address'] ?? '')) ?: null,
+            'trainings' => trim((string) ($validated['trainings'] ?? '')) ?: null,
+            'skills' => trim((string) ($validated['skills'] ?? '')) ?: null,
+            'education_history' => $cleanRows($validated['education_history'] ?? [], 'period', 'institution'),
+            'career_history' => $cleanRows($validated['career_history'] ?? [], 'period', 'role_institution'),
+            'organization_history' => $cleanRows($validated['organization_history'] ?? [], 'period', 'role_organization'),
+        ];
+
+        $assignment->update([
+            'cv_profile' => $cvProfile,
+            'updated_by' => $this->user()->id,
+        ]);
+
+        app(\App\Actions\RecordUserActivity::class)->handle($this->user(), 'VILLAGE_OFFICIAL_CV_UPDATED', 'Riwayat jabatan & CV aparatur diperbarui.', $assignment, null, $cvProfile, $assignment->village_id);
+        $this->cvFormOpen = false;
+        $this->notice = 'Riwayat jabatan & data CV aparatur berhasil disimpan.';
+    }
+
+    private function loadCvForm(VillageOfficialAssignment $assignment): void
+    {
+        $cv = $assignment->cv_profile ?? [];
+        $this->cvForm = [
+            'period_number' => $cv['period_number'] ?? '',
+            'phone' => $cv['phone'] ?? ($assignment->resident?->phone ?? ''),
+            'email' => $cv['email'] ?? ($assignment->resident?->user?->email ?? ''),
+            'domicile_address' => $cv['domicile_address'] ?? ($assignment->resident?->current_address ?? ''),
+            'trainings' => $cv['trainings'] ?? '',
+            'skills' => $cv['skills'] ?? '',
+            'education_history' => ! empty($cv['education_history']) ? $cv['education_history'] : [['period' => '', 'institution' => '']],
+            'career_history' => ! empty($cv['career_history']) ? $cv['career_history'] : [['period' => '', 'role_institution' => '']],
+            'organization_history' => ! empty($cv['organization_history']) ? $cv['organization_history'] : [['period' => '', 'role_organization' => '']],
+        ];
     }
 
     public function closeForm(): void
@@ -433,11 +552,67 @@ class VillageOfficials extends Component
     {
         $roleAccounts = $this->roleAccounts($scope);
 
+        $detail = $this->detailUid
+            ? $this->scopedAssignments()->with(['position.parent', 'resident.user', 'creator', 'updater', 'accessGrants'])->where('uid', $this->detailUid)->firstOrFail()
+            : null;
+
+        $detailSystemHistory = collect();
+        $detailPeriodNumber = 1;
+        if ($detail) {
+            $detailSystemHistory = VillageOfficialAssignment::query()
+                ->with('village:id,name')
+                ->where('village_id', $detail->village_id)
+                ->whereNull('village_organization_id')
+                ->where(function (Builder $q) use ($detail): void {
+                    if ($detail->resident_id) {
+                        $q->where('resident_id', $detail->resident_id);
+                    } else {
+                        $q->where('official_name', $detail->official_name);
+                    }
+                })
+                ->orderByDesc('started_at')
+                ->orderByDesc('id')
+                ->get();
+
+            $computedPeriod = VillageOfficialAssignment::query()
+                ->where('village_id', $detail->village_id)
+                ->where('position_id', $detail->position_id)
+                ->whereNull('village_organization_id')
+                ->where('id', '<=', $detail->id)
+                ->count();
+            $detailPeriodNumber = (int) ($detail->cv_profile['period_number'] ?? max(1, $computedPeriod));
+        }
+
+        $kadesPeriodInfo = null;
+        if ($this->registerVillageId) {
+            $activeKades = VillageOfficialAssignment::query()
+                ->where('village_id', $this->registerVillageId)
+                ->whereNull('village_organization_id')
+                ->whereHas('position', fn (Builder $q) => $q->where('code', 'kepala_desa'))
+                ->orderByDesc('status')
+                ->orderByDesc('started_at')
+                ->first();
+            if ($activeKades) {
+                $kadesCount = VillageOfficialAssignment::query()
+                    ->where('village_id', $this->registerVillageId)
+                    ->whereNull('village_organization_id')
+                    ->where('position_id', $activeKades->position_id)
+                    ->count();
+                $kadesPeriodInfo = [
+                    'number' => (int) ($activeKades->cv_profile['period_number'] ?? max(1, $kadesCount)),
+                    'name' => $activeKades->official_name,
+                    'started' => $activeKades->started_at?->format('Y') ?? '—',
+                    'ended' => $activeKades->ended_at?->format('Y') ?? 'Sekarang',
+                ];
+            }
+        }
+
         return view('livewire.village-officials', [
             'table' => $this->tableData($this->assignmentQuery()),
-            'detail' => $this->detailUid
-                ? $this->scopedAssignments()->with(['position.parent', 'resident.user', 'creator', 'updater', 'accessGrants'])->where('uid', $this->detailUid)->firstOrFail()
-                : null,
+            'detail' => $detail,
+            'detailSystemHistory' => $detailSystemHistory,
+            'detailPeriodNumber' => $detailPeriodNumber,
+            'kadesPeriodInfo' => $kadesPeriodInfo,
             'roleAccounts' => $roleAccounts,
             'bpdHierarchy' => $this->bpdHierarchy($scope),
             'positions' => Position::query()->where('is_active', true)
@@ -499,8 +674,8 @@ class VillageOfficials extends Component
             'form.appointment_decision_number' => ['required', 'string', 'max:120'],
             'form.appointment_decision_date' => ['required', 'date'],
             'form.started_at' => ['required', 'date', 'after_or_equal:form.appointment_decision_date'],
-            'form.dismissal_decision_number' => ['nullable', 'string', 'max:120', 'required_with:form.dismissal_decision_date,form.ended_at'],
-            'form.dismissal_decision_date' => ['nullable', 'date', 'required_with:form.dismissal_decision_number,form.ended_at'],
+            'form.dismissal_decision_number' => ['nullable', 'string', 'max:120', 'required_with:form.dismissal_decision_date'],
+            'form.dismissal_decision_date' => ['nullable', 'date', 'required_with:form.dismissal_decision_number'],
             'form.ended_at' => ['nullable', 'date', 'after_or_equal:form.started_at', 'required_with:form.dismissal_decision_number,form.dismissal_decision_date'],
             'form.external_reason' => ['nullable', 'required_if:form.source_type,EXTERNAL', 'string', 'max:1000'],
             'form.notes' => ['nullable', 'string', 'max:5000'],
@@ -508,7 +683,9 @@ class VillageOfficials extends Component
             'form.resident_id.required_if' => 'Pilih penduduk yang akan ditempatkan.',
             'form.official_name.required_if' => 'Nama pejabat eksternal wajib diisi.',
             'form.external_reason.required_if' => 'Alasan input manual wajib dijelaskan.',
-            'form.*.required_with' => 'Data pemberhentian harus diisi lengkap.',
+            'form.dismissal_decision_number.required_with' => 'Nomor SK Pemberhentian wajib diisi jika Tanggal SK Pemberhentian diisi.',
+            'form.dismissal_decision_date.required_with' => 'Tanggal SK Pemberhentian wajib diisi jika Nomor SK Pemberhentian diisi.',
+            'form.ended_at.required_with' => 'Tanggal Berakhir wajib diisi jika data SK Pemberhentian diisi.',
         ])['form'];
 
         $positionCode = Position::query()->whereKey($payload['position_id'])->value('code');
@@ -625,8 +802,8 @@ class VillageOfficials extends Component
     private function bpdHierarchy(AdministrationScope $scope): array
     {
         $villageId = (int) $this->registerVillageId;
-        if ($this->mode !== 'register' || $this->scopeTab !== 'bpd' || ! $villageId || ! $scope->allowsVillage($this->user(), $villageId)) {
-            return ['ketua' => [], 'pimpinan' => [], 'divisions' => [], 'anggota' => []];
+        if ($this->mode !== 'bpd_structure' || ! $villageId || ! $scope->allowsVillage($this->user(), $villageId)) {
+            return ['total' => 0, 'ketua' => [], 'pimpinan' => [], 'divisions' => [], 'anggota' => []];
         }
 
         $items = VillageOfficialAssignment::query()
@@ -653,6 +830,7 @@ class VillageOfficials extends Component
         ];
 
         return [
+            'total' => $items->count(),
             'ketua' => $items->where('code', 'ketua_bpd')->values()->all(),
             'pimpinan' => $items->whereIn('code', ['wakil_ketua_bpd', 'sekretaris_bpd'])->values()->all(),
             'divisions' => [

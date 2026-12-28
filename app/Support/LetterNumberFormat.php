@@ -16,8 +16,10 @@ class LetterNumberFormat
     public static function defaults(string $type): array
     {
         return ['classification_code' => match ($type) {
-            'sktm' => '400.12', 'death' => '400.13.2', default => '400.13.1',
-        }, 'number_format' => '{kode}/{nomor}/Kec.{kecamatan}/{bulan_romawi}/{tahun}', 'sequence_digits' => 3];
+            'sktm' => '400.9.10.2',
+            'birth', 'death' => '400.12.3.1',
+            default => '400.12.2.1',
+        }, 'number_format' => '{kode}/{nomor}/{kode_desa}/{tahun}', 'sequence_digits' => 3];
     }
 
     public static function settings(int $villageId, string $type): array

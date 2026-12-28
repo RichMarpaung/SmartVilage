@@ -104,6 +104,14 @@ class VillageAdministrationFoundationTest extends TestCase
         $otherRw = CommunityUnit::create(['hamlet_id' => $otherHamlet->id, 'number' => '97', 'is_active' => true]);
 
         Livewire::test(AdministrativeRegions::class)
+            ->assertDontSee('Area Alamat')
+            ->assertSee('Statistik Sebaran Penduduk')
+            ->call('openRegionFamilies', 'hamlet', $firstHamlet->id)
+            ->assertSet('familyModalLevel', 'hamlet')
+            ->call('closeRegionFamilies')
+            ->assertSet('familyModalLevel', null);
+
+        Livewire::test(AdministrativeRegions::class)
             ->call('setTab', 'areas')
             ->call('openCreate')
             ->set('form.name', 'Lingkungan Uji')

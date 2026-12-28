@@ -22,6 +22,7 @@ class PortalPages
         'service_register_books' => 'buku-desa/register-pelayanan-umum',
         'additional_ntcr_book' => 'buku-desa/register-ntcr',
         'pertanahan_desa' => 'pertanahan-desa',
+        'jdih' => 'jdih',
         'administration_profile' => 'administrasi-desa/profil',
         'administration_incoming' => 'administrasi-desa/surat-masuk',
         'administration_outgoing' => 'administrasi-desa/surat-keluar',
@@ -31,6 +32,7 @@ class PortalPages
         'administration_audit' => 'administrasi-desa/audit',
         'administration_general_books' => 'administrasi-desa/buku-administrasi-umum',
         'administration_government' => 'administrasi-desa/pemerintahan',
+        'administration_bpd' => 'administrasi-desa/bpd',
         'administration_organizations' => 'administrasi-desa/lembaga-desa',
         'administration_organization' => 'administrasi-desa/struktur-organisasi',
         'administration_officials' => 'administrasi-desa/aparat-desa',
@@ -93,6 +95,7 @@ class PortalPages
         'public_service_power_att_docs' => 'pelayanan-publik/kuasa-pengambilan-dokumen',
         'public_service_numbers' => 'pelayanan-publik/penomoran',
         'public_service_workflows' => 'pelayanan-publik/alur-surat',
+        'public_service_scan' => 'pelayanan-publik/scan-surat',
 
         // Keuangan Desa
         'finance_budget' => 'keuangan-desa/apbdes',

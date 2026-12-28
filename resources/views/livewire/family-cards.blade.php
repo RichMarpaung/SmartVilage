@@ -42,14 +42,14 @@
         </x-filter.bar>
 
         <div class="overflow-x-auto border-t border-stone-100">
-            <table class="min-w-full">
+            <table class="w-full table-auto">
                 <thead><tr class="bg-stone-50/70 text-left">
-                    <th class="px-5 py-3 text-xs font-bold uppercase tracking-[0.12em] text-stone-500">Nomor KK</th>
-                    <th class="px-5 py-3 text-xs font-bold uppercase tracking-[0.12em] text-stone-500">Kepala Keluarga</th>
-                    <th class="px-5 py-3 text-xs font-bold uppercase tracking-[0.12em] text-stone-500">Wilayah</th>
-                    <th class="px-5 py-3 text-center text-xs font-bold uppercase tracking-[0.12em] text-stone-500">Anggota</th>
-                    <th class="px-5 py-3 text-xs font-bold uppercase tracking-[0.12em] text-stone-500">Status</th>
-                    <th class="px-5 py-3 text-right text-xs font-bold uppercase tracking-[0.12em] text-stone-500">Aksi</th>
+                    <th class="px-3 py-3 text-xs font-bold uppercase tracking-[0.1em] text-stone-500">Nomor KK</th>
+                    <th class="px-3 py-3 text-xs font-bold uppercase tracking-[0.1em] text-stone-500">Kepala Keluarga</th>
+                    <th class="px-3 py-3 text-xs font-bold uppercase tracking-[0.1em] text-stone-500">Wilayah</th>
+                    <th class="px-3 py-3 text-center text-xs font-bold uppercase tracking-[0.1em] text-stone-500">Anggota</th>
+                    <th class="px-3 py-3 text-xs font-bold uppercase tracking-[0.1em] text-stone-500">Status</th>
+                    <th class="px-3 py-3 text-right text-xs font-bold uppercase tracking-[0.1em] text-stone-500">Aksi</th>
                 </tr></thead>
                 <tbody>
                     @forelse ($table['rows'] as $card)
@@ -57,13 +57,13 @@
                             $identifiersRevealed = $revealedIdentifierUid === $card->uid;
                         @endphp
                         <tr class="border-t border-stone-100 transition hover:bg-emerald-50/40">
-                            <td class="px-5 py-4">
-                                <div class="flex items-center gap-2">
-                                    <span class="font-bold tabular-nums text-stone-800">{{ $identifiersRevealed ? $card->number : \App\Support\SensitiveData::maskIdentifier($card->number) }}</span>
+                            <td class="px-3 py-3">
+                                <div class="flex items-center gap-1.5">
+                                    <span class="text-sm font-bold tabular-nums text-stone-800">{{ $identifiersRevealed ? $card->number : \App\Support\SensitiveData::maskIdentifier($card->number) }}</span>
                                     <button
                                         type="button"
                                         wire:click="toggleIdentifiers('{{ $card->uid }}')"
-                                        class="grid h-8 w-8 shrink-0 place-items-center rounded-xl text-stone-400 transition hover:bg-emerald-50 hover:text-emerald-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                                        class="grid h-7 w-7 shrink-0 place-items-center rounded-xl text-stone-400 transition hover:bg-emerald-50 hover:text-emerald-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                                         aria-label="{{ $identifiersRevealed ? 'Sembunyikan nomor KK dan NIK' : 'Tampilkan nomor KK dan NIK' }}"
                                         title="{{ $identifiersRevealed ? 'Sembunyikan nomor' : 'Tampilkan nomor' }}"
                                     >
@@ -71,15 +71,15 @@
                                     </button>
                                 </div>
                             </td>
-                            <td class="px-5 py-4"><p class="text-sm font-semibold text-stone-800">{{ $card->head?->full_name ?? 'Belum ditentukan' }}</p><p class="mt-0.5 text-xs tabular-nums text-stone-400">{{ $identifiersRevealed ? ($card->head?->nik ?? '-') : \App\Support\SensitiveData::maskIdentifier($card->head?->nik) }}</p></td>
-                            <td class="px-5 py-4"><p class="text-sm font-medium text-stone-700">{{ $card->village?->name ?? '-' }}{{ $card->hamlet ? ' · '.$card->hamlet->name : '' }}</p><p class="mt-0.5 max-w-xs truncate text-xs text-stone-400">{{ $card->address }}</p></td>
-                            <td class="px-5 py-4 text-center text-sm font-bold tabular-nums text-stone-700">{{ $card->members_count }}</td>
-                            <td class="px-5 py-4"><x-workflow-status :status="$card->status" context="family_card_verification" :label="$card->status === 'ACTIVE' ? 'Aktif' : 'Tidak aktif'" /></td>
-                            <td class="px-5 py-4"><div class="flex justify-end gap-2">
-                                <x-button variant="soft" size="sm" :href="route('family-cards.print-profile', $card->uid)" target="_blank" title="Cetak Profil Keluarga (PDF)"><x-icon name="file" class="h-3.5 w-3.5" /></x-button>
-                                <x-button variant="soft" size="sm" wire:click="openDetail('{{ $card->uid }}')">Detail</x-button>
-                                @if ($canUpdate)<x-button variant="soft" size="sm" wire:click="openEdit('{{ $card->uid }}')"><x-icon name="pencil" class="h-3.5 w-3.5" /> Edit</x-button>@endif
-                                @if ($canDelete)<x-confirm-dialog action="delete('{{ $card->uid }}')" title="Hapus Kartu Keluarga?" message="KK hanya dapat dihapus jika sudah tidak memiliki anggota." confirm-label="Ya, hapus" variant="danger"><x-slot:trigger><x-button variant="danger" size="sm"><x-icon name="trash" class="h-3.5 w-3.5" /></x-button></x-slot:trigger></x-confirm-dialog>@endif
+                            <td class="px-3 py-3"><p class="text-sm font-semibold text-stone-800">{{ $card->head?->full_name ?? 'Belum ditentukan' }}</p><p class="mt-0.5 text-xs tabular-nums text-stone-400">{{ $identifiersRevealed ? ($card->head?->nik ?? '-') : \App\Support\SensitiveData::maskIdentifier($card->head?->nik) }}</p></td>
+                            <td class="px-3 py-3"><p class="text-sm font-medium text-stone-700">{{ $card->village?->name ?? '-' }}{{ $card->hamlet ? ' · '.$card->hamlet->name : '' }}</p><p class="mt-0.5 text-xs text-stone-400">{{ $card->address }}</p></td>
+                            <td class="px-3 py-3 text-center text-sm font-bold tabular-nums text-stone-700">{{ $card->members_count }}</td>
+                            <td class="px-3 py-3"><x-workflow-status :status="$card->status" context="family_card_verification" :label="$card->status === 'ACTIVE' ? 'Aktif' : 'Tidak aktif'" /></td>
+                            <td class="px-3 py-3 text-right whitespace-nowrap"><div class="inline-flex flex-nowrap items-center justify-end gap-1">
+                                <x-button variant="soft" size="sm" class="!px-2 !py-1.5" :href="route('family-cards.print-profile', $card->uid)" target="_blank" title="Cetak Profil Keluarga (PDF)"><x-icon name="file" class="h-3.5 w-3.5" /></x-button>
+                                <x-button variant="soft" size="sm" class="!px-2.5 !py-1.5 !text-xs" wire:click="openDetail('{{ $card->uid }}')">Detail</x-button>
+                                @if ($canUpdate)<x-button variant="soft" size="sm" class="!px-2.5 !py-1.5 !text-xs" wire:click="openEdit('{{ $card->uid }}')"><x-icon name="pencil" class="h-3.5 w-3.5" /> Edit</x-button>@endif
+                                @if ($canDelete)<x-confirm-dialog action="delete('{{ $card->uid }}')" title="Hapus Kartu Keluarga?" message="KK hanya dapat dihapus jika sudah tidak memiliki anggota." confirm-label="Ya, hapus" variant="danger"><x-slot:trigger><x-button variant="danger" size="sm" class="!px-2 !py-1.5"><x-icon name="trash" class="h-3.5 w-3.5" /></x-button></x-slot:trigger></x-confirm-dialog>@endif
                             </div></td>
                         </tr>
                     @empty
@@ -125,24 +125,23 @@
             $currentLocation = $detailCard->locations->firstWhere('is_current', true);
             $identifiersRevealed = $revealedIdentifierUid === $detailCard->uid;
             $detailTabs = [
-                'summary' => ['label' => 'Ringkasan', 'icon' => 'family'],
+                'summary' => ['label' => 'Virtual KK', 'icon' => 'family'],
                 'identity' => ['label' => 'Identitas & Lokasi', 'icon' => 'map'],
                 'members' => ['label' => 'Anggota Keluarga', 'icon' => 'users'],
                 'housing' => ['label' => 'Rumah & Sanitasi', 'icon' => 'home'],
                 'kb' => ['label' => 'Keluarga Berencana', 'icon' => 'spark'],
                 'resilience' => ['label' => 'Ketahanan Keluarga', 'icon' => 'shield'],
                 'socioeconomic' => ['label' => 'Sosial Ekonomi & Desil', 'icon' => 'chart'],
-                'documents' => ['label' => 'Dokumen KK', 'icon' => 'folder'],
                 'history' => ['label' => 'Riwayat', 'icon' => 'clock'],
             ];
         @endphp
-        <section class="flex min-h-[32rem] flex-col overflow-hidden rounded-[2rem] border border-white/80 bg-white/95 shadow-xl shadow-emerald-950/5 backdrop-blur" style="height: calc(100dvh - 8rem);">
-            <header class="shrink-0 border-b border-emerald-100 bg-gradient-to-br from-emerald-50 via-white to-sky-50/60 p-5 sm:p-7">
+        <section class="flex flex-col overflow-hidden rounded-[2rem] border border-white/80 bg-white/95 shadow-xl shadow-emerald-950/5 backdrop-blur">
+            <header class="border-b border-emerald-100 bg-gradient-to-br from-emerald-50 via-white to-sky-50/60 p-5 sm:p-7">
                 <div class="flex flex-wrap items-center justify-between gap-3">
                     <button type="button" wire:click="closeDetail" class="inline-flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-bold text-stone-600 transition hover:bg-white hover:text-emerald-700 hover:shadow-sm"><x-icon name="arrow-left" class="h-4 w-4" /> Kembali ke Kartu Keluarga</button>
                     <div class="flex flex-wrap items-center gap-2">
                         <x-workflow-status :status="$detailCard->status" context="family_card_verification" :label="$detailCard->status === 'ACTIVE' ? 'Aktif' : 'Tidak aktif'" />
-                        <x-button variant="secondary" size="sm" :href="route('family-cards.print-profile', $detailCard->uid)" target="_blank"><x-icon name="file" class="h-4 w-4" /> Cetak Profil (PDF)</x-button>
+                        <x-button variant="secondary" size="sm" :href="route('family-cards.print-profile', $detailCard->uid)" target="_blank"><x-icon name="file" class="h-4 w-4" /> Cetak Virtual KK (PDF)</x-button>
                         @if($canUpdate)<x-button variant="secondary" size="sm" wire:click="openEdit('{{ $detailCard->uid }}')"><x-icon name="pencil" class="h-4 w-4" /> Edit KK</x-button>@endif
                         @if($canUpdate && $detailCard->members->count() > 1)<x-button variant="warning" size="sm" wire:click="openSplit"><x-icon name="family" class="h-4 w-4" /> Pecah KK</x-button>@endif
                         @if($canCreate || $canUpdate)<x-button variant="primary" size="sm" wire:click="openAddMember"><x-icon name="file-plus" class="h-4 w-4" /> Tambah Anggota</x-button>@endif
@@ -154,19 +153,115 @@
                 </div>
             </header>
 
-            <nav class="shrink-0 overflow-x-auto border-b border-stone-100 bg-white px-4 sm:px-6" aria-label="Bagian detail Kartu Keluarga"><div class="flex min-w-max gap-1">@foreach($detailTabs as $tab => $tabData)<button type="button" wire:click="selectDetailTab('{{ $tab }}')" class="inline-flex items-center gap-2 border-b-2 px-3 py-4 text-sm font-bold transition {{ $detailTab === $tab ? 'border-emerald-600 text-emerald-700' : 'border-transparent text-stone-500 hover:border-stone-200 hover:text-stone-800' }}"><x-icon :name="$tabData['icon']" class="h-4 w-4" /> {{ $tabData['label'] }}</button>@endforeach</div></nav>
+            <nav class="border-b border-stone-100 bg-white px-4 py-2.5 sm:px-6" aria-label="Bagian detail Kartu Keluarga"><div class="flex flex-wrap gap-1.5">@foreach($detailTabs as $tab => $tabData)<button type="button" wire:click="selectDetailTab('{{ $tab }}')" class="inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold transition {{ $detailTab === $tab ? 'bg-emerald-600 text-white shadow-sm' : 'text-stone-600 hover:bg-stone-100 hover:text-stone-900' }}"><x-icon :name="$tabData['icon']" class="h-3.5 w-3.5" /> {{ $tabData['label'] }}</button>@endforeach</div></nav>
 
-            <div class="min-h-0 flex-1 overflow-y-auto p-5 sm:p-7">
+            <div class="p-5 sm:p-7">
                 @if($detailTab === 'summary')
-                    <div class="grid gap-4 lg:grid-cols-3">
-                        <article class="rounded-3xl border border-emerald-100 bg-emerald-50/50 p-5 lg:col-span-2"><p class="text-xs font-bold uppercase tracking-wide text-emerald-700">Alamat Keluarga</p><p class="mt-2 text-lg font-bold leading-7 text-stone-900">{{ $detailCard->address }}</p><p class="mt-2 text-sm text-stone-500">{{ collect([$detailCard->hamlet?->name, $detailCard->village?->name, $detailCard->village?->district?->name, $detailCard->village?->district?->regency?->name])->filter()->implode(', ') }}</p></article>
-                        <button type="button" wire:click="selectDetailTab('identity')" class="rounded-3xl border border-sky-100 bg-sky-50/60 p-5 text-left"><p class="text-xs font-bold uppercase tracking-wide text-sky-700">Lokasi Rumah</p><p class="mt-2 text-lg font-bold text-stone-900">{{ $currentLocation ? 'Titik telah tercatat' : 'Belum dipetakan' }}</p><p class="mt-2 text-sm text-stone-500">{{ $currentLocation ? $currentLocation->latitude.', '.$currentLocation->longitude : 'Buka Identitas & Lokasi untuk memilih titik.' }}</p></button>
+                    <div class="mb-4 flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50/90 px-4 py-3 text-xs leading-5 text-amber-900">
+                        <x-icon name="info" class="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
+                        <div>
+                            <strong class="font-bold">Catatan Penting:</strong> Virtual KK ini disusun dari data kependudukan internal desa untuk kemudahan informasi pelayanan dan <strong>BUKAN merupakan dokumen Kartu Keluarga resmi dari Dinas Kependudukan dan Pencatatan Sipil (Dukcapil)</strong>.
+                        </div>
                     </div>
-                    <div class="mt-6 flex items-center justify-between gap-3"><div><h3 class="font-bold text-stone-900">Anggota Keluarga</h3><p class="mt-1 text-sm text-stone-500">{{ $detailCard->members->count() }} orang terhubung dengan KK ini.</p></div><x-button variant="soft" size="sm" wire:click="selectDetailTab('members')">Lihat Semua</x-button></div>
-                    <div class="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">@forelse($detailCard->members->take(6) as $member)<article class="rounded-2xl border border-stone-100 p-4"><p class="font-bold text-stone-800">{{ $member->full_name }}</p><p class="mt-1 text-xs tabular-nums text-stone-400">{{ $identifiersRevealed ? $member->nik : \App\Support\SensitiveData::maskIdentifier($member->nik) }}</p><p class="mt-2 text-sm text-stone-500">{{ $relationshipOptions[$member->family_relationship] ?? str($member->family_relationship)->headline() }}</p></article>@empty<div class="rounded-2xl border border-dashed border-stone-200 p-6 text-sm text-stone-400">Belum ada anggota.</div>@endforelse</div>
-                    <div class="mt-6 flex flex-wrap items-center justify-between gap-3"><div><h3 class="font-bold text-stone-900">Data Dasar Keluarga</h3><p class="mt-1 text-sm text-stone-500">Profil sosial ekonomi hasil pendataan terbaru.</p></div>@if($canCreate || $canUpdate)<x-button variant="soft" size="sm" wire:click="openSocioeconomicProfile">{{ $latestProfile ? 'Perbarui Data Dasar' : 'Isi Data Dasar' }}</x-button>@endif</div>
-                    @if($latestProfile)<div class="mt-3 rounded-2xl border {{ $profileExpired ? 'border-amber-200 bg-amber-50/70' : 'border-emerald-100 bg-emerald-50/60' }} p-4"><p class="font-bold text-stone-800">Pendataan {{ $latestProfile->assessed_at->format('d/m/Y') }} · Versi {{ $latestProfile->version }}</p><div class="mt-4 grid gap-3 text-sm sm:grid-cols-3">@php $aggregatedIncome = (int) $detailCard->members->sum('monthly_income'); $displayIncome = $latestProfile->monthly_income ?? ($aggregatedIncome > 0 ? $aggregatedIncome : null); @endphp<p><span class="block text-xs font-bold uppercase text-stone-400">Penghasilan/bulan (KK)</span>{{ $displayIncome !== null ? 'Rp '.number_format($displayIncome, 0, ',', '.') : '-' }}@if($aggregatedIncome > 0)<span class="block text-[0.65rem] text-emerald-700 font-medium">Akumulasi anggota: Rp {{ number_format($aggregatedIncome, 0, ',', '.') }}</span>@endif</p><p><span class="block text-xs font-bold uppercase text-stone-400">Pengeluaran/bulan</span>{{ $latestProfile->monthly_expense !== null ? 'Rp '.number_format($latestProfile->monthly_expense, 0, ',', '.') : '-' }}</p><p><span class="block text-xs font-bold uppercase text-stone-400">Berlaku sampai</span>{{ $latestProfile->valid_until?->format('d/m/Y') ?? 'Tidak dibatasi' }}</p></div></div>@else<div class="mt-3 rounded-2xl border border-dashed border-amber-200 bg-amber-50/60 p-4 text-sm text-amber-800"><p class="font-bold">Data dasar keluarga belum tersedia</p><p class="mt-1">Lengkapi kondisi sosial ekonomi sebagai bukti pendukung pendataan keluarga.</p></div>@endif
-                    @if($detailCard->documents->isNotEmpty())<div class="mt-6 flex items-center justify-between gap-3"><div><h3 class="font-bold text-stone-900">Dokumen Resmi</h3><p class="mt-1 text-sm text-stone-500">Dokumen KK terbaru dari Dukcapil.</p></div><x-button variant="soft" size="sm" wire:click="selectDetailTab('documents')">Lihat Dokumen</x-button></div><div class="mt-3 space-y-2">@foreach($detailCard->documents->take(2) as $document)<article class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-stone-100 bg-stone-50/70 p-4"><div><p class="font-bold text-stone-800">{{ $document->reference_number ?: 'Dokumen KK Dukcapil' }}</p><p class="mt-1 text-xs text-stone-400">Terbit {{ $document->issued_date->format('d/m/Y') }} · {{ $document->issuer_name }}</p></div><div class="flex items-center gap-2"><x-workflow-status :status="$document->verification_status" context="family_card_verification" :label="$document->verification_status === 'VERIFIED' ? 'Terverifikasi' : 'Menunggu verifikasi'" />@if($document->verification_status === 'PENDING' && $canVerify)<x-button size="sm" wire:click="verifyDocument('{{ $document->uid }}')">Verifikasi</x-button>@endif</div></article>@endforeach</div>@endif
+
+                    <div class="overflow-hidden rounded-2xl border-2 border-sky-900/20 bg-gradient-to-b from-sky-50/60 via-white to-sky-50/30 p-5 shadow-sm">
+                        <div class="border-b-2 border-sky-900/20 pb-4 text-center">
+                            <p class="text-xs font-bold uppercase tracking-[0.2em] text-sky-800">Republik Indonesia · Salinan Virtual Internal Desa</p>
+                            <h3 class="mt-1 text-2xl font-extrabold tracking-wide text-stone-900">KARTU KELUARGA</h3>
+                            <p class="mt-1 font-mono text-base font-bold tracking-wider text-sky-900">No. {{ $identifiersRevealed ? $detailCard->number : \App\Support\SensitiveData::maskIdentifier($detailCard->number) }}</p>
+                        </div>
+
+                        <div class="mt-4 grid gap-3 text-xs sm:grid-cols-2">
+                            <dl class="space-y-1.5">
+                                <div class="grid grid-cols-[135px_1fr] gap-2"><dt class="font-semibold text-stone-500">Nama Kepala Keluarga</dt><dd class="font-bold uppercase text-stone-900">: {{ $detailCard->head?->full_name ?? '—' }}</dd></div>
+                                <div class="grid grid-cols-[135px_1fr] gap-2"><dt class="font-semibold text-stone-500">Alamat</dt><dd class="font-semibold uppercase text-stone-800">: {{ $detailCard->address ?: '—' }}</dd></div>
+                                <div class="grid grid-cols-[135px_1fr] gap-2"><dt class="font-semibold text-stone-500">RT / RW</dt><dd class="font-semibold uppercase text-stone-800">: {{ $detailCard->neighborhoodUnit ? $detailCard->neighborhoodUnit->rt.' / '.$detailCard->neighborhoodUnit->rw : '—' }}</dd></div>
+                                <div class="grid grid-cols-[135px_1fr] gap-2"><dt class="font-semibold text-stone-500">Kode Pos</dt><dd class="font-semibold text-stone-800">: {{ $detailCard->postal_code ?: '—' }}</dd></div>
+                            </dl>
+                            <dl class="space-y-1.5">
+                                <div class="grid grid-cols-[135px_1fr] gap-2"><dt class="font-semibold text-stone-500">Desa / Kelurahan</dt><dd class="font-semibold uppercase text-stone-800">: {{ $detailCard->village?->name ?? '—' }}</dd></div>
+                                <div class="grid grid-cols-[135px_1fr] gap-2"><dt class="font-semibold text-stone-500">Kecamatan</dt><dd class="font-semibold uppercase text-stone-800">: {{ $detailCard->village?->district?->name ?? '—' }}</dd></div>
+                                <div class="grid grid-cols-[135px_1fr] gap-2"><dt class="font-semibold text-stone-500">Kabupaten / Kota</dt><dd class="font-semibold uppercase text-stone-800">: {{ $detailCard->village?->district?->regency?->name ?? '—' }}</dd></div>
+                                <div class="grid grid-cols-[135px_1fr] gap-2"><dt class="font-semibold text-stone-500">Provinsi</dt><dd class="font-semibold uppercase text-stone-800">: {{ $detailCard->village?->district?->regency?->province?->name ?? '—' }}</dd></div>
+                            </dl>
+                        </div>
+
+                        <div class="mt-5 overflow-x-auto rounded-xl border border-stone-300 bg-white">
+                            <table class="w-full min-w-[820px] border-collapse text-left text-[11px]">
+                                <thead class="bg-sky-50/90 text-[10px] font-bold uppercase text-stone-700">
+                                    <tr class="border-b border-stone-300">
+                                        <th class="border-r border-stone-200 px-2.5 py-2 text-center">No</th>
+                                        <th class="border-r border-stone-200 px-2.5 py-2">Nama Lengkap</th>
+                                        <th class="border-r border-stone-200 px-2.5 py-2">NIK</th>
+                                        <th class="border-r border-stone-200 px-2.5 py-2">Jenis Kelamin</th>
+                                        <th class="border-r border-stone-200 px-2.5 py-2">Tempat Lahir</th>
+                                        <th class="border-r border-stone-200 px-2.5 py-2">Tanggal Lahir</th>
+                                        <th class="border-r border-stone-200 px-2.5 py-2">Agama</th>
+                                        <th class="border-r border-stone-200 px-2.5 py-2">Pendidikan</th>
+                                        <th class="border-r border-stone-200 px-2.5 py-2">Jenis Pekerjaan</th>
+                                        <th class="px-2.5 py-2 text-center">Gol. Darah</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-stone-200">
+                                    @forelse($detailCard->members as $idx => $member)
+                                        <tr class="odd:bg-white even:bg-stone-50/50">
+                                            <td class="border-r border-stone-200 px-2.5 py-2 text-center font-semibold">{{ $idx + 1 }}</td>
+                                            <td class="border-r border-stone-200 px-2.5 py-2 font-bold uppercase text-stone-900">{{ $member->full_name }}</td>
+                                            <td class="border-r border-stone-200 px-2.5 py-2 font-mono">{{ $identifiersRevealed ? $member->nik : \App\Support\SensitiveData::maskIdentifier($member->nik) }}</td>
+                                            <td class="border-r border-stone-200 px-2.5 py-2">{{ $member->gender === 'MALE' ? 'LAKI-LAKI' : ($member->gender === 'FEMALE' ? 'PEREMPUAN' : '—') }}</td>
+                                            <td class="border-r border-stone-200 px-2.5 py-2 uppercase">{{ $member->birth_place ?: '—' }}</td>
+                                            <td class="border-r border-stone-200 px-2.5 py-2 tabular-nums">{{ $member->birth_date?->format('d-m-Y') ?? '—' }}</td>
+                                            <td class="border-r border-stone-200 px-2.5 py-2 uppercase">{{ $member->religion ?: '—' }}</td>
+                                            <td class="border-r border-stone-200 px-2.5 py-2 uppercase">{{ $member->education ?: '—' }}</td>
+                                            <td class="border-r border-stone-200 px-2.5 py-2 uppercase">{{ $member->occupation ?: '—' }}</td>
+                                            <td class="px-2.5 py-2 text-center uppercase">{{ $member->blood_type ?: '—' }}</td>
+                                        </tr>
+                                    @empty
+                                        <tr><td colspan="10" class="px-4 py-6 text-center text-stone-400">Belum ada anggota keluarga tercatat.</td></tr>
+                                    @endforelse
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <div class="mt-4 overflow-x-auto rounded-xl border border-stone-300 bg-white">
+                            <table class="w-full min-w-[820px] border-collapse text-left text-[11px]">
+                                <thead class="bg-sky-50/90 text-[10px] font-bold uppercase text-stone-700">
+                                    <tr class="border-b border-stone-300">
+                                        <th class="border-r border-stone-200 px-2.5 py-2 text-center">No</th>
+                                        <th class="border-r border-stone-200 px-2.5 py-2">Status Perkawinan</th>
+                                        <th class="border-r border-stone-200 px-2.5 py-2">Tanggal Perkawinan</th>
+                                        <th class="border-r border-stone-200 px-2.5 py-2">Status Hubungan Dalam Keluarga</th>
+                                        <th class="border-r border-stone-200 px-2.5 py-2">Kewarganegaraan</th>
+                                        <th class="border-r border-stone-200 px-2.5 py-2">No. Paspor</th>
+                                        <th class="border-r border-stone-200 px-2.5 py-2">Nama Ayah</th>
+                                        <th class="px-2.5 py-2">Nama Ibu</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-stone-200">
+                                    @forelse($detailCard->members as $idx => $member)
+                                        <tr class="odd:bg-white even:bg-stone-50/50">
+                                            <td class="border-r border-stone-200 px-2.5 py-2 text-center font-semibold">{{ $idx + 1 }}</td>
+                                            <td class="border-r border-stone-200 px-2.5 py-2 uppercase">{{ $member->marital_status ?: '—' }}</td>
+                                            <td class="border-r border-stone-200 px-2.5 py-2 tabular-nums">{{ $member->marriage_date?->format('d-m-Y') ?? '—' }}</td>
+                                            <td class="border-r border-stone-200 px-2.5 py-2 font-semibold uppercase">{{ $relationshipOptions[$member->family_relationship] ?? str($member->family_relationship)->headline() }}</td>
+                                            <td class="border-r border-stone-200 px-2.5 py-2 uppercase">{{ $member->citizenship ?: 'WNI' }}</td>
+                                            <td class="border-r border-stone-200 px-2.5 py-2 font-mono">{{ $member->passport_number ?: '—' }}</td>
+                                            <td class="border-r border-stone-200 px-2.5 py-2 uppercase">{{ $member->father_name ?: '—' }}</td>
+                                            <td class="px-2.5 py-2 uppercase">{{ $member->mother_name ?: '—' }}</td>
+                                        </tr>
+                                    @empty
+                                        <tr><td colspan="8" class="px-4 py-6 text-center text-stone-400">Belum ada anggota keluarga tercatat.</td></tr>
+                                    @endforelse
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <div class="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-sky-900/15 pt-3 text-[11px] text-stone-600">
+                            <span>Tanggal Pencatatan / Terbit: <strong>{{ $detailCard->issued_date?->format('d-m-Y') ?? '—' }}</strong></span>
+                            <span>Kepala Keluarga: <strong class="uppercase text-stone-900">{{ $detailCard->head?->full_name ?? '—' }}</strong></span>
+                            <span class="font-semibold text-amber-800">Virtual KK · Bukan Dokumen Resmi Dukcapil</span>
+                        </div>
+                    </div>
                 @elseif($detailTab === 'identity')
                     <div class="flex flex-wrap items-start justify-between gap-4"><div><h3 class="text-lg font-bold text-stone-900">Identitas & Lokasi Rumah</h3><p class="mt-1 text-sm text-stone-500">Alamat administratif dan titik koordinat privat keluarga.</p></div>@if($canManageLocation)<x-button wire:click="openLocationForm"><x-icon name="map" class="h-4 w-4" /> {{ $currentLocation ? 'Perbarui Titik' : 'Pilih Titik Rumah' }}</x-button>@endif</div>
                     <div class="mt-5 grid gap-4 lg:grid-cols-[1fr_1.4fr]"><article class="rounded-3xl border border-stone-100 p-5"><dl class="space-y-4 text-sm"><div><dt class="text-xs font-bold uppercase text-stone-400">Alamat</dt><dd class="mt-1 font-semibold leading-6 text-stone-800">{{ $detailCard->address }}</dd></div><div><dt class="text-xs font-bold uppercase text-stone-400">Dusun · RT/RW</dt><dd class="mt-1 font-semibold text-stone-800">{{ $detailCard->hamlet?->name ?? '-' }} · {{ $detailCard->neighborhoodUnit ? 'RT '.$detailCard->neighborhoodUnit->rt.' / RW '.$detailCard->neighborhoodUnit->rw : '-' }}</dd></div><div><dt class="text-xs font-bold uppercase text-stone-400">Desa · Kecamatan</dt><dd class="mt-1 font-semibold text-stone-800">{{ $detailCard->village?->name ?? '-' }} · {{ $detailCard->village?->district?->name ?? '-' }}</dd></div><div><dt class="text-xs font-bold uppercase text-stone-400">Kabupaten · Provinsi</dt><dd class="mt-1 font-semibold text-stone-800">{{ $detailCard->village?->district?->regency?->name ?? '-' }} · {{ $detailCard->village?->district?->regency?->province?->name ?? '-' }}</dd></div><div><dt class="text-xs font-bold uppercase text-stone-400">Kode Pos · Tanggal terbit</dt><dd class="mt-1 font-semibold text-stone-800">{{ $detailCard->postal_code ?: '-' }} · {{ $detailCard->issued_date?->format('d/m/Y') ?? '-' }}</dd></div></dl></article>
@@ -384,13 +479,11 @@
                         </div>
                     @endif
                 @elseif($detailTab === 'socioeconomic')
-                    <div class="flex flex-wrap items-start justify-between gap-4"><div><h3 class="text-lg font-bold text-stone-900">Data Dasar Keluarga</h3><p class="mt-1 text-sm text-stone-500">Kondisi sosial ekonomi sebagai bukti pendukung, bukan penetapan status kemiskinan.</p></div>@if($canCreate || $canUpdate)<x-button wire:click="openSocioeconomicProfile"><x-icon name="pencil" class="h-4 w-4" /> {{ $latestProfile ? 'Perbarui Data Dasar' : 'Isi Data Dasar' }}</x-button>@endif</div>
-                    @if($latestProfile)<article class="mt-5 rounded-3xl border {{ $profileExpired ? 'border-amber-200 bg-amber-50/60' : 'border-emerald-100 bg-emerald-50/50' }} p-5"><div class="flex flex-wrap justify-between gap-3"><div><p class="font-bold text-stone-900">Pendataan {{ $latestProfile->assessed_at->format('d/m/Y') }} · Versi {{ $latestProfile->version }}</p><p class="mt-1 text-sm text-stone-500">{{ $latestProfile->source }} · {{ $latestProfile->creator?->name ?? $latestProfile->enumerator_name ?? 'Petugas desa' }}</p></div><span class="h-fit rounded-full px-3 py-1 text-xs font-bold {{ $profileExpired ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800' }}">{{ $profileExpired ? 'Perlu diperbarui' : 'Data terbaru' }}</span></div><dl class="mt-5 grid gap-4 text-sm sm:grid-cols-2 lg:grid-cols-4">@foreach([['Anggota',$latestProfile->family_size.' orang'],['Penghasilan/bulan',$latestProfile->monthly_income !== null ? 'Rp '.number_format($latestProfile->monthly_income,0,',','.') : '-'],['Pengeluaran/bulan',$latestProfile->monthly_expense !== null ? 'Rp '.number_format($latestProfile->monthly_expense,0,',','.') : '-'],['Status hunian',str($latestProfile->dwelling_status)->headline()],['Sumber air',str($latestProfile->drinking_water_source)->headline()],['Sanitasi',str($latestProfile->sanitation)->headline()],['Listrik',str($latestProfile->electricity_source)->headline()],['Bahan bakar',$latestProfile->cooking_fuel ?: '-']] as [$label,$value])<div><dt class="text-xs font-bold uppercase text-stone-400">{{ $label }}</dt><dd class="mt-1 font-semibold text-stone-800">{{ $value }}</dd></div>@endforeach</dl>@if($latestProfile->asset_notes || $latestProfile->social_assistance_notes || $latestProfile->health_notes)<div class="mt-5 grid gap-3 lg:grid-cols-3">@foreach([['Aset',$latestProfile->asset_notes],['Bantuan Sosial',$latestProfile->social_assistance_notes],['Kesehatan',$latestProfile->health_notes]] as [$label,$value])<div class="rounded-2xl bg-white/70 p-4"><p class="text-xs font-bold uppercase text-stone-400">{{ $label }}</p><p class="mt-2 text-sm leading-6 text-stone-700">{{ $value ?: '-' }}</p></div>@endforeach</div>@endif</article>@if($detailCard->socioeconomicProfiles->count() > 1)<div class="mt-5"><h4 class="font-bold text-stone-900">Riwayat pendataan ({{ $detailCard->socioeconomicProfiles->count() }})</h4><div class="mt-3 space-y-2">@foreach($detailCard->socioeconomicProfiles as $profile)<div class="flex flex-wrap justify-between gap-2 rounded-2xl border border-stone-100 p-4 text-sm"><span class="font-bold text-stone-700">Versi {{ $profile->version }} · {{ $profile->assessed_at->format('d/m/Y') }}</span><span class="text-stone-500">{{ $profile->source }} · {{ $profile->creator?->name ?? 'Petugas desa' }}</span></div>@endforeach</div></div>@endif @else<div class="mt-6 rounded-3xl border border-dashed border-amber-200 bg-amber-50/60 p-10 text-center text-amber-800"><p class="font-bold">Data dasar keluarga belum tersedia</p><p class="mt-1 text-sm">Isi profil sosial ekonomi untuk melengkapi pendataan keluarga.</p></div>@endif
                     @php
                         $currentDecile = $detailCard->decileRecords->firstWhere('status', 'VERIFIED');
                         $pendingDeciles = $detailCard->decileRecords->where('status', 'PENDING')->count();
                     @endphp
-                    <section class="mt-8 overflow-hidden rounded-3xl border border-stone-200 bg-white">
+                    <section class="mb-8 overflow-hidden rounded-3xl border border-stone-200 bg-white">
                         <header class="flex flex-col gap-4 border-b border-stone-100 p-5 sm:flex-row sm:items-center sm:justify-between">
                             <div class="flex items-start gap-3">
                                 <span class="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-emerald-50 text-emerald-700"><x-icon name="chart" class="h-5 w-5" /></span>
@@ -468,6 +561,8 @@
                             <p class="flex items-start gap-2 text-xs leading-5 text-stone-500"><x-icon name="info" class="mt-0.5 h-4 w-4 shrink-0" /><span>Desil dicatat dari rujukan pemerintah dan tidak dihitung dari penghasilan yang diisi di aplikasi. Penetapan penduduk miskin dikelola melalui Data Khusus.</span></p>
                         </div>
                     </section>
+                    <div class="flex flex-wrap items-start justify-between gap-4"><div><h3 class="text-lg font-bold text-stone-900">Data Dasar Keluarga</h3><p class="mt-1 text-sm text-stone-500">Kondisi sosial ekonomi sebagai bukti pendukung, bukan penetapan status kemiskinan.</p></div>@if($canCreate || $canUpdate)<x-button wire:click="openSocioeconomicProfile"><x-icon name="pencil" class="h-4 w-4" /> {{ $latestProfile ? 'Perbarui Data Dasar' : 'Isi Data Dasar' }}</x-button>@endif</div>
+                    @if($latestProfile)<article class="mt-5 rounded-3xl border {{ $profileExpired ? 'border-amber-200 bg-amber-50/60' : 'border-emerald-100 bg-emerald-50/50' }} p-5"><div class="flex flex-wrap justify-between gap-3"><div><p class="font-bold text-stone-900">Pendataan {{ $latestProfile->assessed_at->format('d/m/Y') }} · Versi {{ $latestProfile->version }}</p><p class="mt-1 text-sm text-stone-500">{{ $latestProfile->source }} · {{ $latestProfile->creator?->name ?? $latestProfile->enumerator_name ?? 'Petugas desa' }}</p></div><span class="h-fit rounded-full px-3 py-1 text-xs font-bold {{ $profileExpired ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800' }}">{{ $profileExpired ? 'Perlu diperbarui' : 'Data terbaru' }}</span></div><dl class="mt-5 grid gap-4 text-sm sm:grid-cols-2 lg:grid-cols-4">@foreach([['Anggota',$latestProfile->family_size.' orang'],['Penghasilan/bulan',$latestProfile->monthly_income !== null ? 'Rp '.number_format($latestProfile->monthly_income,0,',','.') : '-'],['Pengeluaran/bulan',$latestProfile->monthly_expense !== null ? 'Rp '.number_format($latestProfile->monthly_expense,0,',','.') : '-'],['Status hunian',str($latestProfile->dwelling_status)->headline()],['Sumber air',str($latestProfile->drinking_water_source)->headline()],['Sanitasi',str($latestProfile->sanitation)->headline()],['Listrik',str($latestProfile->electricity_source)->headline()],['Bahan bakar',$latestProfile->cooking_fuel ?: '-']] as [$label,$value])<div><dt class="text-xs font-bold uppercase text-stone-400">{{ $label }}</dt><dd class="mt-1 font-semibold text-stone-800">{{ $value }}</dd></div>@endforeach</dl>@if($latestProfile->asset_notes || $latestProfile->social_assistance_notes || $latestProfile->health_notes)<div class="mt-5 grid gap-3 lg:grid-cols-3">@foreach([['Aset',$latestProfile->asset_notes],['Bantuan Sosial',$latestProfile->social_assistance_notes],['Kesehatan',$latestProfile->health_notes]] as [$label,$value])<div class="rounded-2xl bg-white/70 p-4"><p class="text-xs font-bold uppercase text-stone-400">{{ $label }}</p><p class="mt-2 text-sm leading-6 text-stone-700">{{ $value ?: '-' }}</p></div>@endforeach</div>@endif</article>@if($detailCard->socioeconomicProfiles->count() > 1)<div class="mt-5"><h4 class="font-bold text-stone-900">Riwayat pendataan ({{ $detailCard->socioeconomicProfiles->count() }})</h4><div class="mt-3 space-y-2">@foreach($detailCard->socioeconomicProfiles as $profile)<div class="flex flex-wrap justify-between gap-2 rounded-2xl border border-stone-100 p-4 text-sm"><span class="font-bold text-stone-700">Versi {{ $profile->version }} · {{ $profile->assessed_at->format('d/m/Y') }}</span><span class="text-stone-500">{{ $profile->source }} · {{ $profile->creator?->name ?? 'Petugas desa' }}</span></div>@endforeach</div></div>@endif @else<div class="mt-6 rounded-3xl border border-dashed border-amber-200 bg-amber-50/60 p-10 text-center text-amber-800"><p class="font-bold">Data dasar keluarga belum tersedia</p><p class="mt-1 text-sm">Isi profil sosial ekonomi untuk melengkapi pendataan keluarga.</p></div>@endif
                 @elseif($detailTab === 'documents')
                     <div class="flex flex-wrap items-start justify-between gap-4"><div><h3 class="text-lg font-bold text-stone-900">Dokumen Resmi Dukcapil</h3><p class="mt-1 text-sm text-stone-500">PDF disimpan privat dan dapat dibuka setelah diverifikasi.</p></div>@if($canUpdate)<x-button wire:click="openDocumentUpload"><x-icon name="file-plus" class="h-4 w-4" /> Unggah PDF Dukcapil</x-button>@endif</div><div class="mt-5 space-y-3">@forelse($detailCard->documents as $document)<article class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-stone-100 bg-stone-50/70 p-4"><div><p class="font-bold text-stone-800">Terbit {{ $document->issued_date->format('d/m/Y') }} · {{ $document->issuer_name }}</p><p class="mt-1 text-xs text-stone-400">{{ $document->reference_number ?: 'Tanpa nomor referensi' }} · diunggah {{ $document->uploader?->name }}</p></div><div class="flex items-center gap-2"><x-workflow-status :status="$document->verification_status" context="family_card_verification" :label="$document->verification_status === 'VERIFIED' ? 'Terverifikasi' : 'Menunggu verifikasi'" />@if($document->verification_status === 'VERIFIED')<x-button variant="soft" size="sm" :href="route('family-cards.documents.show', $document->uid)" target="_blank">Lihat PDF</x-button>@elseif($canVerify)<x-button size="sm" wire:click="verifyDocument('{{ $document->uid }}')">Verifikasi</x-button>@endif</div></article>@empty<div class="rounded-3xl border border-dashed border-stone-200 p-10 text-center text-stone-400">Belum ada PDF resmi Dukcapil.</div>@endforelse</div>
                 @else

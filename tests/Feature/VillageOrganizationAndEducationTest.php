@@ -30,6 +30,7 @@ class VillageOrganizationAndEducationTest extends TestCase
             ->assertSee('Lembaga &amp; Unit Desa', false);
 
         $pdf = UploadedFile::fake()->create('akta-karang-taruna.pdf', 120, 'application/pdf');
+        $logo = UploadedFile::fake()->image('logo-kt.png', 120, 120);
 
         Livewire::test(VillageOrganizations::class)
             ->call('openCreate')
@@ -40,18 +41,44 @@ class VillageOrganizationAndEducationTest extends TestCase
             ->set('form.latitude', '-2.1478000')
             ->set('form.longitude', '119.3401000')
             ->set('deedDocument', $pdf)
+            ->set('logoFile', $logo)
             ->call('save')
             ->assertHasNoErrors()
             ->assertSee('Karang Taruna Uji Mandiri')
             ->assertSee('Akta PDF')
-            ->assertSee('GIS Terpasang');
+            ->assertSee('GIS Terpasang')
+            ->assertSee('Cetak Rekapitulasi');
 
         $org = VillageOrganization::where('village_id', $operator->scope_id)
             ->where('name', 'Karang Taruna Uji Mandiri')
             ->firstOrFail();
 
         $this->assertNotNull($org->deed_document_path);
+        $this->assertNotNull($org->logo_path);
         Storage::disk('local')->assertExists($org->deed_document_path);
+        Storage::disk('local')->assertExists($org->logo_path);
+
+        $this->get(route('village-organizations.logo', ['uid' => $org->uid]))->assertOk();
+        $this->assertPdfResponse(
+            $this->get(route('village-organizations.print', ['uid' => $org->uid])),
+            'profil-lembaga-karang-taruna-uji-mandiri.pdf'
+        );
+
+        $memberSk = UploadedFile::fake()->create('sk-ketua-kt.pdf', 100, 'application/pdf');
+        Livewire::test(VillageOrganizations::class)
+            ->call('showDetail', $org->uid)
+            ->set('memberForm.source_type', 'MANUAL')
+            ->set('memberForm.official_name', 'Ketua Uji KT')
+            ->set('memberForm.position_name', 'Ketua')
+            ->set('memberDocument', $memberSk)
+            ->call('addMember')
+            ->assertHasNoErrors()
+            ->assertSee('Lihat SK / Dokumen');
+        $village = Village::findOrFail($operator->scope_id);
+        $this->assertPdfResponse(
+            $this->get(route('village-organizations.print-all', ['village_id' => $operator->scope_id])),
+            'rekapitulasi-lembaga-'.str($village->name)->slug().'.pdf'
+        );
 
         $this->get(route('village-organizations.deed', ['uid' => $org->uid]))
             ->assertOk();
@@ -66,7 +93,10 @@ class VillageOrganizationAndEducationTest extends TestCase
             ->assertOk()
             ->assertSee('Sarana &amp; Lembaga Pendidikan', false);
 
+        $eduDoc = UploadedFile::fake()->create('sk-izin-sdn.pdf', 90, 'application/pdf');
+
         Livewire::test(VillageEducationManager::class)
+            ->set('supportingDocument', $eduDoc)
             ->call('saveForm', [
                 'village_id' => $operator->scope_id,
                 'category' => 'FORMAL',
@@ -97,6 +127,12 @@ class VillageOrganizationAndEducationTest extends TestCase
         $edu = VillageEducationInstitution::where('village_id', $operator->scope_id)
             ->where('name', 'SDN Uji Harapan Tobadak')
             ->firstOrFail();
+
+        $this->assertSame(0, $edu->teacher_count);
+        $this->assertSame(0, $edu->student_count);
+
+        $this->assertNotNull($edu->supporting_document_path);
+        $this->get(route('village-education.document', ['uid' => $edu->uid]))->assertOk();
 
         $resident = Resident::where('village_id', $operator->scope_id)->where('life_status', 'ALIVE')->firstOrFail();
 
@@ -144,6 +180,21 @@ class VillageOrganizationAndEducationTest extends TestCase
             'member_type' => 'STUDENT',
             'resident_id' => $resident->id,
         ]);
+
+        $edu->refresh();
+        $this->assertSame(2, $edu->teacher_count);
+        $this->assertSame(1, $edu->student_count);
+
+        $studentMember = \App\Models\VillageEducationMember::where('institution_id', $edu->id)
+            ->where('member_type', 'STUDENT')
+            ->firstOrFail();
+
+        Livewire::test(VillageEducationManager::class)
+            ->call('deleteMember', $studentMember->id);
+
+        $edu->refresh();
+        $this->assertSame(2, $edu->teacher_count);
+        $this->assertSame(0, $edu->student_count);
 
         $village = Village::findOrFail($operator->scope_id);
         $this->get(route('village-profile.print', ['village' => $village->uid]))

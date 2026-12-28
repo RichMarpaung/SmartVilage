@@ -222,13 +222,18 @@ class VillageOfficialsTest extends TestCase
         $anggota = $this->createAssignment($operator, Resident::query()->where('village_id', $operator->scope_id)->firstOrFail(), $anggotaPos);
         $anggota->update(['official_name' => 'Anggota BPD Uji']);
 
-        Livewire::test(VillageOfficials::class, ['mode' => 'register', 'scopeTab' => 'bpd'])
+        Livewire::test(VillageOfficials::class, ['mode' => 'bpd_structure', 'scopeTab' => 'bpd'])
             ->assertSee('Bagan Hirarki BPD')
             ->assertSeeInOrder([
                 'H. Ketua BPD Uji',
                 'Wakil Ketua BPD Uji',
                 'Anggota BPD Uji',
             ]);
+
+        Livewire::test(VillageOfficials::class, ['mode' => 'register', 'scopeTab' => 'bpd'])
+            ->assertDontSee('Bagan Hirarki BPD')
+            ->assertSee('Registrasi Anggota BPD')
+            ->assertSee('H. Ketua BPD Uji');
     }
 
     public function test_official_and_bpd_can_upload_and_view_sk_documents(): void
@@ -268,6 +273,92 @@ class VillageOfficialsTest extends TestCase
 
         $this->get(route('village-officials.sk-document', ['uid' => $assignment->uid, 'type' => 'appointment']))->assertOk();
         $this->get(route('village-officials.sk-document', ['uid' => $assignment->uid, 'type' => 'dismissal']))->assertOk();
+    }
+
+    public function test_official_can_manage_career_history_and_print_cv_pdf(): void
+    {
+        $operator = $this->activate('operator_desa');
+        $resident = Resident::query()->where('village_id', $operator->scope_id)->firstOrFail();
+        $position = Position::query()->where('code', 'sekretaris_desa')->firstOrFail();
+        $assignment = $this->createAssignment($operator, $resident, $position);
+
+        Livewire::test(VillageOfficials::class, ['mode' => 'register', 'scopeTab' => 'officials'])
+            ->call('showDetail', $assignment->uid)
+            ->call('openCvForm')
+            ->set('cvForm.phone', '081234567899')
+            ->set('cvForm.email', 'aparat@tobadak.desa.id')
+            ->set('cvForm.domicile_address', 'Dusun Tobadak Induk')
+            ->set('cvForm.career_history', [
+                ['period' => '2018 - 2023', 'role_institution' => 'Kepala Dusun Salubiro - Pemerintah Desa Tobadak'],
+            ])
+            ->set('cvForm.education_history', [
+                ['period' => '2010 - 2014', 'institution' => 'S1 Ilmu Pemerintahan - Universitas Tadulako'],
+            ])
+            ->set('cvForm.organization_history', [
+                ['period' => '2019 - 2022', 'role_organization' => 'Ketua Karang Taruna Tobadak'],
+            ])
+            ->set('cvForm.trainings', 'Diklat Siskeudes & Tata Kelola Desa')
+            ->set('cvForm.skills', 'Administrasi Pemerintahan & Keuangan Desa')
+            ->call('saveCvProfile')
+            ->assertHasNoErrors()
+            ->assertSee('Kepala Dusun Salubiro - Pemerintah Desa Tobadak')
+            ->assertSee('Lihat / Cetak CV (PDF)');
+
+        $assignment->refresh();
+        $this->assertSame('2018 - 2023', $assignment->cv_profile['career_history'][0]['period'] ?? null);
+
+        $org = \App\Models\VillageOrganization::create([
+            'village_id' => $operator->scope_id,
+            'type' => 'LPM',
+            'name' => 'LPM Uji CV',
+            'is_active' => true,
+        ]);
+        VillageOfficialAssignment::create([
+            'village_id' => $operator->scope_id,
+            'village_organization_id' => $org->id,
+            'position_id' => $position->id,
+            'resident_id' => $resident->id,
+            'source_type' => 'RESIDENT',
+            'official_name' => $resident->full_name,
+            'position_name' => 'Ketua LPM',
+            'appointment_type' => 'DEFINITIVE',
+            'appointment_decision_number' => 'SK/LPM/2026',
+            'appointment_decision_date' => '2026-01-01',
+            'started_at' => '2026-01-01',
+            'status' => 'ACTIVE',
+            'created_by' => $operator->id,
+            'updated_by' => $operator->id,
+        ]);
+
+        $this->assertPdfResponse(
+            $this->get(route('village-officials.cv', ['uid' => $assignment->uid])),
+            'cv-aparatur-'.str($assignment->official_name)->slug().'.pdf'
+        );
+    }
+
+    public function test_bpd_submenu_and_separated_tabs(): void
+    {
+        $this->activate('operator_desa');
+
+        $this->get('/administrasi-desa/bpd')
+            ->assertOk()
+            ->assertSee('Badan Permusyawaratan Desa (BPD)')
+            ->assertSee('Struktur BPD')
+            ->assertSee('Registrasi Anggota BPD');
+
+        Livewire::test(\App\Livewire\VillageBpd::class)
+            ->assertSet('tab', 'structure')
+            ->assertSee('Bagan Hirarki BPD')
+            ->call('setTab', 'register')
+            ->assertSet('tab', 'register')
+            ->assertSee('Tambah Catatan SK')
+            ->assertDontSee('Bagan Hirarki BPD');
+
+        Livewire::test(\App\Livewire\VillageGovernment::class)
+            ->assertSee('Struktur Organisasi')
+            ->assertSee('Register Aparat & SK')
+            ->assertSee('Riwayat Jabatan')
+            ->assertDontSee('Lembaga & Unit Desa');
     }
 
     private function createAssignment(User $actor, Resident $resident, Position $position): VillageOfficialAssignment

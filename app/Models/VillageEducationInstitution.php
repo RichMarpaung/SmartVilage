@@ -27,6 +27,9 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'longitude',
     'is_active',
     'notes',
+    'supporting_document_path',
+    'supporting_document_name',
+    'supporting_document_mime',
     'created_by',
     'updated_by',
 ])]

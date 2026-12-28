@@ -8,12 +8,15 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Support\Facades\Storage;
 
 #[Fillable([
     'uid',
     'village_id',
     'type',
     'name',
+    'logo_path',
+    'logo_mime',
     'legal_basis_number',
     'established_at',
     'is_active',
@@ -73,5 +76,48 @@ class VillageOrganization extends Model
     public function landParcel(): BelongsTo
     {
         return $this->belongsTo(VillageLandParcel::class, 'village_land_parcel_id');
+    }
+
+    public function defaultLogoAsset(): string
+    {
+        return match ($this->type) {
+            'LPM' => 'images/organizations/lpm.svg',
+            'PKK' => 'images/organizations/pkk.svg',
+            'YOUTH' => 'images/organizations/karang-taruna.svg',
+            'LINMAS' => 'images/organizations/linmas.svg',
+            'POSYANDU' => 'images/organizations/posyandu.svg',
+            'BUMDES' => 'images/organizations/bumdes.svg',
+            'FARMER_GROUP' => 'images/organizations/poktan.svg',
+            'FISHER_GROUP' => 'images/organizations/nelayan.svg',
+            'AQUACULTURE_GROUP' => 'images/organizations/pokdakan.svg',
+            'ADAT' => 'images/organizations/adat.svg',
+            default => 'images/organizations/lpm.svg',
+        };
+    }
+
+    public function logoUrl(): string
+    {
+        if ($this->logo_path && Storage::disk('local')->exists($this->logo_path)) {
+            return route('village-organizations.logo', ['uid' => $this->uid]);
+        }
+
+        return asset($this->defaultLogoAsset());
+    }
+
+    public function logoDataUri(): ?string
+    {
+        if ($this->logo_path && Storage::disk('local')->exists($this->logo_path)) {
+            $mime = $this->logo_mime ?: 'image/png';
+            $bytes = Storage::disk('local')->get($this->logo_path);
+
+            return 'data:'.$mime.';base64,'.base64_encode($bytes);
+        }
+
+        $publicFile = public_path($this->defaultLogoAsset());
+        if (is_file($publicFile)) {
+            return 'data:image/svg+xml;base64,'.base64_encode((string) file_get_contents($publicFile));
+        }
+
+        return null;
     }
 }

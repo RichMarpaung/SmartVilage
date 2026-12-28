@@ -107,7 +107,9 @@ class OutgoingLetters extends Component
             'recipient_address' => '',
             'subject' => $defaultSubject,
             'body' => '',
-            'classification_code' => '',
+            'classification_code' => $this->serviceType === 'GENERAL'
+                ? '000.1.2'
+                : \App\Support\PublicServiceCatalog::classificationFor($this->serviceType),
             'security_level' => 'NORMAL',
             'priority' => 'NORMAL',
             'signer_id' => '',

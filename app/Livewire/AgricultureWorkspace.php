@@ -25,13 +25,17 @@ use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
+use Livewire\WithFileUploads;
 
 class AgricultureWorkspace extends Component
 {
+    use WithFileUploads;
+
     #[Locked]
     public string $section = 'agriculture_dashboard';
 
@@ -40,6 +44,8 @@ class AgricultureWorkspace extends Component
 
     public string $villageSearch = '';
 
+    public string $groupMemberSearch = '';
+
     public string $search = '';
 
     public int $page = 1;
@@ -47,6 +53,18 @@ class AgricultureWorkspace extends Component
     public int $reportYear = 2026;
 
     public bool $formOpen = false;
+
+    public $groupLogo = null;
+
+    public $groupDeedDocument = null;
+
+    public ?string $existingGroupLogoUrl = null;
+
+    public ?string $existingGroupDeedName = null;
+
+    public $proposalDocument = null;
+
+    public $supportingDocument = null;
 
     #[Locked]
     public ?string $editingUid = null;
@@ -97,6 +115,20 @@ class AgricultureWorkspace extends Component
         $this->page = 1;
     }
 
+    public function updatedFormRecipientType(string $value): void
+    {
+        if ($this->formType !== 'application') {
+            return;
+        }
+
+        if ($value === 'FARMER') {
+            $this->form['agriculture_group_id'] = null;
+        } else {
+            $this->form['agriculture_farmer_id'] = null;
+        }
+        $this->resetValidation(['form.agriculture_farmer_id', 'form.agriculture_group_id']);
+    }
+
     public function previousPage(): void
     {
         $this->page = max(1, $this->page - 1);
@@ -122,10 +154,17 @@ class AgricultureWorkspace extends Component
             'season' => ['name' => 'Musim Tanam '.now()->year, 'year' => now()->year, 'starts_at' => '', 'ends_at' => '', 'status' => 'PLANNED', 'notes' => ''],
             'cultivation' => ['agriculture_land_id' => null, 'agriculture_commodity_id' => null, 'agriculture_season_id' => null, 'planting_date' => '', 'planted_area_sqm' => '', 'estimated_harvest_date' => '', 'status' => 'PLANTED', 'notes' => ''],
             'program' => ['name' => '', 'type' => 'SEED', 'distribution_unit' => 'kg', 'period' => (string) now()->year, 'opens_at' => '', 'closes_at' => '', 'eligibility_notes' => '', 'status' => 'OPEN'],
-            'application' => ['agriculture_assistance_program_id' => null, 'recipient_type' => 'FARMER', 'agriculture_farmer_id' => null, 'agriculture_group_id' => null, 'requested_quantity' => '', 'proposal_notes' => ''],
+            'application' => ['agriculture_assistance_program_id' => null, 'recipient_type' => 'FARMER', 'agriculture_farmer_id' => null, 'agriculture_group_id' => null, 'requested_quantity' => '', 'proposal_notes' => '', 'requirements_checklist' => []],
             default => abort(404),
         };
         $this->residentSearch = '';
+        $this->groupMemberSearch = '';
+        $this->groupLogo = null;
+        $this->groupDeedDocument = null;
+        $this->existingGroupLogoUrl = null;
+        $this->existingGroupDeedName = null;
+        $this->proposalDocument = null;
+        $this->supportingDocument = null;
         $this->formOpen = true;
     }
 
@@ -148,9 +187,17 @@ class AgricultureWorkspace extends Component
         }
         if ($type === 'group') {
             $record->loadMissing('organization');
-            $this->form += $record->organization->only(['name', 'legal_basis_number', 'is_active', 'notes']);
-            $this->form['established_at'] = $record->organization->established_at?->format('Y-m-d') ?? '';
+            $this->form += $record->organization?->only(['name', 'legal_basis_number', 'is_active', 'notes']) ?? [];
+            $this->form['established_at'] = $record->organization?->established_at?->format('Y-m-d') ?? '';
             $this->form['member_ids'] = $record->members()->pluck('agriculture_farmers.id')->map(fn ($id) => (string) $id)->all();
+            $this->groupMemberSearch = '';
+            $this->groupLogo = null;
+            $this->groupDeedDocument = null;
+            $this->existingGroupLogoUrl = $record->organization?->logo_path
+                ? route('village-organizations.logo', $record->organization->uid)
+                : null;
+            $this->existingGroupDeedName = $record->organization?->deed_document_name
+                ?: ($record->organization?->deed_document_path ? basename($record->organization->deed_document_path) : null);
         }
         if ($type === 'land') {
             $record->loadMissing(['ownerActor', 'operatorActor']);
@@ -176,6 +223,10 @@ class AgricultureWorkspace extends Component
         $this->editingUid = null;
         $this->form = [];
         $this->residentSearch = '';
+        $this->groupLogo = null;
+        $this->groupDeedDocument = null;
+        $this->existingGroupLogoUrl = null;
+        $this->existingGroupDeedName = null;
         $this->resetValidation();
     }
 
@@ -201,6 +252,8 @@ class AgricultureWorkspace extends Component
 
     public function save(RecordUserActivity $activity): void
     {
+        $this->authorizeAction($this->formType === 'application' ? 'pertanian.submit' : 'pertanian.manage');
+
         try {
             $record = match ($this->formType) {
                 'farmer' => $this->saveFarmer(), 'group' => $this->saveGroup(), 'land' => $this->saveLand(),
@@ -248,7 +301,20 @@ class AgricultureWorkspace extends Component
 
     private function saveGroup(): AgricultureGroup
     {
-        $data = $this->validate(['form.code' => ['required', 'string', 'max:32'], 'form.name' => ['required', 'string', 'max:255'], 'form.chair_farmer_id' => ['nullable', 'integer'], 'form.member_ids' => ['array'], 'form.member_ids.*' => ['integer'], 'form.legal_basis_number' => ['nullable', 'string', 'max:255'], 'form.established_at' => ['nullable', 'date'], 'form.is_active' => ['boolean'], 'form.notes' => ['nullable', 'string', 'max:2000']])['form'];
+        $validated = $this->validate([
+            'form.code' => ['required', 'string', 'max:32'],
+            'form.name' => ['required', 'string', 'max:255'],
+            'form.chair_farmer_id' => ['nullable', 'integer'],
+            'form.member_ids' => ['array'],
+            'form.member_ids.*' => ['integer'],
+            'form.legal_basis_number' => ['nullable', 'string', 'max:255'],
+            'form.established_at' => ['nullable', 'date'],
+            'form.is_active' => ['boolean'],
+            'form.notes' => ['nullable', 'string', 'max:2000'],
+            'groupLogo' => ['nullable', 'image', 'max:2048'],
+            'groupDeedDocument' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:5120'],
+        ]);
+        $data = $validated['form'];
         $memberIds = collect($data['member_ids'] ?? [])->map(fn ($id) => (int) $id)->unique();
         unset($data['member_ids']);
         if ($data['chair_farmer_id'] ?? null) {
@@ -263,10 +329,31 @@ class AgricultureWorkspace extends Component
             $group = $this->editingUid ? $this->groups()->with('organization')->where('uid', $this->editingUid)->firstOrFail() : new AgricultureGroup;
             $organization = $group->organization ?: new VillageOrganization(['village_id' => $this->villageId, 'type' => 'FARMER_GROUP']);
             $organization->fill($organizationData + ['village_id' => $this->villageId, 'type' => 'FARMER_GROUP']);
+
+            if ($this->groupLogo) {
+                if ($organization->logo_path && Storage::disk('local')->exists($organization->logo_path)) {
+                    Storage::disk('local')->delete($organization->logo_path);
+                }
+                $organization->logo_path = $this->groupLogo->store("village-organizations/logos/{$this->villageId}", 'local');
+                $organization->logo_mime = $this->groupLogo->getMimeType();
+            }
+
+            if ($this->groupDeedDocument) {
+                if ($organization->deed_document_path && Storage::disk('local')->exists($organization->deed_document_path)) {
+                    Storage::disk('local')->delete($organization->deed_document_path);
+                }
+                $organization->deed_document_path = $this->groupDeedDocument->store("village-organizations/deeds/{$this->villageId}", 'local');
+                $organization->deed_document_name = $this->groupDeedDocument->getClientOriginalName();
+                $organization->deed_document_mime = $this->groupDeedDocument->getMimeType();
+                $organization->deed_document_size = $this->groupDeedDocument->getSize();
+            }
+
             $organization->save();
             $group->fill($groupData + ['village_id' => $this->villageId, 'village_organization_id' => $organization->id]);
             $group->save();
             $group->members()->sync($memberIds->unique()->mapWithKeys(fn (int $id) => [$id => ['role' => 'MEMBER', 'joined_at' => $organization->established_at, 'is_active' => true]])->all());
+            $this->groupLogo = null;
+            $this->groupDeedDocument = null;
 
             return $group->fresh('organization');
         });
@@ -357,9 +444,22 @@ class AgricultureWorkspace extends Component
 
     private function saveApplication(): AgricultureAssistanceApplication
     {
-        $data = $this->validate(['form.agriculture_assistance_program_id' => ['required', 'integer'], 'form.recipient_type' => ['required', Rule::in(['FARMER', 'GROUP'])], 'form.agriculture_farmer_id' => ['nullable', 'required_if:form.recipient_type,FARMER', 'integer'], 'form.agriculture_group_id' => ['nullable', 'required_if:form.recipient_type,GROUP', 'integer'], 'form.requested_quantity' => ['required', 'numeric', 'gt:0'], 'form.proposal_notes' => ['nullable', 'string', 'max:3000']])['form'];
+        $validated = $this->validate([
+            'form.agriculture_assistance_program_id' => ['required', 'integer'],
+            'form.recipient_type' => ['required', Rule::in(['FARMER', 'GROUP'])],
+            'form.agriculture_farmer_id' => ['exclude_unless:form.recipient_type,FARMER', 'required', 'integer'],
+            'form.agriculture_group_id' => ['exclude_unless:form.recipient_type,GROUP', 'required', 'integer'],
+            'form.requested_quantity' => ['required', 'numeric', 'gt:0'],
+            'form.proposal_notes' => ['nullable', 'string', 'max:3000'],
+            'form.requirements_checklist' => ['nullable', 'array'],
+            'form.requirements_checklist.*' => ['string', Rule::in(array_keys(AgricultureAssistanceApplication::REQUIREMENT_OPTIONS))],
+            'proposalDocument' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:5120'],
+            'supportingDocument' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:5120'],
+        ]);
+        $data = $validated['form'];
+        $data['requirements_checklist'] = array_values($data['requirements_checklist'] ?? []);
         $program = $this->programs()->where('status', 'OPEN')->findOrFail($data['agriculture_assistance_program_id']);
-        if (now()->toDateString() < $program->opens_at->toDateString() || now()->toDateString() > $program->closes_at->toDateString()) {
+        if (($program->opens_at && now()->toDateString() < $program->opens_at->toDateString()) || ($program->closes_at && now()->toDateString() > $program->closes_at->toDateString())) {
             throw ValidationException::withMessages(['form.agriculture_assistance_program_id' => 'Program tidak berada dalam periode pengajuan.']);
         }
         if ($data['recipient_type'] === 'FARMER') {
@@ -375,9 +475,20 @@ class AgricultureWorkspace extends Component
             throw ValidationException::withMessages(['form.recipient_type' => 'Penerima sudah memiliki pengajuan aktif pada program ini.']);
         }
 
+        if ($this->proposalDocument) {
+            $data['proposal_document_path'] = $this->proposalDocument->store("agriculture/assistance/{$this->villageId}", 'local');
+            $data['proposal_document_name'] = $this->proposalDocument->getClientOriginalName();
+        }
+        if ($this->supportingDocument) {
+            $data['supporting_document_path'] = $this->supportingDocument->store("agriculture/assistance/{$this->villageId}", 'local');
+            $data['supporting_document_name'] = $this->supportingDocument->getClientOriginalName();
+        }
+
         return DB::transaction(function () use ($data) {
             $application = AgricultureAssistanceApplication::query()->create($data + ['status' => 'SUBMITTED', 'submitted_by' => $this->user()->id]);
             $application->events()->create(['actor_id' => $this->user()->id, 'from_status' => null, 'to_status' => 'SUBMITTED', 'notes' => $application->proposal_notes, 'occurred_at' => now()]);
+            $this->proposalDocument = null;
+            $this->supportingDocument = null;
 
             return $application;
         });
@@ -425,6 +536,7 @@ class AgricultureWorkspace extends Component
             'sectionTitle' => $this->sectionTitle(),
             'villageOptions' => $this->villageOptions(),
             'residentOptions' => $this->residentOptions(),
+            'groupMemberOptions' => $this->formType === 'group' ? $this->groupMemberOptions() : [],
             'farmers' => $isForm ? $this->farmers()->with('resident')->orderBy('id')->get() : collect(),
             'groups' => $isForm ? $this->groups()->with('organization')->orderBy('code')->get() : collect(),
             'lands' => $isForm ? $this->lands()->orderBy('name')->get() : collect(),
@@ -568,6 +680,50 @@ class AgricultureWorkspace extends Component
     private function harvests(): Builder
     {
         return AgricultureHarvest::query()->whereHas('cultivation', fn ($q) => $q->whereIn('id', $this->cultivations()->select('agriculture_cultivations.id')));
+    }
+
+    public function addGroupMember(string $farmerId): void
+    {
+        abort_unless(ctype_digit($farmerId) && $this->villageId, 422);
+        $this->farmers()->findOrFail((int) $farmerId);
+        $ids = collect($this->form['member_ids'] ?? [])->map(fn ($id) => (string) $id);
+        if (! $ids->contains((string) $farmerId)) {
+            $ids->push((string) $farmerId);
+        }
+        $this->form['member_ids'] = $ids->values()->all();
+        $this->groupMemberSearch = '';
+    }
+
+    public function removeGroupMember(string $farmerId): void
+    {
+        $this->form['member_ids'] = collect($this->form['member_ids'] ?? [])
+            ->map(fn ($id) => (string) $id)
+            ->reject(fn ($id) => $id === (string) $farmerId)
+            ->values()
+            ->all();
+    }
+
+    private function groupMemberOptions(): array
+    {
+        $term = trim($this->groupMemberSearch);
+        if (! $this->villageId || mb_strlen($term) < 2) {
+            return [];
+        }
+
+        $selectedIds = collect($this->form['member_ids'] ?? [])->map(fn ($id) => (int) $id)->all();
+
+        return $this->farmers()
+            ->with('resident')
+            ->when($selectedIds !== [], fn ($q) => $q->whereNotIn('id', $selectedIds))
+            ->whereHas('resident', fn ($q) => $q->where('full_name', 'like', '%'.$term.'%')->orWhere('nik', 'like', '%'.$term.'%'))
+            ->limit(20)
+            ->get()
+            ->map(fn (AgricultureFarmer $farmer) => [
+                'value' => (string) $farmer->id,
+                'label' => $farmer->resident?->full_name ?? 'Petani #'.$farmer->id,
+                'description' => $farmer->resident?->nik ? 'NIK '.\App\Support\SensitiveData::maskIdentifier($farmer->resident->nik) : '',
+            ])
+            ->all();
     }
 
     private function residentOptions(): array

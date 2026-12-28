@@ -46,10 +46,17 @@ class PrintFamilyProfileController extends Controller
             ])
             ->firstOrFail();
 
-        $pdf = Pdf::loadView('family-cards.print-profile', compact('card'))
-            ->setPaper('a4', 'portrait')
+        $relationshipOptions = [
+            'HEAD' => 'Kepala Keluarga', 'HUSBAND' => 'Suami', 'WIFE' => 'Istri',
+            'CHILD' => 'Anak Kandung', 'ADOPTED_CHILD' => 'Anak Angkat', 'DOMESTIC_HELPER' => 'Pembantu', 'CHILD_IN_LAW' => 'Menantu', 'GRANDCHILD' => 'Cucu',
+            'PARENT' => 'Orang Tua', 'PARENT_IN_LAW' => 'Mertua', 'RELATIVE' => 'Famili Lain',
+            'OTHER' => 'Lainnya',
+        ];
+
+        $pdf = Pdf::loadView('family-cards.print-profile', compact('card', 'relationshipOptions'))
+            ->setPaper('a4', 'landscape')
             ->setOption('isRemoteEnabled', true);
 
-        return $pdf->stream("profil-keluarga-{$card->number}.pdf");
+        return $pdf->stream("virtual-kk-{$card->number}.pdf");
     }
 }

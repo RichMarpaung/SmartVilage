@@ -64,6 +64,11 @@ class VillageTaxWorkspace extends Component
     #[Locked]
     public ?string $mapObjectUid = null;
 
+    #[Locked]
+    public ?string $taxValueObjectUid = null;
+
+    public string $taxValueInput = '';
+
     public string $parcelSearch = '';
 
     public function linkMapParcel(string $value, ManageVillageTaxRegistry $manager): void
@@ -92,7 +97,9 @@ class VillageTaxWorkspace extends Component
     {
         abort_unless($this->user()->hasPermission('pajak_retribusi.view'), 403);
         $user = $this->user();
-        $this->activeVillageId = $user->scope_type === 'village' ? (int) $user->scope_id : null;
+        $this->activeVillageId = $user->scope_type === 'village'
+            ? (int) $user->scope_id
+            : ($user->activeRoleCode() === 'super_admin' ? \App\Models\Village::query()->orderBy('id')->value('id') : null);
         $this->resetTaxpayerForm();
         $this->resetObjectForm();
         $this->resetSurveyForm();
@@ -100,7 +107,7 @@ class VillageTaxWorkspace extends Component
 
     public function showSection(string $section): void
     {
-        abort_unless(in_array($section, ['dashboard', 'taxpayers', 'objects', 'surveys', 'map', 'obligations'], true), 404);
+        abort_unless(in_array($section, ['dashboard', 'taxpayers', 'objects', 'surveys', 'map', 'types', 'obligations'], true), 404);
         $this->section = $section;
         $this->search = '';
         $this->status = '';
@@ -157,6 +164,7 @@ class VillageTaxWorkspace extends Component
         $this->taxpayerFormOpen = false;
         $this->notice = 'Profil wajib pajak '.$created->displayName().' berhasil dibuat.';
         $this->resetTaxpayerForm();
+        $this->dispatch('taxpayer-saved');
     }
 
     public function verifyTaxpayer(string $uid, ManageVillageTaxRegistry $manager): void
@@ -164,6 +172,13 @@ class VillageTaxWorkspace extends Component
         $taxpayer = app(VillageTaxScope::class)->apply($this->user(), VillageTaxpayer::query())->where('uid', $uid)->firstOrFail();
         $manager->verifyTaxpayer($this->user(), $taxpayer);
         $this->notice = 'Profil wajib pajak berhasil diverifikasi.';
+    }
+
+    public function setTaxpayerStatus(string $uid, string $status, ManageVillageTaxRegistry $manager): void
+    {
+        $taxpayer = app(VillageTaxScope::class)->apply($this->user(), VillageTaxpayer::query())->where('uid', $uid)->firstOrFail();
+        $manager->setTaxpayerStatus($this->user(), $taxpayer, $status);
+        $this->notice = $status === 'INACTIVE' ? 'Profil wajib pajak dinonaktifkan.' : 'Profil wajib pajak diaktifkan kembali.';
     }
 
     public function openObjectForm(): void
@@ -205,6 +220,30 @@ class VillageTaxWorkspace extends Component
         $object = app(VillageTaxScope::class)->apply($this->user(), VillageTaxObject::query())->where('uid', $uid)->firstOrFail();
         $manager->reviewObject($this->user(), $object, 'VERIFY');
         $this->notice = 'Objek berhasil diverifikasi.';
+    }
+
+    public function openTaxValueForm(string $uid): void
+    {
+        abort_unless($this->user()->hasPermission('pajak_retribusi.manage_object'), 403);
+        $object = app(VillageTaxScope::class)->apply($this->user(), VillageTaxObject::query())->where('uid', $uid)->firstOrFail();
+        $this->taxValueObjectUid = $object->uid;
+        $this->taxValueInput = $object->tax_value !== null ? (string) (float) $object->tax_value : '';
+    }
+
+    public function closeTaxValueForm(): void
+    {
+        $this->taxValueObjectUid = null;
+        $this->taxValueInput = '';
+    }
+
+    public function saveTaxValue(ManageVillageTaxRegistry $manager): void
+    {
+        abort_unless($this->taxValueObjectUid, 404);
+        $object = app(VillageTaxScope::class)->apply($this->user(), VillageTaxObject::query())->where('uid', $this->taxValueObjectUid)->firstOrFail();
+        $manager->updateTaxValue($this->user(), $object, $this->taxValueInput);
+        $this->taxValueObjectUid = null;
+        $this->taxValueInput = '';
+        $this->notice = 'Nilai pajak objek '.$object->object_number.' berhasil diperbarui.';
     }
 
     public function openSurveyForm(string $uid): void
@@ -290,6 +329,32 @@ class VillageTaxWorkspace extends Component
         $mapCenter = $this->section === 'map' && $actor->hasPermission('pajak_retribusi.view_map_detail')
             ? $scope->apply($actor, VillageTaxObject::query())->whereNotNull('latitude')->whereNotNull('longitude')->orderBy('id')->first(['latitude', 'longitude']) : null;
 
+        $canViewIdentity = $actor->hasPermission('pajak_retribusi.view_identity');
+        $taxpayerChoices = ($this->section === 'taxpayers' && $this->activeVillageId)
+            ? [
+                'RESIDENT' => Resident::query()
+                    ->where('village_id', $this->activeVillageId)
+                    ->where('life_status', 'ALIVE')
+                    ->orderBy('full_name')
+                    ->get(['id', 'full_name', 'nik'])
+                    ->map(fn ($r) => [
+                        'id' => (string) $r->id,
+                        'label' => $r->full_name,
+                        'sub' => 'NIK '.($canViewIdentity ? $r->nik : SensitiveData::maskIdentifier($r->nik)),
+                    ])->all(),
+                'FAMILY' => FamilyCard::query()
+                    ->with('head')
+                    ->where('village_id', $this->activeVillageId)
+                    ->orderBy('number')
+                    ->get(['id', 'number', 'head_resident_id'])
+                    ->map(fn ($c) => [
+                        'id' => (string) $c->id,
+                        'label' => $c->head?->full_name ?: 'Kartu Keluarga',
+                        'sub' => 'KK '.($canViewIdentity ? $c->number : SensitiveData::maskIdentifier($c->number)),
+                    ])->all(),
+            ]
+            : ['RESIDENT' => [], 'FAMILY' => []];
+
         return view('livewire.village-tax-workspace', [
             'mapCenter' => $mapCenter,
             'mapObject' => $mapObject,
@@ -308,6 +373,7 @@ class VillageTaxWorkspace extends Component
                 'pendingObjects' => $scope->apply($actor, VillageTaxObject::query())->whereIn('verification_status', ['SUBMITTED', 'REVISION_REQUIRED'])->count(),
             ],
             'sourceOptions' => $this->sourceOptions($scope),
+            'taxpayerChoices' => $taxpayerChoices,
             'ownerOptions' => $this->ownerOptions($scope),
             'classifications' => VillageTaxObjectClassification::query()->where('is_active', true)->where(fn ($query) => $query->whereNull('village_id')->when($this->activeVillageId, fn ($local) => $local->orWhere('village_id', $this->activeVillageId)))->orderBy('name')->get(),
             'canViewIdentity' => $actor->hasPermission('pajak_retribusi.view_identity'),
@@ -362,7 +428,7 @@ class VillageTaxWorkspace extends Component
 
     private function resetObjectForm(): void
     {
-        $this->object = ['classification_id' => '', 'taxpayer_id' => '', 'ownership_role' => 'OWNER', 'object_number' => '', 'name' => '', 'description' => '', 'hamlet_id' => null, 'neighborhood_unit_id' => null, 'address_text' => '', 'land_area_sqm' => '', 'building_area_sqm' => '', 'latitude' => '', 'longitude' => ''];
+        $this->object = ['classification_id' => '', 'taxpayer_id' => '', 'ownership_role' => 'OWNER', 'object_number' => '', 'name' => '', 'description' => '', 'hamlet_id' => null, 'neighborhood_unit_id' => null, 'address_text' => '', 'land_area_sqm' => '', 'building_area_sqm' => '', 'tax_value' => '', 'latitude' => '', 'longitude' => ''];
         $this->ownerSearch = '';
         $this->ownerLabel = '';
     }

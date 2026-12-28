@@ -17,6 +17,8 @@ class PertanahanWorkspace extends Component
 
     public string $mapScope = 'GOVERNMENT';
 
+    public string $mapSearch = '';
+
     public int $mapRefreshKey = 0;
 
     public function mount(?string $tab = null): void
@@ -62,6 +64,20 @@ class PertanahanWorkspace extends Component
         }
     }
 
+    public function updatedMapSearch(): void
+    {
+        if (trim($this->mapSearch) !== '') {
+            $this->mapScope = 'ALL';
+        }
+        $this->mapRefreshKey++;
+    }
+
+    public function resetMapSearch(): void
+    {
+        $this->mapSearch = '';
+        $this->mapRefreshKey++;
+    }
+
     public function render(): View
     {
         $user = $this->user();
@@ -85,10 +101,21 @@ class PertanahanWorkspace extends Component
 
         if ($this->activeTab === 'gis' && $canViewParcels) {
             $query = (clone $baseQuery)
-                ->with(['geometries' => fn ($g) => $g->where('is_current', true), 'cashLand', 'disputes', 'legalities', 'village'])
+                ->with(['geometries' => fn ($g) => $g->where('is_current', true), 'cashLand', 'disputes', 'legalities', 'village', 'resident'])
                 ->when($this->mapScope === 'GOVERNMENT', $govFilter)
                 ->when($this->mapScope === 'CITIZEN', fn (Builder $q) => $q->whereNotIn('owner_type', ['VILLAGE_GOVERNMENT', 'STATE'])->whereDoesntHave('cashLand'))
-                ->when($this->mapScope === 'DISPUTED', fn (Builder $q) => $q->whereIn('issue_status', ['NEEDS_REVIEW', 'DISPUTED']));
+                ->when($this->mapScope === 'DISPUTED', fn (Builder $q) => $q->whereIn('issue_status', ['NEEDS_REVIEW', 'DISPUTED']))
+                ->when(trim($this->mapSearch) !== '', function (Builder $q): void {
+                    $term = '%'.trim($this->mapSearch).'%';
+                    $q->where(function (Builder $nested) use ($term): void {
+                        $nested->where('owner_name', 'like', $term)
+                            ->orWhere('parcel_number', 'like', $term)
+                            ->orWhere('location_text', 'like', $term)
+                            ->orWhereHas('resident', fn (Builder $r) => $r
+                                ->where('full_name', 'like', $term)
+                                ->orWhere('nik', 'like', $term));
+                    });
+                });
 
             $mapParcels = $query->orderBy('parcel_number')->orderBy('id')->limit(200)->get();
 
@@ -134,6 +161,7 @@ class PertanahanWorkspace extends Component
 
             $mapOptions = MapConfiguration::options($user, $focusVillageId, null, [
                 'editable' => false,
+                'searchable' => false,
                 'geojson' => $citizenGeoJson,
                 'siblingGeojsons' => $governmentSiblings,
             ]);

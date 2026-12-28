@@ -49,7 +49,7 @@ class OutgoingLettersTest extends TestCase
 
         $this->activate($administrationHead, 'kaur_tata_usaha');
         $letter = $workflow->number($administrationHead, $letter);
-        $this->assertSame('001/005/73.12.02.2005/2026', $letter->letter_number);
+        $this->assertSame('005/001/73.12.02.2005/2026', $letter->letter_number);
 
         $this->activate($operator, 'operator_desa');
         $workflow->distribute($operator, $letter, [
@@ -124,8 +124,8 @@ class OutgoingLettersTest extends TestCase
         $administrationHead = $this->user('kaur_tata_usaha');
         $this->activate($administrationHead, 'kaur_tata_usaha');
 
-        $this->assertStringStartsWith('001/', $workflow->number($administrationHead, $first)->letter_number);
-        $this->assertStringStartsWith('002/', $workflow->number($administrationHead, $second)->letter_number);
+        $this->assertStringStartsWith('005/001/', $workflow->number($administrationHead, $first)->letter_number);
+        $this->assertStringStartsWith('005/002/', $workflow->number($administrationHead, $second)->letter_number);
     }
 
     public function test_outgoing_letter_ui_stores_private_versions_and_exposes_authorized_printing(): void
@@ -158,7 +158,9 @@ class OutgoingLettersTest extends TestCase
             $this->get(route('outgoing-letters.print', $letter->uid)),
             "surat-keluar-{$letter->uid}.pdf",
         );
-        Livewire::test(Dashboard::class)->assertSee('Draft Surat Keluar');
+        Livewire::test(OutgoingLetters::class)
+            ->assertSee($letter->subject)
+            ->assertSee('Draft');
     }
 
     private function advanceToSigned(ManageOutgoingLetter $workflow, string $subject): OutgoingLetter

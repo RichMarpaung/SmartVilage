@@ -11,6 +11,7 @@ use App\Models\Position;
 use App\Models\Resident;
 use App\Models\User;
 use App\Models\Village;
+use App\Support\LoginCaptcha;
 use Database\Seeders\DatabaseSeeder;
 use Database\Seeders\TestCitizenSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -119,6 +120,7 @@ class SmartVillageAppTest extends TestCase
         Livewire::test(PortalLogin::class)
             ->set('login', 'admin.kabupaten@smart-village.test')
             ->set('password', 'password')
+            ->set('captcha', (string) session(LoginCaptcha::SESSION_KEY))
             ->call('authenticate')
             ->assertRedirect(route('dashboard'));
 
@@ -132,10 +134,12 @@ class SmartVillageAppTest extends TestCase
     {
         $this->seed([DatabaseSeeder::class, TestCitizenSeeder::class]);
 
-        $this->post(route('login.submit'), [
-            'login' => 'masyarakat@smart-village.test',
-            'password' => 'password',
-        ])->assertRedirect(route('dashboard'));
+        $this->withSession([LoginCaptcha::SESSION_KEY => 'ABC23'])
+            ->post(route('login.submit'), [
+                'login' => 'masyarakat@smart-village.test',
+                'password' => 'password',
+                'captcha' => 'ABC23',
+            ])->assertRedirect(route('dashboard'));
 
         $this->assertSame('citizen', session('smart_village_role'));
         $this->assertSame('masyarakat', session('smart_village_role_code'));
@@ -146,10 +150,12 @@ class SmartVillageAppTest extends TestCase
     {
         $this->seed([DatabaseSeeder::class, TestCitizenSeeder::class]);
 
-        $this->post(route('login.submit'), [
-            'login' => 'super_admin@smart-village.test',
-            'password' => 'password',
-        ])->assertRedirect(route('dashboard'));
+        $this->withSession([LoginCaptcha::SESSION_KEY => 'ABC23'])
+            ->post(route('login.submit'), [
+                'login' => 'super_admin@smart-village.test',
+                'password' => 'password',
+                'captcha' => 'ABC23',
+            ])->assertRedirect(route('dashboard'));
 
         $this->assertSame('super-admin', session('smart_village_role'));
         $this->assertSame('super_admin', session('smart_village_role_code'));
@@ -160,10 +166,12 @@ class SmartVillageAppTest extends TestCase
     {
         $this->seed([DatabaseSeeder::class, TestCitizenSeeder::class]);
 
-        $this->post(route('login.submit'), [
-            'login' => 'masyarakat',
-            'password' => 'password',
-        ])->assertRedirect(route('dashboard'));
+        $this->withSession([LoginCaptcha::SESSION_KEY => 'ABC23'])
+            ->post(route('login.submit'), [
+                'login' => 'masyarakat',
+                'password' => 'password',
+                'captcha' => 'ABC23',
+            ])->assertRedirect(route('dashboard'));
 
         $this->assertSame('citizen', session('smart_village_role'));
         $this->assertAuthenticated();
@@ -174,9 +182,11 @@ class SmartVillageAppTest extends TestCase
         $this->seed([DatabaseSeeder::class, TestCitizenSeeder::class]);
 
         $this->from(route('home'))
+            ->withSession([LoginCaptcha::SESSION_KEY => 'ABC23'])
             ->post(route('login.submit'), [
                 'login' => 'salah@smart-village.test',
                 'password' => 'password',
+                'captcha' => 'ABC23',
             ])
             ->assertRedirect(route('home'))
             ->assertSessionHasErrors('login');
@@ -191,6 +201,7 @@ class SmartVillageAppTest extends TestCase
         Livewire::test(PortalLogin::class)
             ->set('login', 'admin.kabupaten@smart-village.test')
             ->set('password', 'salah')
+            ->set('captcha', (string) session(LoginCaptcha::SESSION_KEY))
             ->call('login')
             ->assertHasErrors(['login'])
             ->assertDispatched('login-failed');
@@ -204,8 +215,9 @@ class SmartVillageAppTest extends TestCase
             ->assertSee('disabled', false)
             ->set('login', '')
             ->set('password', '')
+            ->set('captcha', '')
             ->call('login')
-            ->assertHasErrors(['login', 'password'])
+            ->assertHasErrors(['login', 'password', 'captcha'])
             ->assertDispatched('login-failed');
 
         $this->assertGuest();
@@ -445,6 +457,7 @@ class SmartVillageAppTest extends TestCase
         Livewire::test(PortalLogin::class)
             ->set('login', 'operator.desa@smart-village.test')
             ->set('password', 'password')
+            ->set('captcha', (string) session(LoginCaptcha::SESSION_KEY))
             ->call('login')
             ->assertRedirect(route('dashboard'));
 

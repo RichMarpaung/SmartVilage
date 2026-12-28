@@ -421,6 +421,18 @@
                                     <span class="text-xs font-bold text-amber-900">Tandai sebagai Destinasi Unggulan</span>
                                 </label>
                             </div>
+                            <div class="sm:col-span-2">
+                                <label class="block">
+                                    <span class="mb-2 block text-sm font-bold text-stone-700">Foto Sampul Wisata (1 Foto Utama)</span>
+                                    <x-input type="file" wire:model="coverPhoto" accept=".jpg,.jpeg,.png,.webp" />
+                                </label>
+                                <span wire:loading wire:target="coverPhoto" class="mt-1 block text-xs font-medium text-emerald-700">Mengunggah foto sampul...</span>
+                                @if($coverPhoto && str_starts_with((string) $coverPhoto->getMimeType(), 'image/'))
+                                    <img src="{{ $coverPhoto->temporaryUrl() }}" alt="Pratinjau sampul" class="mt-2 h-36 w-full max-w-md rounded-2xl border border-stone-200 object-cover">
+                                @elseif($editingUid && !empty($form['cover_photo_path']))
+                                    <img src="{{ route('tourism.cover.show', $editingUid) }}" alt="Sampul saat ini" class="mt-2 h-36 w-full max-w-md rounded-2xl border border-stone-200 object-cover">
+                                @endif
+                            </div>
                             <fieldset class="sm:col-span-2">
                                 <legend class="text-sm font-bold text-stone-700">Fasilitas Tersedia</legend>
                                 <div class="mt-2 flex flex-wrap gap-3">
@@ -471,16 +483,54 @@
     {{-- Modal Detail --}}
     @if($detail)
         <x-modal max-width="max-w-4xl" class="max-h-[calc(100vh-2rem)] overflow-y-auto">
-            <div class="flex items-start justify-between border-b p-5">
-                <div>
-                    <p class="text-xs font-bold uppercase text-emerald-700">Detail Pariwisata</p>
-                    <h3 class="text-xl font-bold text-stone-900">{{ $detail->name ?? $detail->destination?->name }}</h3>
-                    @if($detail instanceof \App\Models\TourismDestination && $detail->tagline)
-                        <p class="mt-0.5 text-sm text-stone-500">{{ $detail->tagline }}</p>
+            @if($detail instanceof \App\Models\TourismDestination)
+                @php
+                    $coverFallbackMedia = !$detail->cover_photo_path ? $detail->media->first(fn ($m) => !$m->trashed()) : null;
+                    $coverUrl = $detail->cover_photo_path
+                        ? route('tourism.cover.show', $detail->uid)
+                        : ($coverFallbackMedia ? route('tourism.media.show', $coverFallbackMedia->uid) : null);
+                @endphp
+                <div class="relative h-56 w-full overflow-hidden rounded-t-[1.6rem] bg-gradient-to-br from-emerald-900 via-emerald-800 to-teal-900">
+                    @if($coverUrl)
+                        <img src="{{ $coverUrl }}" alt="Foto sampul {{ $detail->name }}" class="h-full w-full object-cover">
+                        <div class="pointer-events-none absolute inset-0 bg-gradient-to-t from-stone-950/75 via-stone-950/20 to-transparent"></div>
+                    @else
+                        <div class="flex h-full w-full flex-col items-center justify-center text-emerald-100/80">
+                            <x-icon name="map" class="h-10 w-10 text-emerald-200/70" />
+                            <p class="mt-2 text-xs font-semibold">Foto sampul wisata belum diunggah</p>
+                        </div>
                     @endif
+                    <button type="button" wire:click="closeDetail" aria-label="Tutup"
+                            class="absolute right-4 top-4 grid h-9 w-9 cursor-pointer place-items-center rounded-full bg-stone-950/50 text-white backdrop-blur transition hover:bg-stone-950/75">
+                        <x-icon name="close" class="h-5 w-5" />
+                    </button>
+                    <div class="absolute bottom-4 left-5 right-5 flex flex-wrap items-end justify-between gap-3">
+                        <div>
+                            <span class="inline-flex rounded-full bg-emerald-500/90 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white">
+                                {{ $detail->category?->name ?? 'Pariwisata Desa' }}
+                            </span>
+                            <h3 class="mt-1.5 text-xl font-bold text-white drop-shadow sm:text-2xl">{{ $detail->name }}</h3>
+                            @if($detail->tagline)
+                                <p class="mt-0.5 text-xs text-stone-100/90 drop-shadow">{{ $detail->tagline }}</p>
+                            @endif
+                        </div>
+                        @if($canManage && !$detail->trashed())
+                            <button type="button" wire:click="openCoverModal"
+                                    class="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-white/90 px-3 py-1.5 text-xs font-bold text-stone-800 shadow transition hover:bg-white">
+                                <x-icon name="pencil" class="h-3.5 w-3.5" /> {{ $detail->cover_photo_path ? 'Ganti Sampul' : 'Unggah Sampul' }}
+                            </button>
+                        @endif
+                    </div>
                 </div>
-                <button type="button" wire:click="closeDetail"><x-icon name="close" class="h-5 w-5" /></button>
-            </div>
+            @else
+                <div class="flex items-start justify-between border-b p-5">
+                    <div>
+                        <p class="text-xs font-bold uppercase text-emerald-700">Detail Pariwisata</p>
+                        <h3 class="text-xl font-bold text-stone-900">{{ $detail->name ?? $detail->destination?->name }}</h3>
+                    </div>
+                    <button type="button" wire:click="closeDetail"><x-icon name="close" class="h-5 w-5" /></button>
+                </div>
+            @endif
 
             @if($detail instanceof \App\Models\TourismDestination)
                 <div class="grid gap-3 p-5 sm:grid-cols-2 lg:grid-cols-3">
@@ -507,14 +557,67 @@
                         @if($detail->description)<p class="mt-1 text-xs leading-relaxed text-stone-600">{{ $detail->description }}</p>@endif
                     </div>
                     <div class="rounded-2xl bg-stone-50 p-4 sm:col-span-2 lg:col-span-3">
-                        <p class="text-xs font-bold uppercase text-stone-400">Fasilitas</p>
-                        <div class="mt-2 flex flex-wrap gap-2">
-                            @forelse($detail->facilities ?? [] as $fCode)
-                                <span class="rounded-full bg-white px-3 py-1 text-xs font-semibold text-stone-700 ring-1 ring-stone-200">{{ \App\Models\TourismDestination::FACILITIES[$fCode] ?? $fCode }}</span>
-                            @empty
-                                <span class="text-xs text-stone-500">Belum ada fasilitas tercatat.</span>
-                            @endforelse
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <p class="text-xs font-bold uppercase text-stone-400">Fasilitas &amp; Dokumentasi Pendukung</p>
+                            @if($canManage)
+                                <x-button variant="secondary" size="sm" wire:click="openCreateFacility">
+                                    <x-icon name="file-plus" class="h-3.5 w-3.5" /> Tambah Fasilitas &amp; Dokumentasi
+                                </x-button>
+                            @endif
                         </div>
+
+                        @if(!empty($detail->facilities))
+                            <div class="mt-2 flex flex-wrap gap-2">
+                                @foreach($detail->facilities ?? [] as $fCode)
+                                    <span class="rounded-full bg-white px-3 py-1 text-xs font-semibold text-stone-700 ring-1 ring-stone-200">{{ \App\Models\TourismDestination::FACILITIES[$fCode] ?? $fCode }}</span>
+                                @endforeach
+                            </div>
+                        @endif
+
+                        @if($detail->facilityItems->isNotEmpty())
+                            <div class="mt-3 grid gap-3 sm:grid-cols-2">
+                                @foreach($detail->facilityItems as $facility)
+                                    <div class="flex flex-col justify-between rounded-2xl border border-stone-200/80 bg-white p-3.5 shadow-sm">
+                                        <div>
+                                            <div class="flex items-start justify-between gap-2">
+                                                <div>
+                                                    <span class="inline-flex rounded-lg bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700 ring-1 ring-emerald-100">{{ $facility->categoryLabel() }}</span>
+                                                    <p class="mt-1 text-sm font-bold text-stone-900">{{ $facility->name }}</p>
+                                                    @if($facility->distance_info)
+                                                        <p class="text-xs font-medium text-stone-500">{{ $facility->distance_info }}</p>
+                                                    @endif
+                                                </div>
+                                                @if($canManage)
+                                                    <div class="flex shrink-0 gap-1">
+                                                        <button type="button" wire:click="openEditFacility({{ $facility->id }})" class="cursor-pointer rounded-lg px-2 py-1 text-xs font-semibold text-stone-600 hover:bg-stone-100">Ubah</button>
+                                                        <button type="button" wire:click="deleteFacility({{ $facility->id }})" class="cursor-pointer rounded-lg px-2 py-1 text-xs font-semibold text-rose-600 hover:bg-rose-50">Hapus</button>
+                                                    </div>
+                                                @endif
+                                            </div>
+                                            @if($facility->description)
+                                                <p class="mt-1.5 text-xs leading-relaxed text-stone-600">{{ $facility->description }}</p>
+                                            @endif
+                                        </div>
+
+                                        @if($facility->document_path)
+                                            <div class="mt-3 border-t border-stone-100 pt-2.5">
+                                                @if($facility->isImageDocument())
+                                                    <a href="{{ route('tourism.facility-document.show', $facility->uid) }}" target="_blank" rel="noopener noreferrer" class="block overflow-hidden rounded-xl border border-stone-200">
+                                                        <img src="{{ route('tourism.facility-document.show', $facility->uid) }}" alt="Dokumentasi {{ $facility->name }}" class="h-28 w-full object-cover">
+                                                    </a>
+                                                @else
+                                                    <a href="{{ route('tourism.facility-document.show', $facility->uid) }}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 rounded-xl bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-700 ring-1 ring-emerald-100 hover:bg-emerald-100">
+                                                        <x-icon name="file" class="h-3.5 w-3.5" /> Lihat Dokumentasi ({{ $facility->document_name ?: 'Dokumen' }})
+                                                    </a>
+                                                @endif
+                                            </div>
+                                        @endif
+                                    </div>
+                                @endforeach
+                            </div>
+                        @elseif(empty($detail->facilities))
+                            <p class="mt-2 text-xs text-stone-500">Belum ada fasilitas atau dokumentasi pendukung yang dicatat.</p>
+                        @endif
                     </div>
                 </div>
 
@@ -611,6 +714,101 @@
                     <x-button variant="secondary" wire:click="closeMutation">Batal</x-button>
                     <x-button type="submit">Simpan</x-button>
                 </div>
+            </form>
+        </x-modal>
+    @endif
+
+    {{-- Modal Unggah / Ganti Foto Sampul Wisata --}}
+    @if($coverModalOpen && $detail instanceof \App\Models\TourismDestination)
+        <x-modal max-width="max-w-lg">
+            <form wire:submit="saveCoverPhoto" class="flex flex-col">
+                <header class="flex items-start justify-between gap-4 border-b border-stone-100 p-5">
+                    <div>
+                        <h3 class="text-xl font-bold text-stone-900">{{ $detail->cover_photo_path ? 'Ganti Foto Sampul' : 'Unggah Foto Sampul' }}</h3>
+                        <p class="mt-1 text-sm text-stone-500">Pilih 1 foto utama untuk sampul destinasi <strong>{{ $detail->name }}</strong>.</p>
+                    </div>
+                    <x-button type="button" variant="ghost" size="sm" wire:click="closeCoverModal" aria-label="Tutup" class="!p-2">
+                        <x-icon name="close" class="h-5 w-5" />
+                    </x-button>
+                </header>
+                <div class="space-y-4 p-5">
+                    <label class="block">
+                        <span class="mb-1.5 block text-xs font-bold uppercase tracking-wide text-stone-500">File Foto Sampul (JPG, PNG, WebP · maks. 5 MB) *</span>
+                        <x-input type="file" wire:model="coverPhoto" accept=".jpg,.jpeg,.png,.webp" />
+                    </label>
+                    <span wire:loading wire:target="coverPhoto" class="block text-xs font-medium text-emerald-700">Mengunggah foto sampul...</span>
+                    @error('coverPhoto') <p class="text-xs font-semibold text-rose-600">{{ $message }}</p> @enderror
+
+                    @if($coverPhoto && str_starts_with((string) $coverPhoto->getMimeType(), 'image/'))
+                        <img src="{{ $coverPhoto->temporaryUrl() }}" alt="Pratinjau sampul baru" class="h-44 w-full rounded-2xl border border-stone-200 object-cover">
+                    @elseif($detail->cover_photo_path)
+                        <img src="{{ route('tourism.cover.show', $detail->uid) }}" alt="Sampul saat ini" class="h-44 w-full rounded-2xl border border-stone-200 object-cover">
+                    @endif
+                </div>
+                <footer class="flex justify-end gap-2 border-t border-stone-100 p-4">
+                    <x-button type="button" variant="secondary" wire:click="closeCoverModal">Batal</x-button>
+                    <x-button type="submit" variant="primary" wire:loading.attr="disabled" wire:target="coverPhoto">Simpan Sampul</x-button>
+                </footer>
+            </form>
+        </x-modal>
+    @endif
+
+    {{-- Modal Form Fasilitas & Dokumentasi Wisata --}}
+    @if($facilityModalOpen)
+        <x-modal max-width="max-w-xl">
+            <form wire:submit="saveFacility" class="flex max-h-[85vh] flex-col">
+                <header class="flex items-start justify-between gap-4 border-b border-stone-100 p-5">
+                    <div>
+                        <h3 class="text-xl font-bold text-stone-900">{{ $editingFacilityId ? 'Ubah Fasilitas Wisata' : 'Tambah Fasilitas & Dokumentasi' }}</h3>
+                        <p class="mt-1 text-sm text-stone-500">Catat fasilitas pendukung seperti hotel terdekat, homestay, parkir, toilet, beserta dokumentasinya.</p>
+                    </div>
+                    <x-button type="button" variant="ghost" size="sm" wire:click="closeFacilityModal" aria-label="Tutup" class="!p-2">
+                        <x-icon name="close" class="h-5 w-5" />
+                    </x-button>
+                </header>
+                <div class="flex-1 space-y-4 overflow-y-auto p-5">
+                    <label class="block">
+                        <span class="mb-1.5 block text-xs font-bold uppercase tracking-wide text-stone-500">Kategori Fasilitas *</span>
+                        <x-select wire:model="facilityCategory">
+                            @foreach(\App\Models\TourismFacility::CATEGORIES as $val => $label)
+                                <option value="{{ $val }}">{{ $label }}</option>
+                            @endforeach
+                        </x-select>
+                    </label>
+                    <div class="grid gap-4 sm:grid-cols-2">
+                        <label class="block">
+                            <span class="mb-1.5 block text-xs font-bold uppercase tracking-wide text-stone-500">Nama Fasilitas *</span>
+                            <x-input type="text" wire:model="facilityName" placeholder="Contoh: Hotel Melati Tobadak" />
+                            @error('facilityName') <p class="mt-1 text-xs font-semibold text-rose-600">{{ $message }}</p> @enderror
+                        </label>
+                        <label class="block">
+                            <span class="mb-1.5 block text-xs font-bold uppercase tracking-wide text-stone-500">Jarak / Lokasi</span>
+                            <x-input type="text" wire:model="facilityDistance" placeholder="Contoh: 500 m dari pintu masuk" />
+                        </label>
+                    </div>
+                    <label class="block">
+                        <span class="mb-1.5 block text-xs font-bold uppercase tracking-wide text-stone-500">Keterangan / Kapasitas / Kontak</span>
+                        <x-textarea wire:model="facilityDescription" rows="3" placeholder="Informasi tarif, kapasitas, jam layanan, atau kontak pengelola" />
+                    </label>
+                    <label class="block">
+                        <span class="mb-1.5 block text-xs font-bold uppercase tracking-wide text-stone-500">Dokumentasi Fasilitas (Foto / PDF, maks. 5 MB)</span>
+                        <x-input type="file" wire:model="facilityDocument" accept=".jpg,.jpeg,.png,.webp,.pdf" />
+                        <span wire:loading wire:target="facilityDocument" class="mt-1 block text-xs font-medium text-emerald-700">Mengunggah dokumentasi...</span>
+                        @error('facilityDocument') <p class="mt-1 text-xs font-semibold text-rose-600">{{ $message }}</p> @enderror
+                        @if($existingFacilityDocUid)
+                            <p class="mt-1.5 text-xs text-stone-500">
+                                Dokumentasi tersimpan:
+                                <a href="{{ route('tourism.facility-document.show', $existingFacilityDocUid) }}" target="_blank" rel="noopener noreferrer" class="font-bold text-emerald-700 hover:underline">
+                                    {{ $existingFacilityDocName ?: 'Lihat Dokumentasi' }}
+                                </a>
+                            </p>
+                        @endif
+                    </label>
+                </div>
+                <footer class="flex justify-end gap-2 border-t border-stone-100 p-4">
+                    <x-button type="button" variant="secondary" wire:click="closeFacilityModal">Batal</x-button>
+                    <x-button type="submit" variant="primary" wire:loading.attr="disabled" wire:target="facilityDocument">Simpan Fasilitas</x-button>
+                </footer>
             </form>
         </x-modal>
     @endif

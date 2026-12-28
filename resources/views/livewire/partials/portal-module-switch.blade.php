@@ -14,6 +14,8 @@
     <livewire:village-register-books :group-key="$activePage" :key="'village-register-'.$activePage" />
 @elseif ($activePage === 'pertanahan_desa')
     <livewire:pertanahan-workspace :key="'pertanahan-workspace'" />
+@elseif ($activePage === 'jdih')
+    <livewire:jdih-workspace :key="'jdih-workspace'" />
 @elseif ($activePage === 'population_residents')
     <livewire:population-residents />
 @elseif ($activePage === 'population_inbox')
@@ -75,6 +77,8 @@
 @elseif (in_array($activePage, ['administration_government', 'administration_organization', 'administration_officials']))
     <span class="sr-only">Struktur Organisasi Aparat Pemerintah Desa</span>
     <livewire:village-government :initial-tab="$activePage === 'administration_officials' ? 'officials' : 'structure'" :key="'village-government-'.$activePage" />
+@elseif ($activePage === 'administration_bpd')
+    <livewire:village-bpd :key="'village-bpd-'.$activePage" />
 @elseif ($activePage === 'administration_village_lands')
     <livewire:village-lands />
 @elseif (in_array($activePage, ['administration_regions', 'administration_area_maps']))
@@ -102,6 +106,8 @@
     <livewire:outgoing-letters service-type="MARRIAGE_INTRO" :key="'public-service-marriage-intro-'.$activePage" />
 @elseif (($matchedCode = collect(\App\Support\PublicServiceCatalog::all())->search(fn ($c) => in_array($activePage, [$c['page'], $c['citizen_page']], true))) !== false)
     <livewire:outgoing-letters :service-type="$matchedCode" :key="'public-service-'.$matchedCode.'-'.$activePage" />
+@elseif ($activePage === 'public_service_scan')
+    <livewire:scan-letter />
 @elseif ($activePage === 'public_service_numbers')
     <livewire:letter-number-settings />
 @elseif ($activePage === 'public_service_workflows')
@@ -140,6 +146,8 @@
     <livewire:village-education-manager />
 @elseif (in_array($activePage, ['prodeskel_infra_transport', 'prodeskel_infra_utilities', 'prodeskel_infra_public'], true))
     <livewire:village-infrastructure-manager :section="$activePage" :key="$activePage" />
+@elseif ($activePage === 'prodeskel_politics')
+    <livewire:politics-and-customs />
 @elseif (\App\Support\ProdeskelSections::find($activePage) !== null)
     @include('livewire.partials.prodeskel-placeholder')
 @endif

@@ -21,6 +21,7 @@
         'correspondence' => 'PEMERINTAHAN',
         'village_books' => 'PEMERINTAHAN',
         'pertanahan_desa' => 'PEMERINTAHAN',
+        'jdih' => 'PEMERINTAHAN',
         'population' => 'PEMERINTAHAN',
         'public_service' => 'PEMERINTAHAN',
         'finance' => 'PEMERINTAHAN',

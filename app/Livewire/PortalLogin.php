@@ -7,6 +7,7 @@ use App\Actions\RegisterCitizen;
 use App\Models\FamilyCard;
 use App\Models\NeighborhoodUnit;
 use App\Models\Resident;
+use App\Support\LoginCaptcha;
 use Carbon\Carbon;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Auth;
@@ -24,7 +25,24 @@ class PortalLogin extends Component
 
     public string $password = '';
 
+    public string $captcha = '';
+
+    public string $captchaImage = '';
+
     public bool $remember = false;
+
+    public function mount(LoginCaptcha $captcha): void
+    {
+        $this->captchaImage = $captcha->generate();
+    }
+
+    public function refreshCaptcha(LoginCaptcha $captcha): void
+    {
+        $this->captcha = '';
+        $this->resetErrorBag('captcha');
+        $this->captchaImage = $captcha->generate();
+        $this->dispatch('captcha-refreshed');
+    }
 
     public bool $showRegistration = false;
 
@@ -90,15 +108,17 @@ class PortalLogin extends Component
     public function authenticate()
     {
         $validator = Validator::make(
-            ['login' => $this->login, 'password' => $this->password],
+            ['login' => $this->login, 'password' => $this->password, 'captcha' => $this->captcha],
             [
                 'login' => ['required', 'string', 'min:3'],
                 'password' => ['required', 'string'],
+                'captcha' => ['required', 'string'],
             ],
             [
                 'login.required' => 'Email, username, atau no. HP wajib diisi.',
                 'login.min' => 'Email, username, atau no. HP minimal 3 karakter.',
                 'password.required' => 'Password wajib diisi.',
+                'captcha.required' => 'Kode captcha wajib diisi.',
             ],
         );
 
@@ -108,9 +128,25 @@ class PortalLogin extends Component
             throw new ValidationException($validator);
         }
 
+        $captchaService = app(LoginCaptcha::class);
+
+        if (! $captchaService->verify($this->captcha)) {
+            $this->captcha = '';
+            $this->captchaImage = $captchaService->generate();
+            $this->dispatch('captcha-refreshed');
+            $this->dispatch('login-failed', message: 'Kode captcha tidak sesuai.');
+
+            throw ValidationException::withMessages([
+                'captcha' => 'Kode captcha tidak sesuai.',
+            ]);
+        }
+
         try {
             [$user, $roleCode, $portal] = app(AuthenticatePortalUser::class)->handle($this->login, $this->password);
         } catch (ValidationException $exception) {
+            $this->captcha = '';
+            $this->captchaImage = $captchaService->generate();
+            $this->dispatch('captcha-refreshed');
             $this->dispatch('login-failed', message: $exception->validator->errors()->first());
 
             throw $exception;

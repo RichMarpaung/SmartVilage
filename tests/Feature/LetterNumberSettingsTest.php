@@ -45,7 +45,7 @@ class LetterNumberSettingsTest extends TestCase
         Livewire::test(Dashboard::class)->call('showPage', 'public_service_numbers')
             ->assertSet('activePage', 'public_service_numbers')->assertSee('Pengaturan Nomor Surat');
         Livewire::test(PublicServices::class)->assertSee('Pengaturan Nomor Surat');
-        Livewire::test(LetterNumberSettings::class)->assertSee('400.12')->assertSee('400.13.2')
+        Livewire::test(LetterNumberSettings::class)->assertSee('400.9.10.2')->assertSee('400.12.3.1')
             ->call('edit', 'sktm')->set('form.classification_code', '470')
             ->set('form.number_format', '{kode} / {nomor} / {kode_desa} / {bulan_romawi} / {tahun}')
             ->set('form.sequence_digits', 4)->assertSee('470 / 0001 / '.Village::findOrFail($operator->scope_id)->code.' / X / 2026')
@@ -65,20 +65,20 @@ class LetterNumberSettingsTest extends TestCase
         $flow->submit($operator, $sktm);
         $flow->precheck($this->activate('kasi_pemerintahan'), $sktm->fresh(), true);
         $flow->approve($this->activate('kepala_desa'), $sktm->fresh());
-        $this->assertSame('400.12/045/Kec.'.$resident->village->district->name.'/X/2026', $sktm->fresh()->letter_number);
+        $this->assertSame('400.9.10.2/045/'.$resident->village->code.'/2026', $sktm->fresh()->letter_number);
 
         $operator = $this->activate('operator_desa');
         $birth = BirthRegistration::create(['family_card_id' => FamilyCard::where('village_id', $operator->scope_id)->value('id'), 'registration_number' => 'KLH-TEST', 'child_name' => 'Anak Uji', 'gender' => 'MALE', 'birth_date' => '2026-10-10', 'birth_place' => 'Desa', 'reporter_name' => 'Pelapor', 'reporter_relationship' => 'FATHER', 'submitted_by' => $operator->id, 'status' => 'PENDING']);
         $death = DeathRegistration::create(['resident_id' => $resident->id, 'family_card_id' => $resident->family_card_id, 'registration_number' => 'KMT-TEST', 'death_date' => '2026-10-11', 'death_place' => 'Desa', 'cause_category' => 'OTHER', 'death_cause' => 'Sakit', 'reporter_name' => 'Pelapor', 'reporter_relationship' => 'CHILD', 'submitted_by' => $operator->id, 'status' => 'PENDING']);
         $movement = MovementRegistration::create(['resident_id' => $resident->id, 'registration_number' => 'PDH-TEST', 'movement_type' => 'DEPARTURE', 'nik' => $resident->nik, 'full_name' => $resident->full_name, 'gender' => $resident->gender, 'origin_village_id' => $operator->scope_id, 'destination_village_id' => Village::where('id', '!=', $operator->scope_id)->value('id'), 'origin_address' => 'Alamat asal', 'destination_address' => 'Alamat tujuan', 'movement_date' => '2026-10-12', 'movement_reason' => 'Pekerjaan', 'reporter_name' => 'Pelapor', 'reporter_relationship' => 'SELF', 'submitted_by' => $operator->id, 'status' => 'PENDING']);
-        foreach ([[$birth, ManageBirthRegistration::class, '400.13.1/046'], [$death, ManageDeathRegistration::class, '400.13.2/047'], [$movement, ManageMovementRegistration::class, '400.13.1/048']] as [$source, $action, $prefix]) {
+        foreach ([[$birth, ManageBirthRegistration::class, '400.12.3.1/046'], [$death, ManageDeathRegistration::class, '400.12.3.1/047'], [$movement, ManageMovementRegistration::class, '400.12.2.1/048']] as [$source, $action, $prefix]) {
             $operator = $this->activate('operator_desa');
             app(LetterWorkflow::class)->start($source, $operator);
             app($action)->verify($this->activate('kasi_pemerintahan'), $source, true);
             $this->assertNull($source->fresh()->letter_number);
             app($action)->approve($this->activate('kepala_desa'), $source->fresh());
             $source->refresh();
-            $this->assertSame($prefix.'/Kec.'.$resident->village->district->name.'/X/2026', $source->letter_number);
+            $this->assertSame($prefix.'/'.$resident->village->code.'/2026', $source->letter_number);
             $view = match ($source::class) {
                 BirthRegistration::class => 'birth-registrations.print', DeathRegistration::class => 'death-registrations.print', default => 'movement-registrations.print'
             };
@@ -147,7 +147,7 @@ class LetterNumberSettingsTest extends TestCase
             ->call('edit', 'birth')->set('form.classification_code', '470')
             ->set('form.number_format', '{nomor}/{kode}/{kode_desa}/{tahun}')->call('save')->assertHasNoErrors();
         $ui->call('selectVillage', $second->id)->call('edit', 'birth')
-            ->assertSet('form.classification_code', '400.13.1')
+            ->assertSet('form.classification_code', '400.12.3.1')
             ->set('form.classification_code', '400.13')
             ->set('form.number_format', '{kode}/{nomor}/{desa}/{bulan}/{tahun}')->call('save')->assertHasNoErrors();
         app(ManageLetterNumberSettings::class)->setNext($admin, $second->id, ['year' => 2026, 'next_number' => 100]);

@@ -9,6 +9,7 @@ use App\Models\TourismCategory;
 use App\Models\TourismDailyVisit;
 use App\Models\TourismDestination;
 use App\Models\TourismDestinationMedium;
+use App\Models\TourismFacility;
 use App\Models\User;
 use App\Models\UserActivityLog;
 use App\Models\Village;
@@ -19,6 +20,7 @@ use App\Support\TourismScope;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
@@ -74,6 +76,28 @@ class TourismWorkspace extends Component
     public $photo = null;
 
     public string $photoCaption = '';
+
+    public $coverPhoto = null;
+
+    public bool $coverModalOpen = false;
+
+    public bool $facilityModalOpen = false;
+
+    public ?int $editingFacilityId = null;
+
+    public string $facilityCategory = 'HOTEL';
+
+    public string $facilityName = '';
+
+    public string $facilityDistance = '';
+
+    public string $facilityDescription = '';
+
+    public $facilityDocument = null;
+
+    public ?string $existingFacilityDocName = null;
+
+    public ?string $existingFacilityDocUid = null;
 
     public ?string $notice = null;
 
@@ -188,6 +212,7 @@ class TourismWorkspace extends Component
         $this->formOpen = false;
         $this->editingUid = null;
         $this->form = [];
+        $this->coverPhoto = null;
         $this->resetValidation();
     }
 
@@ -195,7 +220,19 @@ class TourismWorkspace extends Component
     {
         $this->authorizeManage();
         if ($this->formType === 'destination') {
-            $manager->saveDestination($this->user(), $this->editingUid ? $this->destinations(true)->where('uid', $this->editingUid)->firstOrFail() : null, $this->validateDestination());
+            $this->validate(['coverPhoto' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120']]);
+            $existing = $this->editingUid ? $this->destinations(true)->where('uid', $this->editingUid)->firstOrFail() : null;
+            $saved = $manager->saveDestination($this->user(), $existing, $this->validateDestination());
+
+            if ($this->coverPhoto) {
+                if ($saved->cover_photo_path && Storage::disk('local')->exists($saved->cover_photo_path)) {
+                    Storage::disk('local')->delete($saved->cover_photo_path);
+                }
+                $saved->update([
+                    'cover_photo_path' => $this->coverPhoto->store("tourism/covers/{$saved->village_id}", 'local'),
+                    'cover_photo_mime' => $this->coverPhoto->getMimeType() ?: 'image/jpeg',
+                ]);
+            }
         } elseif ($this->formType === 'attraction') {
             $data = $this->validateAttraction();
             $destination = $this->destinations()->findOrFail($data['tourism_destination_id']);
@@ -231,6 +268,161 @@ class TourismWorkspace extends Component
         $this->photoCaption = '';
         $this->notice = 'Foto berhasil ditambahkan.';
         $this->flash++;
+    }
+
+    public function openCoverModal(): void
+    {
+        $this->authorizeManage();
+        $this->destinations(true)->where('uid', $this->detailUid)->firstOrFail();
+        $this->coverPhoto = null;
+        $this->resetValidation();
+        $this->coverModalOpen = true;
+    }
+
+    public function closeCoverModal(): void
+    {
+        $this->coverModalOpen = false;
+        $this->coverPhoto = null;
+        $this->resetValidation();
+    }
+
+    public function saveCoverPhoto(): void
+    {
+        $this->authorizeManage();
+        $destination = $this->destinations(true)->where('uid', $this->detailUid)->firstOrFail();
+
+        $this->validate([
+            'coverPhoto' => ['required', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
+        ], [], [
+            'coverPhoto' => 'Foto Sampul Wisata',
+        ]);
+
+        if ($destination->cover_photo_path && Storage::disk('local')->exists($destination->cover_photo_path)) {
+            Storage::disk('local')->delete($destination->cover_photo_path);
+        }
+
+        $destination->update([
+            'cover_photo_path' => $this->coverPhoto->store("tourism/covers/{$destination->village_id}", 'local'),
+            'cover_photo_mime' => $this->coverPhoto->getMimeType() ?: 'image/jpeg',
+        ]);
+
+        $this->closeCoverModal();
+        $this->notice = 'Foto sampul wisata berhasil diperbarui.';
+        $this->flash++;
+    }
+
+    public function openCreateFacility(): void
+    {
+        $this->authorizeManage();
+        $this->destinations(true)->where('uid', $this->detailUid)->firstOrFail();
+        $this->resetFacilityForm();
+        $this->facilityModalOpen = true;
+    }
+
+    public function openEditFacility(int $facilityId): void
+    {
+        $this->authorizeManage();
+        $destination = $this->destinations(true)->where('uid', $this->detailUid)->firstOrFail();
+        $facility = TourismFacility::query()
+            ->where('tourism_destination_id', $destination->id)
+            ->findOrFail($facilityId);
+
+        $this->editingFacilityId = $facility->id;
+        $this->facilityCategory = $facility->category;
+        $this->facilityName = $facility->name;
+        $this->facilityDistance = (string) ($facility->distance_info ?? '');
+        $this->facilityDescription = (string) ($facility->description ?? '');
+        $this->facilityDocument = null;
+        $this->existingFacilityDocName = $facility->document_name;
+        $this->existingFacilityDocUid = $facility->document_path ? $facility->uid : null;
+        $this->facilityModalOpen = true;
+    }
+
+    public function closeFacilityModal(): void
+    {
+        $this->facilityModalOpen = false;
+        $this->resetFacilityForm();
+        $this->resetValidation();
+    }
+
+    public function saveFacility(): void
+    {
+        $this->authorizeManage();
+        $destination = $this->destinations(true)->where('uid', $this->detailUid)->firstOrFail();
+
+        $validated = $this->validate([
+            'facilityCategory' => ['required', Rule::in(array_keys(TourismFacility::CATEGORIES))],
+            'facilityName' => ['required', 'string', 'max:150'],
+            'facilityDistance' => ['nullable', 'string', 'max:120'],
+            'facilityDescription' => ['nullable', 'string', 'max:1000'],
+            'facilityDocument' => ['nullable', 'file', 'mimes:jpg,jpeg,png,webp,pdf', 'max:5120'],
+        ], [], [
+            'facilityCategory' => 'Kategori Fasilitas',
+            'facilityName' => 'Nama Fasilitas',
+            'facilityDistance' => 'Jarak / Lokasi',
+            'facilityDescription' => 'Keterangan',
+            'facilityDocument' => 'Dokumentasi Fasilitas',
+        ]);
+
+        $existing = $this->editingFacilityId
+            ? TourismFacility::query()->where('tourism_destination_id', $destination->id)->findOrFail($this->editingFacilityId)
+            : null;
+
+        $payload = [
+            'tourism_destination_id' => $destination->id,
+            'category' => $validated['facilityCategory'],
+            'name' => $validated['facilityName'],
+            'distance_info' => $validated['facilityDistance'] ?: null,
+            'description' => $validated['facilityDescription'] ?: null,
+        ];
+
+        if ($this->facilityDocument) {
+            if ($existing?->document_path && Storage::disk('local')->exists($existing->document_path)) {
+                Storage::disk('local')->delete($existing->document_path);
+            }
+            $payload['document_path'] = $this->facilityDocument->store("tourism/facilities/{$destination->village_id}", 'local');
+            $payload['document_name'] = $this->facilityDocument->getClientOriginalName();
+            $payload['document_mime'] = $this->facilityDocument->getMimeType() ?: 'application/octet-stream';
+        }
+
+        if ($existing) {
+            $existing->update($payload);
+        } else {
+            TourismFacility::create([
+                ...$payload,
+                'sort_order' => (int) TourismFacility::query()->where('tourism_destination_id', $destination->id)->max('sort_order') + 1,
+                'created_by' => $this->user()->id,
+            ]);
+        }
+
+        $this->closeFacilityModal();
+        $this->notice = $existing ? 'Fasilitas wisata berhasil diperbarui.' : 'Fasilitas & dokumentasi wisata berhasil ditambahkan.';
+        $this->flash++;
+    }
+
+    public function deleteFacility(int $facilityId): void
+    {
+        $this->authorizeManage();
+        $destination = $this->destinations(true)->where('uid', $this->detailUid)->firstOrFail();
+        $facility = TourismFacility::query()
+            ->where('tourism_destination_id', $destination->id)
+            ->findOrFail($facilityId);
+
+        $facility->delete();
+        $this->notice = 'Fasilitas wisata berhasil dihapus.';
+        $this->flash++;
+    }
+
+    private function resetFacilityForm(): void
+    {
+        $this->editingFacilityId = null;
+        $this->facilityCategory = 'HOTEL';
+        $this->facilityName = '';
+        $this->facilityDistance = '';
+        $this->facilityDescription = '';
+        $this->facilityDocument = null;
+        $this->existingFacilityDocName = null;
+        $this->existingFacilityDocUid = null;
     }
 
     public function openMutation(string $type, string $uid, int $version = 0): void
@@ -427,7 +619,7 @@ class TourismWorkspace extends Component
         }
 
         return match ($this->section) {
-            'tourism_destinations' => $this->destinations(true)->with(['category', 'village', 'attractions' => fn ($q) => $q->withTrashed(), 'media' => fn ($q) => $q->withTrashed()->orderBy('sort_order'), 'visits' => fn ($q) => $q->whereBetween('visit_date', [LocalTime::now()->startOfMonth()->toDateString(), LocalTime::now()->toDateString()])->latest('visit_date')])->where('uid', $this->detailUid)->firstOrFail(),'tourism_attractions' => $this->attractions(true)->with('destination')->where('uid', $this->detailUid)->firstOrFail(),'tourism_visits' => $this->visits()->with('destination')->where('uid', $this->detailUid)->firstOrFail(),default => null
+            'tourism_destinations' => $this->destinations(true)->with(['category', 'village', 'attractions' => fn ($q) => $q->withTrashed(), 'facilityItems' => fn ($q) => $q->orderBy('sort_order')->orderBy('id'), 'media' => fn ($q) => $q->withTrashed()->orderBy('sort_order'), 'visits' => fn ($q) => $q->whereBetween('visit_date', [LocalTime::now()->startOfMonth()->toDateString(), LocalTime::now()->toDateString()])->latest('visit_date')])->where('uid', $this->detailUid)->firstOrFail(),'tourism_attractions' => $this->attractions(true)->with('destination')->where('uid', $this->detailUid)->firstOrFail(),'tourism_visits' => $this->visits()->with('destination')->where('uid', $this->detailUid)->firstOrFail(),default => null
         };
     }
 

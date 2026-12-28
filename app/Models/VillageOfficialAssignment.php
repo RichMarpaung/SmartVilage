@@ -14,7 +14,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'birth_date', 'religion', 'rank_grade', 'last_education', 'appointment_type',
     'appointment_decision_number', 'appointment_decision_date', 'appointment_document_path', 'started_at',
     'dismissal_decision_number', 'dismissal_decision_date', 'dismissal_document_path', 'ended_at', 'status',
-    'external_reason', 'photo_path', 'notes', 'created_by', 'updated_by',
+    'external_reason', 'photo_path', 'notes', 'cv_profile', 'created_by', 'updated_by',
 ])]
 class VillageOfficialAssignment extends Model
 {
@@ -61,6 +61,7 @@ class VillageOfficialAssignment extends Model
             'started_at' => 'date',
             'dismissal_decision_date' => 'date',
             'ended_at' => 'date',
+            'cv_profile' => 'array',
         ];
     }
 
@@ -72,6 +73,11 @@ class VillageOfficialAssignment extends Model
     public function position(): BelongsTo
     {
         return $this->belongsTo(Position::class);
+    }
+
+    public function organization(): BelongsTo
+    {
+        return $this->belongsTo(VillageOrganization::class, 'village_organization_id');
     }
 
     public function resident(): BelongsTo

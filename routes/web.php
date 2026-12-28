@@ -64,11 +64,13 @@ use App\Http\Controllers\VillageLandReportController;
 use App\Http\Controllers\VillageTaxMapController;
 use App\Http\Controllers\VillageTaxReportController;
 use App\Http\Controllers\VoterDataReportController;
+use App\Support\LoginCaptcha;
 use App\Support\PortalPages;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Validation\Rules\Password;
+use Illuminate\Validation\ValidationException;
 
 Route::get('/', function (AuthenticatePortalUser $authenticate) {
     if (session()->has('smart_village_role')) {
@@ -94,11 +96,20 @@ Route::get('/', function (AuthenticatePortalUser $authenticate) {
     return view('pages.home');
 })->name('home');
 
-Route::post('/login', function (Request $request, AuthenticatePortalUser $authenticate) {
+Route::post('/login', function (Request $request, AuthenticatePortalUser $authenticate, LoginCaptcha $captcha) {
     $credentials = $request->validate([
         'login' => ['required', 'string', 'min:3'],
         'password' => ['required', 'string'],
+        'captcha' => ['required', 'string'],
+    ], [
+        'captcha.required' => 'Kode captcha wajib diisi.',
     ]);
+
+    if (! $captcha->verify($credentials['captcha'])) {
+        throw ValidationException::withMessages([
+            'captcha' => 'Kode captcha tidak sesuai.',
+        ]);
+    }
 
     [$user, $roleCode, $portal] = $authenticate->handle($credentials['login'], $credentials['password']);
 
@@ -130,6 +141,8 @@ Route::get('/wisata-desa/foto/{uid}', \App\Http\Controllers\PublicTourismMediumC
 Route::get('/umkm/media/{type}/{uid}', \App\Http\Controllers\ShowUmkmMediaController::class)->name('umkm.media.show');
 Route::middleware(['auth', 'active-user', 'private-response'])->group(function (): void {
     Route::get('/pendaftaran-masyarakat/ktp/{uid}', ShowCitizenRegistrationKtpController::class)->name('citizen-registration.ktp');
+    Route::get('/masyarakat/politik-adat/kader/{uid}/sk', \App\Http\Controllers\ShowPoliticalCadreDocumentController::class)->name('politics-cadres.sk-document');
+    Route::get('/jdih/dokumen/{uid}', \App\Http\Controllers\ShowJdihDocumentController::class)->name('jdih.document.show');
     Route::view('/password/change', 'pages.change-password')->name('password.change');
     Route::put('/password/change', function (Request $request, RevokeUserSessions $sessions) {
         $validated = $request->validate([
@@ -170,6 +183,7 @@ Route::middleware(['auth', 'active-user', 'private-response'])->group(function (
     Route::get('/kependudukan/data-pemilih/unduh', [VoterDataReportController::class, 'download'])->name('voter-data.download');
     Route::get('/kependudukan/kartu-keluarga/unduh-template-impor', DownloadFamilyImportTemplateController::class)->name('family-cards.import-template');
     Route::get('/kependudukan/kartu-keluarga/{uid}/cetak-profil', PrintFamilyProfileController::class)->name('family-cards.print-profile');
+    Route::get('/kependudukan/penduduk/{uid}/cetak-profil', \App\Http\Controllers\PrintResidentProfileController::class)->name('residents.print-profile');
     Route::get('/kependudukan/kartu-keluarga/dokumen/{uid}', ShowFamilyCardDocumentController::class)->name('family-cards.documents.show');
     Route::get('/kependudukan/kartu-keluarga/desil/{uid}/bukti', ShowFamilyDecileEvidenceController::class)->name('family-deciles.evidence');
     Route::get('/kependudukan/penduduk/{uid}/foto', ShowResidentPhotoController::class)->name('residents.photo');
@@ -181,7 +195,12 @@ Route::middleware(['auth', 'active-user', 'private-response'])->group(function (
     Route::get('/kependudukan/buku-administrasi-penduduk/{book}/cetak', PrintPopulationAdministrationBookController::class)->name('population-administration-books.print');
     Route::get('/laporan/ekspor/{uid}/unduh', DownloadReportExportController::class)->name('report-exports.download');
     Route::get('/administrasi-desa/surat-masuk/lampiran/{uid}', ShowIncomingLetterAttachmentController::class)->name('incoming-letter-attachments.show');
+    Route::get('/administrasi-desa/lembaga-desa/cetak', [\App\Http\Controllers\PrintVillageOrganizationController::class, 'printAll'])->name('village-organizations.print-all');
+    Route::get('/administrasi-desa/lembaga-desa/{uid}/cetak', [\App\Http\Controllers\PrintVillageOrganizationController::class, 'printProfile'])->name('village-organizations.print');
+    Route::get('/administrasi-desa/lembaga-desa/{uid}/logo', \App\Http\Controllers\ShowVillageOrganizationLogoController::class)->name('village-organizations.logo');
     Route::get('/administrasi-desa/lembaga-desa/{uid}/akta', \App\Http\Controllers\ShowVillageOrganizationDeedController::class)->name('village-organizations.deed');
+    Route::get('/masyarakat/lembaga-pendidikan/{uid}/dokumen', \App\Http\Controllers\ShowVillageEducationDocumentController::class)->name('village-education.document');
+    Route::get('/administrasi-desa/aparat/{uid}/cv', \App\Http\Controllers\PrintVillageOfficialCvController::class)->name('village-officials.cv');
     Route::get('/administrasi-desa/peraturan/cetak', PrintVillageRegulationBookController::class)->name('village-regulations.print');
     Route::get('/administrasi-desa/buku-administrasi-umum/{book}/cetak', PrintGeneralAdministrationBookController::class)->name('general-administration-books.print');
     Route::get('/buku-desa/register/{book}/cetak', PrintVillageRegisterBookController::class)->name('village-register-books.print');
@@ -207,9 +226,12 @@ Route::middleware(['auth', 'active-user', 'private-response'])->group(function (
     Route::get('/umkm/laporan/unduh', [UmkmReportController::class, 'download'])->name('umkm.report.download');
     Route::get('/pertanian/laporan/cetak', [AgricultureReportController::class, 'print'])->name('agriculture.report.print');
     Route::get('/pertanian/laporan/unduh', [AgricultureReportController::class, 'download'])->name('agriculture.report.download');
+    Route::get('/pertanian/bantuan/dokumen/{uid}/{type}', \App\Http\Controllers\ShowAgricultureApplicationDocumentController::class)->name('agriculture.assistance-documents.show');
     Route::get('/perikanan/laporan/cetak', [FisheryReportController::class, 'print'])->name('fishery.report.print');
     Route::get('/perikanan/laporan/unduh', [FisheryReportController::class, 'download'])->name('fishery.report.download');
     Route::get('/pariwisata/foto/{uid}', ShowTourismMediumController::class)->name('tourism.media.show');
+    Route::get('/pariwisata/sampul/{uid}', \App\Http\Controllers\ShowTourismCoverController::class)->name('tourism.cover.show');
+    Route::get('/pariwisata/fasilitas-dokumen/{uid}', \App\Http\Controllers\ShowTourismFacilityDocumentController::class)->name('tourism.facility-document.show');
     Route::get('/pariwisata/laporan/cetak', [TourismReportController::class, 'print'])->name('tourism.report.print');
     Route::get('/pariwisata/laporan/unduh', [TourismReportController::class, 'download'])->name('tourism.report.download');
     Route::get('/stunting/laporan/{format}', StuntingReportController::class)->name('stunting.report');

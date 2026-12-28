@@ -189,7 +189,12 @@ class ComplaintRoutingSettings extends Component
             'rules' => $this->rules()->with(['category', 'recipients.user', 'recipients.institution'])
                 ->when($this->search, fn ($q) => $q->whereHas('category', fn ($c) => $c->where('name', 'like', '%'.trim($this->search).'%')))
                 ->when($this->urgencyFilter, fn ($q) => $q->where('urgency', $this->urgencyFilter))->latest()->paginate(10),
-            'categories' => ComplaintCategory::query()->where('is_active', true)->where(fn ($q) => $q->whereNull('village_id')->orWhere('village_id', $this->villageId))->orderBy('name')->get(),
+            'categories' => ComplaintCategory::query()
+                ->where('is_active', true)
+                ->where(fn ($q) => $q->whereNull('village_id')->orWhere('village_id', $this->villageId))
+                ->orderByRaw("CASE WHEN LOWER(name) = 'lainnya' OR LOWER(code) IN ('other', 'lainnya') THEN 1 ELSE 0 END")
+                ->orderBy('name')
+                ->get(),
             'villageOptions' => mb_strlen(trim($this->villageSearch)) >= 2 ? $scope->villages(auth()->user())->where('name', 'like', '%'.trim($this->villageSearch).'%')->limit(20)->get()->map(fn ($v) => ['value' => $v->id, 'label' => $v->name, 'description' => $v->code])->all() : [],
             'institutionOptions' => mb_strlen(trim($this->institutionSearch)) >= 2 ? Institution::query()->where('is_active', true)->where('name', 'like', '%'.trim($this->institutionSearch).'%')->limit(20)->get()->map(fn ($i) => ['value' => $i->id, 'label' => $i->name, 'description' => $i->code])->all() : [],
             'userOptions' => $userOptions,

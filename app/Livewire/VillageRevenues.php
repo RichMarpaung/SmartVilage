@@ -10,6 +10,7 @@ use App\Models\Village;
 use App\Models\VillageRevenueBill;
 use App\Models\VillageRevenuePayment;
 use App\Models\VillageRevenueType;
+use App\Models\VillageRevenueTypeSetting;
 use App\Support\AdministrationScope;
 use App\Support\SensitiveData;
 use Illuminate\Contracts\View\View;
@@ -57,6 +58,8 @@ class VillageRevenues extends Component
 
     public string $voidReason = '';
 
+    public bool $embedded = false;
+
     public function mount(): void
     {
         abort_unless($this->user()->hasPermission('pajak_retribusi.view'), 403);
@@ -102,9 +105,21 @@ class VillageRevenues extends Component
         $this->detailUid = $uid;
     }
 
+    public function payBill(string $uid): void
+    {
+        $this->showBill($uid);
+        $this->openPaymentForm();
+    }
+
     public function closeDetail(): void
     {
         $this->detailUid = null;
+    }
+
+    public function closeVoidPayment(): void
+    {
+        $this->voidPaymentUid = null;
+        $this->voidReason = '';
     }
 
     public function openBillForm(): void
@@ -205,12 +220,19 @@ class VillageRevenues extends Component
         $bills = $query->with(['revenueType', 'payments'])->latest()->paginate(12);
         $all = $summaryQuery->with('payments')->get();
         $scopedVillageIds = $scope->apply($this->user(), Village::query(), 'villages.id')->select('villages.id');
+        $this->ensureRegionalTaxTypesConfigured((clone $scopedVillageIds)->pluck('villages.id')->all());
 
         return view('livewire.village-revenues', [
             'bills' => $bills,
             'summary' => ['count' => $all->count(), 'billed' => $all->sum('amount_due'), 'paid' => $all->sum(fn ($item) => $item->paidAmount()), 'outstanding' => $all->sum(fn ($item) => $item->outstandingAmount()), 'overdue' => $all->whereNotIn('status', ['PAID', 'CANCELLED'])->filter(fn ($item) => $item->due_date->isPast())->count()],
             'detail' => $this->detailUid ? $this->findBill($this->detailUid)->load(['revenueType', 'payments.receiver', 'payments.currentEvidence']) : null,
-            'types' => VillageRevenueType::query()->where('is_active', true)->where(fn ($query) => $query->whereNull('village_id')->orWhereIn('village_id', clone $scopedVillageIds))->whereHas('settings', fn ($query) => $query->whereIn('village_id', clone $scopedVillageIds)->where('is_enabled', true)->where('review_status', 'APPROVED'))->orderBy('category')->orderBy('name')->get(),
+            'types' => VillageRevenueType::query()
+                ->where('is_active', true)
+                ->where(fn ($query) => $query->whereNull('village_id')->orWhereIn('village_id', clone $scopedVillageIds))
+                ->whereHas('settings', fn ($query) => $query->whereIn('village_id', clone $scopedVillageIds)->where('is_enabled', true)->where('review_status', 'APPROVED'))
+                ->orderByRaw("CASE WHEN code = 'PBB_DESA' THEN 0 WHEN category = 'TAX' THEN 1 ELSE 2 END")
+                ->orderBy('name')
+                ->get(),
             'subjectOptions' => $this->subjectOptions($scope),
             'canManage' => $this->user()->hasPermission('pajak_retribusi.manage'), 'canPay' => $this->user()->hasPermission('pajak_retribusi.payment'), 'canExport' => $this->user()->hasPermission('pajak_retribusi.export'),
             'canDownload' => $this->user()->hasPermission('pajak_retribusi.download'),
@@ -317,5 +339,46 @@ class VillageRevenues extends Component
     private function maskedSubjectName(string $name): string
     {
         return preg_replace_callback('/\b\d{16}\b/u', fn (array $match) => SensitiveData::maskIdentifier($match[0]), $name) ?? $name;
+    }
+
+    /** @param array<int, int> $villageIds */
+    private function ensureRegionalTaxTypesConfigured(array $villageIds): void
+    {
+        if ($villageIds === [] || count($villageIds) > 25) {
+            return;
+        }
+
+        $regionalTypes = VillageRevenueType::query()
+            ->where('is_active', true)
+            ->where(function (Builder $query): void {
+                $query->where('authority_type', 'REGIONAL_TAX_REFERENCE')
+                    ->orWhere('code', 'PBB_DESA');
+            })
+            ->whereNull('village_id')
+            ->get();
+
+        foreach ($villageIds as $villageId) {
+            foreach ($regionalTypes as $type) {
+                $isPbbDesa = $type->code === 'PBB_DESA';
+                $setting = VillageRevenueTypeSetting::query()->firstOrCreate(
+                    ['village_id' => $villageId, 'revenue_type_id' => $type->id],
+                    [
+                        'legal_basis_source' => 'MANUAL_REFERENCE',
+                        'legal_basis_reference' => $isPbbDesa ? 'Pungutan PBB Desa' : 'Referensi internal pajak daerah',
+                        'manual_reference_reason' => $isPbbDesa ? 'Pencatatan dan penerimaan PBB Desa.' : 'Pemantauan internal; bukan dasar pemungutan oleh desa.',
+                        'is_enabled' => true,
+                        'is_payable_in_village' => $isPbbDesa,
+                        'review_status' => 'APPROVED',
+                    ],
+                );
+                if ($isPbbDesa && (! $setting->is_enabled || ! $setting->is_payable_in_village || $setting->review_status !== 'APPROVED')) {
+                    $setting->update([
+                        'is_enabled' => true,
+                        'is_payable_in_village' => true,
+                        'review_status' => 'APPROVED',
+                    ]);
+                }
+            }
+        }
     }
 }

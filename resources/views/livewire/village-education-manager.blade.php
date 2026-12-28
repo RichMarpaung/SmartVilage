@@ -31,6 +31,8 @@
             'longitude' => $item->longitude !== null ? (string) $item->longitude : '',
             'is_active' => (bool) $item->is_active,
             'notes' => $item->notes ?? '',
+            'supporting_document_url' => $item->supporting_document_path ? route('village-education.document', ['uid' => $item->uid]) : '',
+            'supporting_document_name' => $item->supporting_document_name ?? '',
         ];
     }
 
@@ -513,6 +515,15 @@
                     <div><p class="text-xs font-bold uppercase text-stone-400">Ruang Kelas &amp; Kondisi</p><p class="mt-1 font-semibold text-stone-800" x-text="(detail.classroom_count ?? 0) + ' ruang (' + (detail.condition_label || '') + ')'"></p></div>
                     <div><p class="text-xs font-bold uppercase text-stone-400">Koordinat GIS</p><p class="mt-1 font-semibold text-stone-800" x-text="(detail.latitude && detail.longitude) ? (detail.latitude + ', ' + detail.longitude) : 'Belum dipasang'"></p></div>
                     <div class="sm:col-span-2"><p class="text-xs font-bold uppercase text-stone-400">Alamat / Dusun</p><p class="mt-1 text-stone-700" x-text="(detail.address || '—') + ' (' + (detail.hamlet_name || 'Desa') + ')'"></p></div>
+                    <div class="sm:col-span-2">
+                        <p class="text-xs font-bold uppercase text-stone-400">Dokumen Pendukung / SK / Izin Operasional</p>
+                        <template x-if="detail.supporting_document_url">
+                            <a :href="detail.supporting_document_url" target="_blank" class="mt-1 inline-flex items-center gap-1.5 rounded-lg bg-sky-50 px-3 py-1 text-xs font-bold text-sky-700 hover:bg-sky-100" x-text="'Lihat / Unduh ' + (detail.supporting_document_name || 'Dokumen')"></a>
+                        </template>
+                        <template x-if="!detail.supporting_document_url">
+                            <p class="mt-1 text-stone-400">Belum diunggah</p>
+                        </template>
+                    </div>
                     <div class="sm:col-span-2"><p class="text-xs font-bold uppercase text-stone-400">Keterangan</p><p class="mt-1 text-stone-700" x-text="detail.notes || 'Tidak ada keterangan tambahan.'"></p></div>
                 </div>
                 <div x-show="detail.latitude && detail.longitude" class="overflow-hidden rounded-2xl border border-stone-200">
@@ -638,12 +649,14 @@
 
                     <label class="block">
                         <span class="mb-1.5 block text-xs font-bold uppercase tracking-wide text-stone-500">Jumlah Guru / Pendidik</span>
-                        <x-input type="number" min="0" x-model="form.teacher_count" required />
+                        <x-input type="number" min="0" x-model="form.teacher_count" readonly disabled class="bg-stone-100 text-stone-600 cursor-not-allowed" />
+                        <span class="mt-1 block text-[11px] text-stone-400">Otomatis tersinkron dari data Guru &amp; Murid.</span>
                     </label>
 
                     <label class="block">
                         <span class="mb-1.5 block text-xs font-bold uppercase tracking-wide text-stone-500">Jumlah Siswa / Peserta Didik</span>
-                        <x-input type="number" min="0" x-model="form.student_count" required />
+                        <x-input type="number" min="0" x-model="form.student_count" readonly disabled class="bg-stone-100 text-stone-600 cursor-not-allowed" />
+                        <span class="mt-1 block text-[11px] text-stone-400">Otomatis tersinkron dari data Guru &amp; Murid.</span>
                     </label>
 
                     <label class="block">
@@ -719,6 +732,12 @@
                         <x-input type="number" step="0.0000001" x-model="form.longitude" placeholder="119.3400000" />
                     </label>
 >>>>>>> f1e6b785b51cf7ab353959d3c572f79b30eb6ce0
+
+                    <label class="block sm:col-span-2">
+                        <span class="mb-1.5 block text-xs font-bold uppercase tracking-wide text-stone-500">Dokumen Pendukung / SK / Izin Operasional (Opsional — PDF/JPG/PNG, maks 5 MB)</span>
+                        <input type="file" accept="application/pdf,image/png,image/jpeg,image/webp" wire:model="supportingDocument" class="block w-full rounded-xl border border-stone-200 bg-white px-3 py-2 text-sm text-stone-700 file:mr-3 file:rounded-lg file:border-0 file:bg-emerald-50 file:px-3 file:py-1 file:text-xs file:font-bold file:text-emerald-700" />
+                        <span wire:loading wire:target="supportingDocument" class="mt-1 block text-xs text-emerald-700">Mengunggah dokumen...</span>
+                    </label>
 
                     <label class="block sm:col-span-2">
                         <span class="mb-1.5 block text-xs font-bold uppercase tracking-wide text-stone-500">Catatan</span>

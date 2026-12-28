@@ -80,7 +80,7 @@ class SktmLettersTest extends TestCase
         $letter = $letter->fresh();
         $this->assertSame('NUMBERED', $letter->status);
         $this->assertSame($head->id, $letter->numbered_by);
-        $this->assertStringStartsWith('400.12/001/Kec.'.$letter->village->district->name.'/', $letter->letter_number);
+        $this->assertStringStartsWith('400.9.10.2/001/'.$letter->village->code.'/', $letter->letter_number);
         $this->assertStringEndsWith('/'.now()->year, $letter->letter_number);
         $this->assertDatabaseHas('user_activity_logs', ['action' => 'OUTGOING_LETTER_NUMBERED', 'subject_id' => $letter->id, 'actor_id' => $head->id]);
         $this->assertDatabaseMissing('notifications', ['data->outgoing_letter_uid' => $letter->uid, 'data->event' => 'NUMBERING_REQUESTED']);

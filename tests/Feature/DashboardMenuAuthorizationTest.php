@@ -181,14 +181,24 @@ class DashboardMenuAuthorizationTest extends TestCase
         $component = Livewire::test(Dashboard::class);
         $menus = collect($component->get('config')['menus'])->values();
 
-        foreach (['PEMERINTAHAN', 'EKONOMI DESA', 'SUMBER DAYA ALAM', 'PRASARANA & SARANA', 'MASYARAKAT'] as $section) {
+        foreach (['PEMERINTAHAN', 'EKONOMI DESA', 'PRASARANA & SARANA', 'MASYARAKAT'] as $section) {
             $this->assertTrue(
                 $menus->contains(fn (array $menu): bool => ($menu['section'] ?? null) === $section),
                 "Section {$section} harus tampil di sidebar."
             );
         }
 
+        foreach (['Kehutanan & Bahan Galian', 'Iklim, Tanah & Lingkungan', 'Ketenteraman & Ketertiban', 'Perkebunan & Peternakan'] as $removedLabel) {
+            $this->assertFalse(
+                $menus->contains(fn (array $menu): bool => ($menu['label'] ?? null) === $removedLabel),
+                "Menu {$removedLabel} tidak boleh tampil di sidebar."
+            );
+        }
+
         foreach (\App\Support\ProdeskelSections::keys() as $key) {
+            if ($key === 'prodeskel_politics') {
+                continue;
+            }
             $item = \App\Support\ProdeskelSections::find($key);
             $component->call('showPage', $key)
                 ->assertSet('activePage', $key)

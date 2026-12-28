@@ -44,8 +44,8 @@ class VillageEducationSeeder extends Seeder
                     'npsn_or_code' => $npsn,
                     'accreditation_status' => $accred,
                     'ownership' => $owner,
-                    'teacher_count' => $teachers,
-                    'student_count' => $students,
+                    'teacher_count' => 0,
+                    'student_count' => 0,
                     'classroom_count' => $rooms,
                     'condition_status' => $cond,
                     'hamlet_id' => $hamletId,
@@ -128,6 +128,11 @@ class VillageEducationSeeder extends Seeder
                     );
                 }
             }
+
+            $sdn1->update([
+                'teacher_count' => $sdn1->teachers()->count(),
+                'student_count' => $sdn1->students()->count(),
+            ]);
         }
     }
 }

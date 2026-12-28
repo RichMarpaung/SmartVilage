@@ -19,6 +19,7 @@ use App\Support\AdministrationScope;
 use App\Support\LocalTime;
 use App\Support\PopulationData;
 use App\Support\PopulationScope;
+use App\Support\SensitiveData;
 use DateTimeInterface;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
@@ -42,18 +43,11 @@ class PopulationResidents extends Component
 
     public string $genderFilter = '';
 
-    public string $hamletFilter = '';
-
-    #[Locked]
-    public array $regionFilters = ['province' => '', 'regency' => '', 'district' => '', 'village' => ''];
+    public string $hamletSearch = '';
 
     public array $regionSearch = ['province' => '', 'regency' => '', 'district' => '', 'village' => ''];
 
     public string $residentStatusFilter = '';
-
-    public string $bpjsFilter = '';
-
-    public string $diseaseFilter = '';
 
     public bool $archiveModalOpen = false;
 
@@ -78,6 +72,18 @@ class PopulationResidents extends Component
     public string $addressRegencyId = '';
 
     public string $addressDistrictId = '';
+
+    public string $fatherSearch = '';
+
+    public string $motherSearch = '';
+
+    public ?int $fatherResidentId = null;
+
+    public ?int $motherResidentId = null;
+
+    public bool $fatherIsManual = false;
+
+    public bool $motherIsManual = false;
 
     public $photo = null;
 
@@ -144,18 +150,7 @@ class PopulationResidents extends Component
         $this->page = 1;
     }
 
-    public function updatedHamletFilter(): void
-    {
-        abort_unless($this->hamletFilter === '' || array_key_exists($this->hamletFilter, $this->filterHamlets()), 404);
-        $this->page = 1;
-    }
-
-    public function updatedBpjsFilter(): void
-    {
-        $this->page = 1;
-    }
-
-    public function updatedDiseaseFilter(): void
+    public function updatedHamletSearch(): void
     {
         $this->page = 1;
     }
@@ -163,29 +158,13 @@ class PopulationResidents extends Component
     public function updatedRegionSearch(string $value, string $level): void
     {
         abort_unless(in_array($level, $this->visibleRegionFilterLevels(), true), 404);
-        $selected = $this->regionFilters[$level];
-        if ($selected !== '' && $this->regionFilterQuery($level)->find($selected)?->name !== $value) {
-            $this->regionFilters[$level] = '';
-            $this->clearRegionFilterChildren($level);
-        }
         $this->page = 1;
-    }
-
-    public function selectRegionFilter(string $selection): void
-    {
-        [$level, $id] = array_pad(explode(':', $selection, 2), 2, '');
-        abort_unless(in_array($level, $this->visibleRegionFilterLevels(), true), 404);
-        $region = $this->regionFilterQuery($level)->findOrFail($id);
-        $this->regionFilters[$level] = (string) $region->id;
-        $this->regionSearch[$level] = $region->name;
-        $this->clearRegionFilterChildren($level);
     }
 
     public function resetRegionFilters(): void
     {
-        $this->regionFilters = array_fill_keys(array_keys($this->regionFilters), '');
-        $this->regionSearch = array_fill_keys(array_keys($this->regionFilters), '');
-        $this->hamletFilter = '';
+        $this->regionSearch = array_fill_keys(array_keys($this->regionSearch), '');
+        $this->hamletSearch = '';
         $this->page = 1;
     }
 
@@ -245,6 +224,7 @@ class PopulationResidents extends Component
         $this->authorizePermission('population.create');
         $this->editingUid = null;
         $this->populationForm = $this->defaultForm();
+        $this->resetParentSelectionState();
         $this->syncAddressHierarchy();
         $this->photo = null;
         $this->formOpen = true;
@@ -264,6 +244,7 @@ class PopulationResidents extends Component
             ...$this->defaultForm(),
             ...PopulationData::fromModel($resident),
         ];
+        $this->hydrateParentSelectionState($resident);
         $this->syncAddressHierarchy();
         $this->photo = null;
         $this->formOpen = true;
@@ -276,8 +257,61 @@ class PopulationResidents extends Component
         $this->formOpen = false;
         $this->editingUid = null;
         $this->populationForm = $this->defaultForm();
+        $this->resetParentSelectionState();
         $this->photo = null;
         $this->resetValidation();
+    }
+
+    public function selectFatherResident(int $id): void
+    {
+        $parent = $this->parentResidentQuery()->findOrFail($id);
+        $this->fatherResidentId = $parent->id;
+        $this->fatherIsManual = false;
+        $this->fatherSearch = $parent->full_name.' (NIK: '.SensitiveData::maskIdentifier($parent->nik).')';
+        $this->populationForm['father_name'] = $parent->full_name;
+        $this->populationForm['father_nik'] = $parent->nik;
+    }
+
+    public function clearFatherResident(): void
+    {
+        $this->fatherResidentId = null;
+        $this->fatherSearch = '';
+        $this->populationForm['father_name'] = '';
+        $this->populationForm['father_nik'] = '';
+    }
+
+    public function updatedFatherIsManual(bool $value): void
+    {
+        if ($value) {
+            $this->fatherResidentId = null;
+            $this->fatherSearch = '';
+        }
+    }
+
+    public function selectMotherResident(int $id): void
+    {
+        $parent = $this->parentResidentQuery()->findOrFail($id);
+        $this->motherResidentId = $parent->id;
+        $this->motherIsManual = false;
+        $this->motherSearch = $parent->full_name.' (NIK: '.SensitiveData::maskIdentifier($parent->nik).')';
+        $this->populationForm['mother_name'] = $parent->full_name;
+        $this->populationForm['mother_nik'] = $parent->nik;
+    }
+
+    public function clearMotherResident(): void
+    {
+        $this->motherResidentId = null;
+        $this->motherSearch = '';
+        $this->populationForm['mother_name'] = '';
+        $this->populationForm['mother_nik'] = '';
+    }
+
+    public function updatedMotherIsManual(bool $value): void
+    {
+        if ($value) {
+            $this->motherResidentId = null;
+            $this->motherSearch = '';
+        }
     }
 
     public function save(ManagePopulationChange $workflow): void
@@ -589,10 +623,11 @@ class PopulationResidents extends Component
         return view('livewire.population-residents', [
             'table' => $this->tableData(),
             'stats' => $this->stats(),
-            'hamletOptions' => $this->filterHamlets($hamletFilterVillageId),
             'regionFilterControls' => $this->regionFilterControls(),
-            'showHamletFilter' => $hamletFilterVillageId !== null,
+            'showHamletFilter' => $this->user()->activeRoleCode() !== 'kepala_dusun',
             'formOptions' => $this->formOpen ? $this->formOptions() : [],
+            'fatherOptions' => $this->formOpen && ! $this->fatherIsManual && ! $this->fatherResidentId ? $this->parentResidentOptions($this->fatherSearch) : [],
+            'motherOptions' => $this->formOpen && ! $this->motherIsManual && ! $this->motherResidentId ? $this->parentResidentOptions($this->motherSearch) : [],
             'detailResident' => $detailResident,
             'profileCompletion' => $profileCompletion,
             'missingProfileFields' => $missingProfileFields,
@@ -609,8 +644,33 @@ class PopulationResidents extends Component
             'canManageHealth' => $this->user()->hasPermission('kesehatan_penduduk.view') && $this->user()->hasPermission('kesehatan_penduduk.manage'),
             'canDelete' => $this->user()->hasPermission('population.delete'),
             'canVerify' => $this->user()->hasPermission('population.verify'),
+            'printBookUrl' => $this->resolvePrintBookUrl($hamletFilterVillageId),
             'labels' => PopulationData::LABELS,
         ]);
+    }
+
+    private function resolvePrintBookUrl(?int $hamletFilterVillageId): ?string
+    {
+        $user = $this->user();
+        if (! \App\Support\PopulationAdministrationBookData::supportsVillageWideAccess($user) || ! $user->hasPermission('administrasi_penduduk.export')) {
+            return null;
+        }
+
+        $villageId = $hamletFilterVillageId
+            ?? ($user->scope_type === 'village' ? (int) $user->scope_id : null)
+            ?? $this->scopedVillageQuery()->value('villages.id');
+
+        if (! $villageId) {
+            return null;
+        }
+
+        return route('population-administration-books.print', array_filter([
+            'book' => 'induk',
+            'village_id' => $villageId,
+            'year' => now()->year,
+            'month' => now()->month,
+            'search' => trim($this->search) !== '' ? trim($this->search) : null,
+        ], fn ($value) => $value !== null));
     }
 
     public function displayValue(string $field, mixed $value): string
@@ -822,11 +882,6 @@ class PopulationResidents extends Component
         $query->when($this->genderFilter, fn (Builder $query) => $query->where('gender', $this->genderFilter));
         $this->applyLocationFilters($query);
         $query->when($this->residentStatusFilter, fn (Builder $query) => $query->where('resident_status', $this->residentStatusFilter));
-        $query->when($this->bpjsFilter === 'has_bpjs', fn (Builder $query) => $query->where(fn (Builder $q) => $q->where(fn ($sub) => $sub->whereNotNull('bpjs_number')->where('bpjs_number', '!=', ''))->orWhereIn('bpjs_status', ['PBI', 'NON_PBI', 'ACTIVE'])));
-        $query->when($this->bpjsFilter === 'no_bpjs', fn (Builder $query) => $query->where(fn (Builder $q) => $q->where(fn ($sub) => $sub->whereNull('bpjs_number')->orWhere('bpjs_number', ''))->where(fn ($sub) => $sub->whereNull('bpjs_status')->orWhere('bpjs_status', '')->orWhere('bpjs_status', 'TIDAK_ADA'))));
-        $query->when(in_array($this->bpjsFilter, ['PBI', 'NON_PBI'], true), fn (Builder $query) => $query->where('bpjs_status', $this->bpjsFilter));
-        $query->when($this->diseaseFilter === 'has_disease', fn (Builder $query) => $query->whereNotNull('chronic_disease')->where('chronic_disease', '!=', ''));
-        $query->when($this->diseaseFilter === 'healthy', fn (Builder $query) => $query->where(fn (Builder $q) => $q->whereNull('chronic_disease')->orWhere('chronic_disease', '')));
 
         $perPage = 12;
         $total = (clone $query)->count();
@@ -848,7 +903,7 @@ class PopulationResidents extends Component
     {
         $base = $this->applyLocationFilters($this->scopedResidents());
         $pending = $this->scopedRequests()->where('status', 'PENDING');
-        if (array_filter($this->regionFilters) || $this->hamletFilter !== '') {
+        if ($this->hasLocationFilters()) {
             $pending->whereHas('resident', fn (Builder $query) => $this->applyLocationFilters($query));
         }
 
@@ -876,7 +931,7 @@ class PopulationResidents extends Component
 
         return $this->scopedResidents(true)
             ->withTrashed()
-            ->with(['village.district.regency.province', 'hamlet', 'neighborhoodUnit', 'verifier', 'documents.currentVersion', 'documents.issuedRegency', 'changeRequests.submitter', 'changeRequests.reviewer', 'externalVerifications' => fn ($query) => $query->with('verifier')->latest('verified_at'), 'healthMeasurements' => function ($query): void {
+            ->with(['village.district.regency.province', 'hamlet', 'neighborhoodUnit', 'verifier', 'familyCard.decileRecords' => fn ($query) => $query->orderByDesc('source_date')->orderByDesc('id'), 'documents.currentVersion', 'documents.issuedRegency', 'changeRequests.submitter', 'changeRequests.reviewer', 'externalVerifications' => fn ($query) => $query->with('verifier')->latest('verified_at'), 'healthMeasurements' => function ($query): void {
                 $query->with(['creator', 'replacement'])->latest('measured_at')->latest('id');
                 if (! $this->user()->hasPermission('kesehatan_penduduk.view')) {
                     $query->whereRaw('1 = 0');
@@ -955,58 +1010,34 @@ class PopulationResidents extends Component
 
     private function visibleRegionFilterLevels(): array
     {
-        $levels = $this->user()->activeRoleCode() === 'super_admin'
+        return $this->user()->activeRoleCode() === 'super_admin'
             ? ['province', 'regency', 'district', 'village']
             : match ($this->user()->scope_type) {
+                'province' => ['regency', 'district', 'village'],
                 'regency' => ['district', 'village'],
                 'district' => ['village'],
                 default => [],
             };
-        $visible = [];
-        foreach ($levels as $level) {
-            $visible[] = $level;
-            if ($this->regionFilters[$level] === '') {
-                break;
-            }
-        }
-
-        return $visible;
     }
 
-    private function filteredVillageQuery(?string $until = null): Builder
+    private function filteredVillageQuery(): Builder
     {
         $query = $this->scopedVillageQuery();
-        foreach ($this->regionFilters as $level => $id) {
-            if ($level === $until) {
-                break;
-            }
-            if ($id === '') {
+        foreach ($this->visibleRegionFilterLevels() as $level) {
+            $term = trim((string) ($this->regionSearch[$level] ?? ''));
+            if ($term === '') {
                 continue;
             }
+            $like = '%'.$term.'%';
             match ($level) {
-                'province' => $query->whereHas('district.regency', fn (Builder $parent) => $parent->where('province_id', $id)),
-                'regency' => $query->whereHas('district', fn (Builder $parent) => $parent->where('regency_id', $id)),
-                'district' => $query->where('district_id', $id),
-                'village' => $query->whereKey($id),
+                'province' => $query->whereHas('district.regency.province', fn (Builder $parent) => $parent->where('name', 'like', $like)),
+                'regency' => $query->whereHas('district.regency', fn (Builder $parent) => $parent->where('name', 'like', $like)),
+                'district' => $query->whereHas('district', fn (Builder $parent) => $parent->where('name', 'like', $like)),
+                'village' => $query->where('villages.name', 'like', $like),
             };
         }
 
         return $query;
-    }
-
-    private function regionFilterQuery(string $level): Builder
-    {
-        $villages = $this->filteredVillageQuery($level);
-        if ($level === 'village') {
-            return $villages;
-        }
-        [$model, $relation] = match ($level) {
-            'province' => [Province::class, 'regencies.districts.villages'],
-            'regency' => [Regency::class, 'districts.villages'],
-            'district' => [District::class, 'villages'],
-        };
-
-        return $model::query()->whereHas($relation, fn (Builder $query) => $query->whereIn('villages.id', $villages->select('villages.id')));
     }
 
     private function regionFilterControls(): array
@@ -1014,44 +1045,51 @@ class PopulationResidents extends Component
         $labels = ['province' => 'Provinsi', 'regency' => 'Kabupaten/Kota', 'district' => 'Kecamatan', 'village' => 'Desa/Kelurahan'];
         $controls = [];
         foreach ($this->visibleRegionFilterLevels() as $level) {
-            $term = trim($this->regionSearch[$level]);
-            $options = mb_strlen($term) < 2 ? [] : $this->regionFilterQuery($level)
-                ->where(fn (Builder $query) => $query->where('name', 'like', '%'.$term.'%')->orWhere('code', 'like', '%'.$term.'%'))
-                ->orderBy('name')->limit(20)->get(['id', 'name', 'code'])
-                ->map(fn ($region) => ['value' => $level.':'.$region->id, 'label' => $region->name, 'description' => 'Kode wilayah '.$region->code])->all();
-            $controls[$level] = ['label' => $labels[$level], 'options' => $options];
+            $controls[$level] = [
+                'label' => $labels[$level],
+                'placeholder' => 'Ketik '.$labels[$level].'...',
+            ];
         }
 
         return $controls;
     }
 
-    private function clearRegionFilterChildren(string $level): void
+    private function hasRegionSearch(): bool
     {
-        $clear = false;
-        foreach (array_keys($this->regionFilters) as $child) {
-            if ($clear) {
-                $this->regionFilters[$child] = '';
-                $this->regionSearch[$child] = '';
+        foreach ($this->visibleRegionFilterLevels() as $level) {
+            if (trim((string) ($this->regionSearch[$level] ?? '')) !== '') {
+                return true;
             }
-            $clear = $clear || $child === $level;
         }
-        $this->hamletFilter = '';
-        $this->page = 1;
+
+        return false;
+    }
+
+    private function hasLocationFilters(): bool
+    {
+        return $this->hasRegionSearch() || trim($this->hamletSearch) !== '';
     }
 
     private function applyLocationFilters(Builder $query): Builder
     {
-        if (array_filter($this->regionFilters)) {
+        if ($this->hasRegionSearch()) {
             $query->whereIn('village_id', $this->filteredVillageQuery()->select('villages.id'));
         }
 
-        return $query->when($this->hamletFilter, fn (Builder $query) => $query->where('hamlet_id', $this->hamletFilter));
+        $hamletTerm = trim($this->hamletSearch);
+        if ($hamletTerm !== '') {
+            $query->whereHas('hamlet', fn (Builder $hamlet) => $hamlet->where('name', 'like', '%'.$hamletTerm.'%'));
+        }
+
+        return $query;
     }
 
     private function hamletFilterVillageId(): ?int
     {
-        if ($this->user()->activeRoleCode() === 'super_admin' || in_array($this->user()->scope_type, ['regency', 'district'], true)) {
-            return $this->regionFilters['village'] !== '' ? (int) $this->regionFilters['village'] : null;
+        if ($this->user()->activeRoleCode() === 'super_admin' || in_array($this->user()->scope_type, ['province', 'regency', 'district'], true)) {
+            $villageTerm = trim((string) ($this->regionSearch['village'] ?? ''));
+
+            return $villageTerm !== '' ? $this->filteredVillageQuery()->value('villages.id') : null;
         }
 
         if ($this->user()->scope_type === 'village' && $this->user()->scope_id) {
@@ -1059,26 +1097,6 @@ class PopulationResidents extends Component
         }
 
         return $this->scopedVillageQuery()->value('villages.id');
-    }
-
-    private function filterHamlets(?int $villageId = null): array
-    {
-        $villageId ??= $this->hamletFilterVillageId();
-        if ($villageId === null) {
-            return [];
-        }
-        $query = Hamlet::query()->where('village_id', $villageId);
-        match ($this->user()->activeRoleCode()) {
-            'kepala_dusun' => $query->whereKey($this->user()->scope_id),
-            'ketua_rw' => $query->whereHas('communityUnits', fn (Builder $units) => $units->whereKey($this->user()->scope_id)),
-            'ketua_rt' => $query->whereHas('neighborhoodUnits', fn (Builder $units) => $units->whereKey($this->user()->scope_id)),
-            default => null,
-        };
-
-        return $query
-            ->orderBy('name')
-            ->pluck('name', 'id')
-            ->all();
     }
 
     private function formOptions(): array
@@ -1182,6 +1200,88 @@ class PopulationResidents extends Component
     private function authorizePermission(string $permission): void
     {
         abort_unless($this->user()->hasPermission($permission), 403);
+    }
+
+    private function resetParentSelectionState(): void
+    {
+        $this->fatherSearch = '';
+        $this->motherSearch = '';
+        $this->fatherResidentId = null;
+        $this->motherResidentId = null;
+        $this->fatherIsManual = false;
+        $this->motherIsManual = false;
+    }
+
+    private function hydrateParentSelectionState(Resident $resident): void
+    {
+        $this->resetParentSelectionState();
+
+        if ($resident->father_nik) {
+            $father = $this->parentResidentQuery()->where('nik', $resident->father_nik)->first();
+            if ($father) {
+                $this->fatherResidentId = $father->id;
+                $this->fatherSearch = $father->full_name.' (NIK: '.SensitiveData::maskIdentifier($father->nik).')';
+            } else {
+                $this->fatherIsManual = true;
+            }
+        } elseif ($resident->father_name) {
+            $this->fatherIsManual = true;
+        }
+
+        if ($resident->mother_nik) {
+            $mother = $this->parentResidentQuery()->where('nik', $resident->mother_nik)->first();
+            if ($mother) {
+                $this->motherResidentId = $mother->id;
+                $this->motherSearch = $mother->full_name.' (NIK: '.SensitiveData::maskIdentifier($mother->nik).')';
+            } else {
+                $this->motherIsManual = true;
+            }
+        } elseif ($resident->mother_name) {
+            $this->motherIsManual = true;
+        }
+    }
+
+    private function parentResidentQuery(): Builder
+    {
+        $regencyId = $this->addressRegencyId !== '' ? (int) $this->addressRegencyId : null;
+
+        return Resident::query()
+            ->with('village.district.regency')
+            ->whereNull('deleted_at')
+            ->when($this->editingUid, fn (Builder $q) => $q->where('uid', '!=', $this->editingUid))
+            ->where(function (Builder $q) use ($regencyId): void {
+                $q->whereHas('village.district.regency', fn (Builder $r) => $r->where('name', 'like', '%MAMUJU TENGAH%'));
+                if ($regencyId) {
+                    $q->orWhereHas('village.district', fn (Builder $d) => $d->where('regency_id', $regencyId));
+                }
+            });
+    }
+
+    /**
+     * @return array<int, array{value: int, label: string, meta: string}>
+     */
+    private function parentResidentOptions(string $search): array
+    {
+        $term = trim($search);
+        if (mb_strlen($term) < 2) {
+            return [];
+        }
+
+        $like = '%'.$term.'%';
+
+        return $this->parentResidentQuery()
+            ->where(function (Builder $q) use ($like): void {
+                $q->where('full_name', 'like', $like)->orWhere('nik', 'like', $like);
+            })
+            ->orderBy('full_name')
+            ->limit(10)
+            ->get()
+            ->map(fn (Resident $r): array => [
+                'value' => $r->id,
+                'label' => $r->full_name.' (NIK: '.SensitiveData::maskIdentifier($r->nik).')',
+                'meta' => trim(($r->village?->name ?? 'Desa').' · '.($r->village?->district?->name ?? 'Kecamatan')),
+            ])
+            ->all();
     }
 
     private function user(): User

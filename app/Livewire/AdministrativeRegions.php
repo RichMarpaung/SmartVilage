@@ -6,8 +6,10 @@ use App\Actions\ImportAdministrativeRegions;
 use App\Actions\RecordUserActivity;
 use App\Models\AdministrativeAddressArea;
 use App\Models\CommunityUnit;
+use App\Models\FamilyCard;
 use App\Models\Hamlet;
 use App\Models\NeighborhoodUnit;
+use App\Models\Resident;
 use App\Models\User;
 use App\Models\Village;
 use App\Support\AdministrationScope;
@@ -40,6 +42,12 @@ class AdministrativeRegions extends Component
     public ?string $editingUid = null;
 
     public ?string $detailUid = null;
+
+    public ?string $familyModalLevel = null;
+
+    public ?int $familyModalRegionId = null;
+
+    public string $familyModalSearch = '';
 
     public array $form = [];
 
@@ -120,6 +128,21 @@ class AdministrativeRegions extends Component
     {
         $this->baseQuery()->where('uid', $uid)->firstOrFail();
         $this->detailUid = $uid;
+    }
+
+    public function openRegionFamilies(string $level, int $id): void
+    {
+        abort_unless(in_array($level, ['hamlet', 'rw', 'rt'], true) && $this->villageId, 404);
+        $this->familyModalLevel = $level;
+        $this->familyModalRegionId = $id;
+        $this->familyModalSearch = '';
+    }
+
+    public function closeRegionFamilies(): void
+    {
+        $this->familyModalLevel = null;
+        $this->familyModalRegionId = null;
+        $this->familyModalSearch = '';
     }
 
     public function openImportModal(): void
@@ -213,7 +236,171 @@ class AdministrativeRegions extends Component
         $rws = $this->villageId ? CommunityUnit::whereHas('hamlet', fn (Builder $q) => $q->where('village_id', $this->villageId))->with('hamlet')->orderBy('number')->get() : collect();
         $rts = $this->villageId ? NeighborhoodUnit::whereHas('hamlet', fn (Builder $q) => $q->where('village_id', $this->villageId))->with(['hamlet', 'communityUnit'])->orderBy('rt')->get() : collect();
 
-        return view('livewire.administrative-regions', ['table' => $table, 'detail' => $this->detailUid && ! in_array($this->tab, ['summary', 'map'], true) ? $this->baseQuery()->where('uid', $this->detailUid)->firstOrFail() : null, 'hamlets' => $hamlets, 'rws' => $rws, 'rts' => $rts, 'areaTypes' => AdministrativeAddressArea::TYPES, 'canManage' => $this->user()->hasPermission('wilayah_administrasi.manage'), 'canViewMap' => $this->user()->hasPermission('gis_wilayah.view'), 'canExport' => $this->user()->hasPermission('wilayah_administrasi.export'), 'printVillageUid' => $this->villageId ? Village::whereKey($this->villageId)->value('uid') : null, 'requiresVillageSelection' => $this->user()->scope_type !== 'village', 'villageOptions' => $this->villageOptions($scope), 'summary' => ['hamlets' => $hamlets->where('is_active', true)->count(), 'rw' => $rws->where('is_active', true)->count(), 'rt' => $rts->where('is_active', true)->count(), 'areas' => $this->villageId ? AdministrativeAddressArea::where('village_id', $this->villageId)->where('is_active', true)->count() : 0]]);
+        return view('livewire.administrative-regions', [
+            'table' => $table,
+            'detail' => $this->detailUid && ! in_array($this->tab, ['summary', 'map'], true) ? $this->baseQuery()->where('uid', $this->detailUid)->firstOrFail() : null,
+            'hamlets' => $hamlets,
+            'rws' => $rws,
+            'rts' => $rts,
+            'areaTypes' => AdministrativeAddressArea::TYPES,
+            'canManage' => $this->user()->hasPermission('wilayah_administrasi.manage'),
+            'canViewMap' => $this->user()->hasPermission('gis_wilayah.view'),
+            'canExport' => $this->user()->hasPermission('wilayah_administrasi.export'),
+            'printVillageUid' => $this->villageId ? Village::whereKey($this->villageId)->value('uid') : null,
+            'requiresVillageSelection' => $this->user()->scope_type !== 'village',
+            'villageOptions' => $this->villageOptions($scope),
+            'summary' => [
+                'hamlets' => $hamlets->where('is_active', true)->count(),
+                'rw' => $rws->where('is_active', true)->count(),
+                'rt' => $rts->where('is_active', true)->count(),
+            ],
+            'distribution' => $this->tab === 'summary' ? $this->populationDistribution($hamlets, $rws, $rts) : null,
+            'familyModal' => $this->regionFamiliesModalData(),
+        ]);
+    }
+
+    private function populationDistribution($hamlets, $rws, $rts): array
+    {
+        if (! $this->villageId) {
+            return ['total_residents' => 0, 'total_families' => 0, 'hamlets' => []];
+        }
+
+        $residentBase = Resident::query()
+            ->where('village_id', $this->villageId)
+            ->where('life_status', 'ALIVE')
+            ->where(function (Builder $query): void {
+                $query->whereNull('resident_status')->orWhere('resident_status', '!=', 'MOVED');
+            });
+
+        $totalResidents = (clone $residentBase)->count();
+        $totalFamilies = (clone $residentBase)->whereNotNull('family_card_number')->distinct('family_card_number')->count('family_card_number');
+
+        $hamletStats = (clone $residentBase)
+            ->whereNotNull('hamlet_id')
+            ->selectRaw("hamlet_id, COUNT(*) as residents, SUM(CASE WHEN gender = 'MALE' THEN 1 ELSE 0 END) as male, SUM(CASE WHEN gender = 'FEMALE' THEN 1 ELSE 0 END) as female, COUNT(DISTINCT family_card_number) as families")
+            ->groupBy('hamlet_id')
+            ->get()
+            ->keyBy('hamlet_id');
+
+        $rtStats = (clone $residentBase)
+            ->whereNotNull('neighborhood_unit_id')
+            ->selectRaw("neighborhood_unit_id, COUNT(*) as residents, SUM(CASE WHEN gender = 'MALE' THEN 1 ELSE 0 END) as male, SUM(CASE WHEN gender = 'FEMALE' THEN 1 ELSE 0 END) as female, COUNT(DISTINCT family_card_number) as families")
+            ->groupBy('neighborhood_unit_id')
+            ->get()
+            ->keyBy('neighborhood_unit_id');
+
+        $rwsByHamlet = $rws->groupBy('hamlet_id');
+        $rtsByRw = $rts->groupBy('community_unit_id');
+
+        $hamletRows = $hamlets->map(function ($hamlet) use ($hamletStats, $rtStats, $rwsByHamlet, $rtsByRw): array {
+            $hStat = $hamletStats->get($hamlet->id);
+            $rwList = $rwsByHamlet->get($hamlet->id, collect());
+
+            $rtItems = collect();
+            foreach ($rwList as $rw) {
+                foreach ($rtsByRw->get($rw->id, collect()) as $rt) {
+                    $rStat = $rtStats->get($rt->id);
+                    $rtItems->push([
+                        'id' => $rt->id,
+                        'rt' => $rt->rt,
+                        'rw_number' => $rw->number,
+                        'residents' => (int) ($rStat?->residents ?? 0),
+                        'male' => (int) ($rStat?->male ?? 0),
+                        'female' => (int) ($rStat?->female ?? 0),
+                        'families' => (int) ($rStat?->families ?? 0),
+                        'is_active' => $rt->is_active,
+                    ]);
+                }
+            }
+
+            return [
+                'id' => $hamlet->id,
+                'name' => $hamlet->name,
+                'is_active' => $hamlet->is_active,
+                'residents' => (int) ($hStat?->residents ?? 0),
+                'male' => (int) ($hStat?->male ?? 0),
+                'female' => (int) ($hStat?->female ?? 0),
+                'families' => (int) ($hStat?->families ?? 0),
+                'rts' => $rtItems->all(),
+            ];
+        })->all();
+
+        return [
+            'total_residents' => $totalResidents,
+            'total_families' => $totalFamilies,
+            'hamlets' => $hamletRows,
+        ];
+    }
+
+    private function regionFamiliesModalData(): ?array
+    {
+        if (! $this->villageId || ! $this->familyModalLevel || ! $this->familyModalRegionId) {
+            return null;
+        }
+
+        $title = 'Daftar Kepala Keluarga';
+        $subtitle = '';
+        $rtIds = [];
+
+        if ($this->familyModalLevel === 'hamlet') {
+            $hamlet = Hamlet::where('village_id', $this->villageId)->findOrFail($this->familyModalRegionId);
+            $title = $hamlet->name;
+            $subtitle = 'Sebaran KK & Penduduk per Dusun';
+        } elseif ($this->familyModalLevel === 'rt') {
+            $rt = NeighborhoodUnit::whereHas('hamlet', fn (Builder $q) => $q->where('village_id', $this->villageId))
+                ->with(['hamlet', 'communityUnit'])
+                ->findOrFail($this->familyModalRegionId);
+            $title = ($rt->hamlet?->name ?? 'Dusun').' · RW '.($rt->communityUnit?->number ?? $rt->rw).' / RT '.$rt->rt;
+            $subtitle = 'Sebaran KK & Penduduk per RT';
+        } else {
+            $rw = CommunityUnit::whereHas('hamlet', fn (Builder $q) => $q->where('village_id', $this->villageId))
+                ->with(['hamlet', 'neighborhoodUnits'])
+                ->findOrFail($this->familyModalRegionId);
+            $rtIds = $rw->neighborhoodUnits->pluck('id')->all();
+            $title = ($rw->hamlet?->name ?? 'Dusun').' · RW '.$rw->number;
+            $subtitle = 'Sebaran KK & Penduduk per RW';
+        }
+
+        $term = trim($this->familyModalSearch);
+
+        $families = FamilyCard::query()
+            ->where('village_id', $this->villageId)
+            ->with([
+                'head',
+                'members' => fn ($q) => $q->where('life_status', 'ALIVE')
+                    ->where(fn ($sub) => $sub->whereNull('resident_status')->orWhere('resident_status', '!=', 'MOVED'))
+                    ->orderByRaw("CASE family_relationship WHEN 'HEAD' THEN 0 WHEN 'HUSBAND' THEN 1 WHEN 'WIFE' THEN 2 WHEN 'CHILD' THEN 3 ELSE 4 END")
+                    ->orderBy('birth_date'),
+            ])
+            ->where(function (Builder $query) use ($rtIds): void {
+                if ($this->familyModalLevel === 'hamlet') {
+                    $query->where('hamlet_id', $this->familyModalRegionId)
+                        ->orWhereHas('members', fn (Builder $m) => $m->where('hamlet_id', $this->familyModalRegionId)->where('life_status', 'ALIVE'));
+                } elseif ($this->familyModalLevel === 'rt') {
+                    $query->where('neighborhood_unit_id', $this->familyModalRegionId)
+                        ->orWhereHas('members', fn (Builder $m) => $m->where('neighborhood_unit_id', $this->familyModalRegionId)->where('life_status', 'ALIVE'));
+                } else {
+                    $query->whereIn('neighborhood_unit_id', $rtIds ?: [-1])
+                        ->orWhereHas('members', fn (Builder $m) => $m->whereIn('neighborhood_unit_id', $rtIds ?: [-1])->where('life_status', 'ALIVE'));
+                }
+            })
+            ->when($term !== '', function (Builder $query) use ($term): void {
+                $query->where(fn (Builder $nested) => $nested
+                    ->where('number', 'like', '%'.$term.'%')
+                    ->orWhere('address', 'like', '%'.$term.'%')
+                    ->orWhereHas('head', fn (Builder $h) => $h->where('full_name', 'like', '%'.$term.'%'))
+                    ->orWhereHas('members', fn (Builder $m) => $m->where('full_name', 'like', '%'.$term.'%')));
+            })
+            ->orderBy('number')
+            ->get();
+
+        return [
+            'title' => $title,
+            'subtitle' => $subtitle,
+            'families' => $families,
+            'total_families' => $families->count(),
+            'total_members' => $families->sum(fn ($f) => $f->members->count()),
+        ];
     }
 
     private function villageOptions(AdministrationScope $scope): array

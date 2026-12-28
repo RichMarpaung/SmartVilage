@@ -130,6 +130,17 @@ class UmkmWorkspace extends Component
         $this->page = 1;
     }
 
+    public function switchSection(string $section): void
+    {
+        abort_unless(in_array($section, ['umkm_businesses', 'umkm_legalities', 'umkm_products'], true), 404);
+        $this->section = $section;
+        $this->search = '';
+        $this->statusFilter = '';
+        $this->page = 1;
+        $this->detailUid = null;
+        $this->formOpen = false;
+    }
+
     public function previousPage(): void
     {
         $this->page = max(1, $this->page - 1);
@@ -164,7 +175,7 @@ class UmkmWorkspace extends Component
         $this->form['neighborhood_unit_id'] = null;
     }
 
-    public function openCreate(?string $type = null): void
+    public function openCreate(?string $type = null, ?int $presetBusinessId = null): void
     {
         $this->authorizeAction('umkm.manage');
         $type ??= $this->typeForSection();
@@ -176,7 +187,9 @@ class UmkmWorkspace extends Component
         $this->editingUid = null;
         $this->detailUid = null;
         $this->productPhoto = null;
-        $businessId = $this->businesses()->orderBy('name')->value('id');
+        $businessId = $presetBusinessId
+            ? $this->businesses()->findOrFail($presetBusinessId)->id
+            : $this->businesses()->orderBy('name')->value('id');
         $this->form = match ($type) {
             'business' => [
                 'village_id' => $this->villageId,
@@ -259,10 +272,12 @@ class UmkmWorkspace extends Component
         $this->formOpen = true;
     }
 
-    public function openEdit(string $uid): void
+    public function openEdit(string $uid, ?string $type = null): void
     {
         $this->authorizeAction('umkm.manage');
-        $this->formType = $this->typeForSection();
+        $this->formType = $type && in_array($type, ['business', 'legality', 'product', 'metric', 'training'], true)
+            ? $type
+            : $this->typeForSection();
         if ($this->formType === 'training') {
             abort_if($this->user()->activeRoleCode() === 'pelaku_umkm', 403);
         }
@@ -731,9 +746,9 @@ class UmkmWorkspace extends Component
 
     private function stats(): array
     {
-        if (! $this->villageId || $this->section !== 'umkm_dashboard') {
+        if (! $this->villageId || ! in_array($this->section, ['umkm_dashboard', 'umkm_reports'], true)) {
             return [
-                'owners' => 0, 'businesses' => 0, 'products' => 0, 'turnover' => 0, 'expenses' => 0,
+                'owners' => 0, 'businesses' => 0, 'products' => 0, 'legalities' => 0, 'trainings' => 0, 'turnover' => 0, 'expenses' => 0,
                 'netProfit' => 0, 'employees' => 0, 'upgrades' => 0, 'mappedBusinesses' => 0,
                 'upcomingTrainings' => 0, 'expiringLegalities' => [], 'byScale' => [], 'byCategory' => [],
             ];
@@ -777,6 +792,8 @@ class UmkmWorkspace extends Component
                 'owners' => (clone $approved)->distinct()->count('owner_resident_id'),
                 'businesses' => (clone $approved)->count(),
                 'products' => $this->products()->whereIn('umkm_business_id', clone $ids)->where('is_active', true)->count(),
+                'legalities' => $this->legalities()->where('status', 'VERIFIED')->count(),
+                'trainings' => $this->trainings()->count(),
                 'turnover' => $turnover,
                 'expenses' => $expenses,
                 'netProfit' => $turnover - $expenses,

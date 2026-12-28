@@ -12,14 +12,17 @@ use App\Support\AdministrationScope;
 use App\Support\VillageEducationCatalog;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Url;
 use Livewire\Component;
+use Livewire\WithFileUploads;
 use Livewire\WithPagination;
 
 class VillageEducationManager extends Component
 {
+    use WithFileUploads;
     use WithPagination;
 
     #[Url(as: 'q')]
@@ -60,6 +63,8 @@ class VillageEducationManager extends Component
     public string $memberEmploymentOrStatus = '';
 
     public string $memberPhone = '';
+
+    public $supportingDocument = null;
 
     public string $notice = '';
 
@@ -224,10 +229,10 @@ class VillageEducationManager extends Component
         $studentMembers = $institution->students()->count();
 
         $updates = [];
-        if ($teacherMembers > (int) $institution->teacher_count) {
+        if ($teacherMembers !== (int) $institution->teacher_count) {
             $updates['teacher_count'] = $teacherMembers;
         }
-        if ($studentMembers > (int) $institution->student_count) {
+        if ($studentMembers !== (int) $institution->student_count) {
             $updates['student_count'] = $studentMembers;
         }
         if ($updates !== []) {
@@ -264,8 +269,8 @@ class VillageEducationManager extends Component
             'npsn_or_code' => ['nullable', 'string', 'max:40'],
             'accreditation_status' => ['required', 'string', Rule::in(array_keys(VillageEducationCatalog::ACCREDITATIONS))],
             'ownership' => ['required', 'string', Rule::in(array_keys(VillageEducationCatalog::OWNERSHIPS))],
-            'teacher_count' => ['required', 'integer', 'min:0', 'max:99999'],
-            'student_count' => ['required', 'integer', 'min:0', 'max:999999'],
+            'teacher_count' => ['nullable', 'integer', 'min:0', 'max:99999'],
+            'student_count' => ['nullable', 'integer', 'min:0', 'max:999999'],
             'classroom_count' => ['required', 'integer', 'min:0', 'max:9999'],
             'condition_status' => ['required', 'string', Rule::in(array_keys(VillageEducationCatalog::CONDITIONS))],
             'hamlet_id' => ['nullable', 'integer', 'exists:hamlets,id'],
@@ -292,6 +297,8 @@ class VillageEducationManager extends Component
             abort_unless(Hamlet::where('id', $hamletId)->where('village_id', $villageId)->exists(), 422);
         }
 
+        $record = $editingId ? $this->findScopedRecord($editingId) : null;
+
         $data = [
             'village_id' => $villageId,
             'category' => $validated['category'],
@@ -300,8 +307,8 @@ class VillageEducationManager extends Component
             'npsn_or_code' => trim((string) ($validated['npsn_or_code'] ?? '')) ?: null,
             'accreditation_status' => $validated['accreditation_status'],
             'ownership' => $validated['ownership'],
-            'teacher_count' => (int) $validated['teacher_count'],
-            'student_count' => (int) $validated['student_count'],
+            'teacher_count' => $record ? $record->teachers()->count() : 0,
+            'student_count' => $record ? $record->students()->count() : 0,
             'classroom_count' => (int) $validated['classroom_count'],
             'condition_status' => $validated['condition_status'],
             'hamlet_id' => $hamletId,
@@ -313,8 +320,25 @@ class VillageEducationManager extends Component
             'updated_by' => $user->id,
         ];
 
-        if ($editingId) {
-            $record = $this->findScopedRecord($editingId);
+        if ($this->supportingDocument) {
+            $this->validate([
+                'supportingDocument' => ['file', 'mimes:pdf,jpg,jpeg,png,webp', 'max:5120'],
+            ], [
+                'supportingDocument.mimes' => 'Dokumen pendukung/SK harus berformat PDF, JPG, PNG, atau WEBP.',
+                'supportingDocument.max' => 'Ukuran dokumen pendukung maksimal 5 MB.',
+            ]);
+        }
+
+        if ($this->supportingDocument) {
+            if ($record?->supporting_document_path && Storage::disk('local')->exists($record->supporting_document_path)) {
+                Storage::disk('local')->delete($record->supporting_document_path);
+            }
+            $data['supporting_document_path'] = $this->supportingDocument->store('village-education/'.$villageId, 'local');
+            $data['supporting_document_name'] = $this->supportingDocument->getClientOriginalName();
+            $data['supporting_document_mime'] = $this->supportingDocument->getMimeType() ?: 'application/pdf';
+        }
+
+        if ($record) {
             $record->update($data);
             $this->notice = 'Data lembaga pendidikan berhasil diperbarui.';
         } else {
@@ -323,6 +347,7 @@ class VillageEducationManager extends Component
             $this->notice = 'Data lembaga pendidikan berhasil ditambahkan.';
         }
 
+        $this->supportingDocument = null;
         $this->errorNotice = '';
         $this->flash++;
         $this->dispatch('education-saved');
@@ -440,7 +465,6 @@ class VillageEducationManager extends Component
             ? Hamlet::whereIn('village_id', $dropdownVillageIds)->where('is_active', true)->orderBy('name')->get(['id', 'village_id', 'name'])
             : collect();
 
-<<<<<<< HEAD
         $centerVillage = $activeVillageId
             ? Village::find($activeVillageId, ['id', 'latitude', 'longitude'])
             : ($villages->first()?->id ? Village::find($villages->first()->id, ['id', 'latitude', 'longitude']) : null);
@@ -488,9 +512,8 @@ class VillageEducationManager extends Component
                 }
             }
         }
-=======
+
         $mapVillageId = $activeVillageId ?: ($villages->first()?->id ? (int) $villages->first()->id : null);
->>>>>>> f1e6b785b51cf7ab353959d3c572f79b30eb6ce0
 
         return view('livewire.village-education-manager', [
             'records' => $records,

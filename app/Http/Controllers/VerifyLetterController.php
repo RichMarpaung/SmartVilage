@@ -8,6 +8,7 @@ use App\Models\MovementRegistration;
 use App\Models\OutgoingLetter;
 use App\Models\VillageHeadDecision;
 use App\Models\VillageRegulation;
+use App\Support\PublicServiceCatalog;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\Request;
 
@@ -21,6 +22,9 @@ class VerifyLetterController extends Controller
 
         $type = 'OUTGOING';
         $title = 'Surat Resmi Desa';
+        $letterCode = null;
+        $classificationCode = null;
+        $subjectMatter = null;
         $number = '-';
         $date = null;
         $subject = '-';
@@ -33,25 +37,20 @@ class VerifyLetterController extends Controller
 
         if ($letter) {
             $type = $letter->letter_type;
-            $title = match ($letter->letter_type) {
-                'SKTM' => 'Surat Keterangan Tidak Mampu (SKTM)',
-                'DOMICILE' => 'Surat Keterangan Domisili',
-                'KTP_REQUEST' => 'Surat Pengantar KTP-el',
-                'KK_REQUEST' => 'Surat Pengantar Kartu Keluarga',
-                'BUSINESS' => 'Surat Keterangan Usaha (SKU)',
-                'HEIR' => 'Surat Keterangan Ahli Waris',
-                'MARRIAGE_INTRO' => 'Surat Pengantar Nikah (N1-N4)',
-                default => $letter->subject ?: 'Surat Keluar Resmi Desa',
-            };
+            $catalogItem = PublicServiceCatalog::find((string) $letter->letter_type);
+            $title = $catalogItem['name'] ?? ($letter->subject ?: 'Surat Keluar Resmi Desa');
+            $letterCode = $catalogItem['letter_code'] ?? ($letter->letter_type ?: null);
+            $classificationCode = $letter->classification_code ?: ($catalogItem['classification_code'] ?? null);
+            $subjectMatter = $letter->subject;
             $number = $letter->letter_number ?: 'Draft / Belum Diberi Nomor';
-            $date = $letter->letter_date;
-            $subject = $letter->resident?->name ?? $letter->recipient_name ?? '-';
+            $date = $letter->letter_date ?? $letter->signed_at ?? $letter->created_at;
+            $subject = $letter->resident?->full_name ?? $letter->recipient_name ?? '-';
             $subjectIdentifier = $letter->resident?->nik;
             $village = $letter->village;
             $signerName = $letter->signer?->name ?? 'Kepala Desa';
             $signerPosition = 'Kepala Desa / Pejabat Berwenang';
-            $isSigned = in_array($letter->status, ['SIGNED', 'NUMBERED', 'DISTRIBUTED', 'ARCHIVED'], true);
-            $signedAt = $letter->signed_at;
+            $isSigned = in_array($letter->status, ['APPROVED', 'SIGNED', 'NUMBERED', 'DISTRIBUTED', 'ARCHIVED'], true);
+            $signedAt = $letter->signed_at ?? $letter->approved_at;
         } else {
             // Check birth
             $birth = BirthRegistration::with(['familyCard.village.district.regency', 'childResident', 'submitter'])
@@ -61,6 +60,8 @@ class VerifyLetterController extends Controller
             if ($birth) {
                 $type = 'BIRTH';
                 $title = 'Surat Keterangan Kelahiran';
+                $letterCode = 'SKL';
+                $classificationCode = '474.1';
                 $number = $birth->letter_number ?: $birth->registration_number;
                 $date = $birth->approved_at ?? $birth->created_at;
                 $subject = $birth->child_name;
@@ -78,9 +79,11 @@ class VerifyLetterController extends Controller
                 if ($death) {
                     $type = 'DEATH';
                     $title = 'Surat Keterangan Kematian';
+                    $letterCode = 'SKM';
+                    $classificationCode = '474.3';
                     $number = $death->letter_number ?: $death->registration_number;
                     $date = $death->approved_at ?? $death->created_at;
-                    $subject = $death->resident?->name ?? '-';
+                    $subject = $death->resident?->full_name ?? '-';
                     $subjectIdentifier = $death->resident?->nik;
                     $village = $death->resident?->village;
                     $signerName = 'Kepala Desa';
@@ -96,6 +99,8 @@ class VerifyLetterController extends Controller
                     if ($move) {
                         $type = 'MOVEMENT';
                         $title = $move->movement_type === 'ARRIVAL' ? 'Surat Keterangan Penduduk Datang' : 'Surat Keterangan Pindah Penduduk';
+                        $letterCode = 'SKPWNI';
+                        $classificationCode = '475';
                         $number = $move->letter_number ?: $move->registration_number;
                         $date = $move->approved_at ?? $move->movement_date;
                         $subject = $move->full_name;
@@ -153,6 +158,9 @@ class VerifyLetterController extends Controller
         return view('pages.verify-letter', [
             'uid' => $uid,
             'title' => $title,
+            'letterCode' => $letterCode,
+            'classificationCode' => $classificationCode,
+            'subjectMatter' => $subjectMatter,
             'number' => $number,
             'date' => $date,
             'subject' => $subject,

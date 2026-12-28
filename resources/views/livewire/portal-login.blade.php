@@ -130,7 +130,7 @@
                 <p class="mt-1 text-sm leading-5 text-stone-500">Satu akun untuk semua layanan — sistem otomatis mengenali peran Anda.</p>
             </div>
 
-            <form method="POST" action="{{ route('login.submit') }}" wire:submit="authenticate" x-data="{ login: @js($login), password: @js($password), showPassword: false }" class="relative mx-auto mt-5 w-full max-w-sm space-y-3">
+            <form method="POST" action="{{ route('login.submit') }}" wire:submit="authenticate" x-data="{ login: @js($login), password: @js($password), captcha: @js($captcha), showPassword: false }" x-on:captcha-refreshed.window="captcha = ''" class="relative mx-auto mt-5 w-full max-w-sm space-y-3">
                 @csrf
 
                 <label class="block">
@@ -162,6 +162,34 @@
                     @error('password') <span class="mt-1 block text-sm text-rose-600">{{ $message }}</span> @enderror
                 </label>
 
+                <div class="block">
+                    <span class="mb-1.5 block text-sm font-semibold text-stone-700">Kode Keamanan (Captcha)</span>
+                    <div class="flex items-center gap-2">
+                        <div class="flex h-11 w-32 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-stone-200 bg-[#f5f8f4] px-1.5">
+                            @if ($captchaImage !== '')
+                                <img src="{{ $captchaImage }}" alt="Kode captcha login" class="h-10 w-full select-none object-contain">
+                            @endif
+                        </div>
+                        <button type="button"
+                                wire:click="refreshCaptcha"
+                                wire:loading.attr="disabled"
+                                wire:target="refreshCaptcha"
+                                aria-label="Muat ulang captcha"
+                                title="Muat ulang captcha"
+                                class="grid h-11 w-10 shrink-0 cursor-pointer place-items-center rounded-2xl border border-stone-200 bg-stone-50/80 text-stone-600 transition hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-700 focus:outline-none focus:ring-4 focus:ring-emerald-100">
+                            <x-icon name="refresh" class="h-4 w-4" wire:loading.class="animate-spin" wire:target="refreshCaptcha" />
+                        </button>
+                        <label class="group relative min-w-0 flex-1">
+                            <span class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-stone-400 transition-colors duration-300 group-focus-within:text-emerald-600">
+                                <x-icon name="shield" class="h-4 w-4" />
+                            </span>
+                            <input wire:model="captcha" x-model="captcha" name="captcha" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" required placeholder="Kode captcha"
+                                   class="h-11 w-full rounded-2xl border border-stone-200 bg-stone-50/80 py-2 pl-9 pr-3 text-sm font-semibold uppercase tracking-[0.16em] text-stone-900 outline-none transition placeholder:font-normal placeholder:normal-case placeholder:tracking-normal placeholder:text-stone-400 hover:border-stone-300 focus:border-emerald-400 focus:bg-white focus:ring-4 focus:ring-emerald-100">
+                        </label>
+                    </div>
+                    @error('captcha') <span class="mt-1 block text-sm text-rose-600">{{ $message }}</span> @enderror
+                </div>
+
                 <label class="flex w-fit cursor-pointer items-center gap-2.5 text-sm text-stone-600">
                     <input wire:model="remember" name="remember" type="checkbox" value="1" class="peer sr-only">
                     <span class="grid h-5 w-5 place-items-center rounded-md border border-stone-300 bg-white transition peer-checked:border-emerald-600 peer-checked:bg-emerald-600 peer-checked:[&_svg]:opacity-100 peer-focus-visible:ring-2 peer-focus-visible:ring-emerald-300 peer-focus-visible:ring-offset-1">
@@ -171,12 +199,12 @@
                 </label>
 
                 @php
-                    $loginIncomplete = trim($login) === '' || mb_strlen(trim($login)) < 3 || trim($password) === '';
+                    $loginIncomplete = trim($login) === '' || mb_strlen(trim($login)) < 3 || trim($password) === '' || trim($captcha) === '';
                 @endphp
 
                 <button type="submit"
-                        x-bind:disabled="login.trim().length < 3 || password.trim().length === 0"
-                        x-bind:class="login.trim().length < 3 || password.trim().length === 0 ? 'cursor-not-allowed bg-white/55 text-stone-400 ring-1 ring-inset ring-stone-200 shadow-none' : 'cursor-pointer bg-gradient-to-br from-emerald-500 to-emerald-600 text-white shadow-lg shadow-emerald-600/30 hover:-translate-y-0.5 hover:shadow-emerald-600/50 hover:brightness-105'"
+                        x-bind:disabled="login.trim().length < 3 || password.trim().length === 0 || captcha.trim().length === 0"
+                        x-bind:class="login.trim().length < 3 || password.trim().length === 0 || captcha.trim().length === 0 ? 'cursor-not-allowed bg-white/55 text-stone-400 ring-1 ring-inset ring-stone-200 shadow-none' : 'cursor-pointer bg-gradient-to-br from-emerald-500 to-emerald-600 text-white shadow-lg shadow-emerald-600/30 hover:-translate-y-0.5 hover:shadow-emerald-600/50 hover:brightness-105'"
                         wire:loading.attr="disabled"
                         wire:target="authenticate"
                         @disabled($loginIncomplete)

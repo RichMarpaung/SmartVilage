@@ -191,6 +191,84 @@ class VillageTaxRegistryTest extends TestCase
         return [$object, $resident];
     }
 
+    public function test_taxpayer_status_toggle_tax_value_and_pbb_desa_type_are_supported(): void
+    {
+        $operator = $this->activate('operator_desa');
+        $resident = Resident::query()->where('village_id', $operator->scope_id)->firstOrFail();
+        $taxpayer = app(ManageVillageTaxRegistry::class)->createTaxpayer($operator, [
+            'village_id' => $operator->scope_id, 'type' => 'RESIDENT', 'source_id' => $resident->id,
+        ]);
+
+        Livewire::test(VillageTaxWorkspace::class)
+            ->call('showSection', 'taxpayers')
+            ->assertSee('Draf')
+            ->call('setTaxpayerStatus', $taxpayer->uid, 'VERIFIED')
+            ->assertSee('Terverifikasi')
+            ->call('setTaxpayerStatus', $taxpayer->uid, 'INACTIVE')
+            ->assertSee('Tidak aktif')
+            ->call('setTaxpayerStatus', $taxpayer->uid, 'VERIFIED');
+
+        $classification = VillageTaxObjectClassification::query()->where('code', 'LAND_BUILDING')->firstOrFail();
+        $object = app(ManageVillageTaxRegistry::class)->createObject($operator, [
+            'village_id' => $operator->scope_id, 'classification_id' => $classification->id, 'taxpayer_id' => $taxpayer->id,
+            'ownership_role' => 'OWNER', 'object_number' => 'PBB-001', 'name' => 'Tanah Rumah', 'tax_value' => 175000,
+        ]);
+
+        Livewire::test(VillageTaxWorkspace::class)
+            ->call('showSection', 'objects')
+            ->assertSee('Rp 175.000')
+            ->call('openTaxValueForm', $object->uid)
+            ->set('taxValueInput', '250000')
+            ->call('saveTaxValue')
+            ->assertSee('Rp 250.000');
+
+        $pbbDesa = \App\Models\VillageRevenueType::query()->where('code', 'PBB_DESA')->firstOrFail();
+
+        Livewire::test(\App\Livewire\VillageRevenues::class)
+            ->call('openBillForm')
+            ->assertSee('PBB Desa');
+
+        $card = \App\Models\FamilyCard::query()->where('village_id', $operator->scope_id)->firstOrFail();
+        $bill = app(\App\Actions\ManageVillageRevenue::class)->createBill($operator, [
+            'revenue_type_id' => $pbbDesa->id,
+            'subject_type' => 'FAMILY',
+            'subject_id' => $card->id,
+            'object_number' => 'NOP-PBB-001',
+            'tax_year' => 2026,
+            'amount_due' => 250000,
+            'due_date' => '2026-12-31',
+        ]);
+
+        Livewire::test(\App\Livewire\VillageRevenues::class)
+            ->assertSee('Bayar')
+            ->call('payBill', $bill->uid)
+            ->assertSet('paymentFormOpen', true)
+            ->set('payment.amount', '250000')
+            ->call('savePayment')
+            ->assertSee('Lunas');
+    }
+
+    public function test_workspace_exposes_revenue_types_tab_and_renders_single_hero_for_obligations(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+        $this->activate('operator_desa');
+
+        Livewire::test(VillageTaxWorkspace::class)
+            ->assertSee('Jenis Pungutan')
+            ->call('showSection', 'types')
+            ->assertSee('Tambah Jenis Lokal')
+            ->call('showSection', 'obligations')
+            ->assertSee('Kewajiban & Pembayaran')
+            ->assertSee('Buat Tagihan')
+            ->assertViewHas('section', 'obligations');
+
+        $html = Livewire::test(VillageTaxWorkspace::class)
+            ->call('showSection', 'obligations')
+            ->html();
+
+        $this->assertSame(1, substr_count($html, 'Catatan Internal Desa'));
+    }
+
     private function activate(string $username): User
     {
         $user = User::query()->where('username', $username)->firstOrFail();

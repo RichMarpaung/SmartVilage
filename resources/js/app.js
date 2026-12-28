@@ -2,8 +2,10 @@ import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import 'leaflet-draw';
 import 'leaflet-draw/dist/leaflet.draw.css';
+import jsQR from 'jsqr';
 
 window.L = L;
+window.jsQR = jsQR;
 
 // Pertahankan posisi scroll sidebar saat berpindah halaman lewat Livewire.navigate maupun reload biasa
 const restoreSidebarScroll = () => {

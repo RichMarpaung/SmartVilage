@@ -98,6 +98,11 @@ class PermissionCatalog
                 'description' => 'Buku register Peraturan Desa, Peraturan Bersama Kepala Desa, dan Peraturan Kepala Desa sesuai Permendagri 47 Tahun 2016.',
                 'actions' => ['view', 'manage'],
             ],
+            'jdih' => [
+                'label' => 'Jaringan Dokumentasi & Informasi Hukum (JDIH)',
+                'description' => 'Katalog produk hukum, metadata JDIH, dan dokumen peraturan desa.',
+                'actions' => ['view', 'manage'],
+            ],
             'keputusan_kepala_desa' => [
                 'label' => 'Keputusan Kepala Desa',
                 'description' => 'Buku register Keputusan Kepala Desa sesuai Permendagri 47 Tahun 2016.',
@@ -201,6 +206,26 @@ class PermissionCatalog
             'gis_wilayah' => [
                 'label' => 'Wilayah & Peta Desa',
                 'description' => 'Pemetaan manual batas Desa, Dusun, dan RT/RW menggunakan GIS berbasis Leaflet.',
+                'actions' => ['view', 'manage'],
+            ],
+            'prasarana_sarana' => [
+                'label' => 'Prasarana & Sarana',
+                'description' => 'Pendataan prasarana transportasi, energi/air/kebersihan, pemerintahan, peribadatan, dan olahraga.',
+                'actions' => ['view', 'manage'],
+            ],
+            'lembaga_pendidikan' => [
+                'label' => 'Sarana & Lembaga Pendidikan',
+                'description' => 'Pendataan sekolah, guru, murid, lembaga keagamaan, dan kursus di desa.',
+                'actions' => ['view', 'manage'],
+            ],
+            'anak_tidak_sekolah' => [
+                'label' => 'Anak Tidak Sekolah',
+                'description' => 'Pendataan dan pemantauan anak usia sekolah yang belum atau putus sekolah.',
+                'actions' => ['view', 'manage'],
+            ],
+            'politik_adat' => [
+                'label' => 'Politik, Adat & Kemasyarakatan',
+                'description' => 'Pendataan partai politik, pemangku adat, ketenteraman, dan partisipasi masyarakat.',
                 'actions' => ['view', 'manage'],
             ],
             'surat_masuk' => [
@@ -432,6 +457,10 @@ class PermissionCatalog
             'agenda_desa.manage' => ['administrasi_desa.view', 'agenda_desa.view'],
             'agenda_desa.manage_district' => ['administrasi_desa.view', 'agenda_desa.view'],
             'agenda_desa.manage_regency' => ['administrasi_desa.view', 'agenda_desa.view'],
+            'prasarana_sarana.manage' => ['prasarana_sarana.view'],
+            'lembaga_pendidikan.manage' => ['lembaga_pendidikan.view'],
+            'anak_tidak_sekolah.manage' => ['anak_tidak_sekolah.view'],
+            'politik_adat.manage' => ['politik_adat.view'],
         ];
 
         foreach (self::modules()['stunting']['actions'] as $action) {

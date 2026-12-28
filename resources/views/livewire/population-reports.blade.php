@@ -82,11 +82,11 @@
         </div>
 
         <div class="overflow-x-auto">
-            <table class="min-w-[72rem] w-full">
+            <table class="w-full table-auto">
                 <thead>
                     <tr class="border-y border-stone-100 bg-white text-left">
                         @foreach($headers as $header)
-                            <th class="whitespace-nowrap px-5 py-3.5 text-xs font-bold uppercase tracking-[0.08em] text-stone-500">{{ $header }}</th>
+                            <th class="px-3 py-3 text-xs font-bold uppercase tracking-[0.08em] text-stone-500">{{ $header }}</th>
                         @endforeach
                     </tr>
                 </thead>
@@ -94,7 +94,7 @@
                     @forelse($table['rows'] as $row)
                         <tr class="border-b border-stone-100 transition hover:bg-emerald-50/40">
                             @foreach($row as $cell)
-                                <td class="whitespace-nowrap px-5 py-4 text-sm text-stone-700">{{ $cell === null || $cell === '' ? '-' : $cell }}</td>
+                                <td class="px-3 py-3 text-sm text-stone-700">{{ $cell === null || $cell === '' ? '-' : $cell }}</td>
                             @endforeach
                         </tr>
                     @empty

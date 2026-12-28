@@ -210,4 +210,67 @@ class TourismMvpTest extends TestCase
         $this->get(route('tourism.public-media.show', $privMedia->uid))
             ->assertNotFound();
     }
+
+    public function test_can_upload_destination_cover_photo_and_facilities_with_documentation(): void
+    {
+        Storage::fake('local');
+
+        $cover = UploadedFile::fake()->image('sampul-air-terjun.jpg', 1200, 800);
+
+        Livewire::test(TourismWorkspace::class, ['section' => 'tourism_destinations'])
+            ->call('openCreate')
+            ->set('form.tourism_category_id', TourismCategory::first()->id)
+            ->set('form.code', 'DST-COV')
+            ->set('form.name', 'Air Terjun Sampul')
+            ->set('form.address', 'Dusun Sampul')
+            ->set('form.latitude', -5.2)
+            ->set('form.longitude', 119.5)
+            ->set('form.facilities', ['HOTEL', 'PARKING'])
+            ->set('coverPhoto', $cover)
+            ->call('save')
+            ->assertHasNoErrors();
+
+        $destination = TourismDestination::query()->where('code', 'DST-COV')->firstOrFail();
+        $this->assertNotNull($destination->cover_photo_path);
+        Storage::disk('local')->assertExists($destination->cover_photo_path);
+
+        $this->get(route('tourism.cover.show', $destination->uid))
+            ->assertOk();
+
+        $facilityDoc = UploadedFile::fake()->image('hotel-tobadak.jpg', 800, 600);
+
+        Livewire::test(TourismWorkspace::class, ['section' => 'tourism_destinations'])
+            ->call('openDetail', $destination->uid)
+            ->assertSee(route('tourism.cover.show', $destination->uid))
+            ->call('openCreateFacility')
+            ->set('facilityCategory', 'HOTEL')
+            ->set('facilityName', 'Hotel Melati Tobadak')
+            ->set('facilityDistance', '500 m dari lokasi')
+            ->set('facilityDescription', 'Tersedia 15 kamar dan area parkir luas.')
+            ->set('facilityDocument', $facilityDoc)
+            ->call('saveFacility')
+            ->assertHasNoErrors()
+            ->assertSee('Hotel Melati Tobadak')
+            ->assertSee('500 m dari lokasi');
+
+        $facility = \App\Models\TourismFacility::query()
+            ->where('tourism_destination_id', $destination->id)
+            ->firstOrFail();
+        $this->assertNotNull($facility->document_path);
+        Storage::disk('local')->assertExists($facility->document_path);
+
+        $this->get(route('tourism.facility-document.show', $facility->uid))
+            ->assertOk();
+
+        // Ganti sampul langsung lewat modal Unggah / Ganti Sampul
+        $newCover = UploadedFile::fake()->image('sampul-baru.jpg', 1200, 800);
+        Livewire::test(TourismWorkspace::class, ['section' => 'tourism_destinations'])
+            ->call('openDetail', $destination->uid)
+            ->call('openCoverModal')
+            ->assertSet('coverModalOpen', true)
+            ->set('coverPhoto', $newCover)
+            ->call('saveCoverPhoto')
+            ->assertHasNoErrors()
+            ->assertSet('coverModalOpen', false);
+    }
 }

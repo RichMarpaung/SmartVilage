@@ -22,6 +22,9 @@
     $latestExternalVerification = $resident?->externalVerifications?->first();
     $labels = $labels ?? \App\Support\PopulationData::LABELS;
     $familyCardUrl = $resident?->family_card_number ? route('dashboard', ['page' => 'population_family_cards', 'family-search' => $resident->family_card_number]) : null;
+    $decileRecords = $resident?->familyCard?->decileRecords ?? collect();
+    $verifiedDecile = $decileRecords->firstWhere('status', 'VERIFIED');
+    $pendingDecile = ! $verifiedDecile ? $decileRecords->firstWhere('status', 'PENDING') : null;
 @endphp
 
 @if($resident)
@@ -48,6 +51,9 @@
                             <x-icon name="shield" class="h-4 w-4" /> Catat Verifikasi Dukcapil
                         </x-button>
                     @endif
+                    <x-button variant="secondary" size="sm" :href="route('residents.print-profile', $resident->uid)" target="_blank">
+                        <x-icon name="file" class="h-4 w-4" /> Cetak Informasi (PDF)
+                    </x-button>
                     @if(($canUpdate ?? false) && ! $resident->trashed())
                         <x-button variant="primary" size="sm" wire:click="openEdit('{{ $resident->uid }}')">
                             <x-icon name="pencil" class="h-4 w-4" /> Edit Data
@@ -122,8 +128,12 @@
                         </div>
                         <p class="mt-1.5 text-sm text-emerald-50/80">
                             {{ $genderLabels[$resident->gender] ?? '—' }}{{ $age !== null ? ' · '.$age.' tahun' : '' }} · {{ $resident->occupation ?: 'Pekerjaan belum diisi' }}
-                            @if($resident->monthly_income)
-                                <span class="font-semibold text-amber-200"> · Rp {{ number_format($resident->monthly_income, 0, ',', '.') }}/bln</span>
+                            @if($verifiedDecile)
+                                <span class="font-semibold text-amber-200"> · {{ $verifiedDecile->value_type === 'DECILE' ? 'Desil '.$verifiedDecile->decile : 'Desil: Di Luar Cakupan' }}</span>
+                            @elseif($pendingDecile)
+                                <span class="font-semibold text-amber-200/90"> · {{ $pendingDecile->value_type === 'DECILE' ? 'Desil '.$pendingDecile->decile : 'Di Luar Cakupan' }} (Menunggu Verifikasi)</span>
+                            @else
+                                <span class="text-emerald-100/70"> · Desil Belum Tercatat</span>
                             @endif
                         </p>
                         @if($isHome ?? false)

@@ -16,6 +16,99 @@ class PublicServiceCatalog
     ];
 
     /**
+     * Pemetaan kode jenis surat (singkatan resmi) dan kode klasifikasi arsip
+     * berdasarkan Permendagri Nomor 83 Tahun 2022.
+     *
+     * @var array<string, array{0: string, 1: string}>
+     */
+    private const LETTER_CODE_META = [
+        'DOMICILE' => ['SKD', '400.12.2.1'],
+        'SKTM' => ['SKTM', '400.9.10.2'],
+        'BUSINESS' => ['SKU', '500.3.3.1'],
+        'INCOME' => ['SKPH', '400.9.10.2'],
+        'UNMARRIED' => ['SKBM', '400.12.3.2'],
+        'DEATH_CERT' => ['SKK', '400.12.3.1'],
+        'HEIR' => ['SKAW', '100.3.11.1'],
+        'LOSS' => ['SKKH', '300.1.2.1'],
+        'LAND' => ['SKT', '500.17.1.1'],
+        'BIRTH_CERT_LETTER' => ['SKL-D', '400.12.3.1'],
+        'DIFF_NAME' => ['SKBN', '400.12.2.1'],
+        'SAME_PERSON' => ['SKSO', '400.12.2.1'],
+        'WIDOW_WIDOWER' => ['SKDJ', '400.12.3.2'],
+        'ORG_DOMICILE' => ['SKDU', '500.3.3.1'],
+        'TEMP_RESIDENT' => ['SKPS', '400.12.2.1'],
+        'HOUSE_OWNERSHIP' => ['SKKR', '600.2.1.1'],
+        'VEHICLE_OWNERSHIP' => ['SKKK', '500.11.1.1'],
+        'LAND_APPRAISAL' => ['SKHT', '500.17.1.1'],
+        'PBB_PAID' => ['SKLP', '900.1.13.1'],
+        'PARENT_INCOME' => ['SKPO', '400.9.10.2'],
+        'ORPHAN_CERT' => ['SKYP', '400.9.10.1'],
+        'DISABILITY_CERT' => ['SKDIS', '400.9.9.1'],
+        'BURIAL_CERT' => ['SKPM', '400.11.1.1'],
+        'TRAVEL_CERT' => ['SKJ', '400.12.2.1'],
+        'MARRIAGE_VISITOR' => ['SKNN', '400.12.3.2'],
+        'MARRIED_CERT' => ['SKSM', '400.12.3.2'],
+        'DIVORCE_CERT' => ['SKCH', '400.12.3.2'],
+        'SKPD_CERT' => ['SKPD', '400.12.2.1'],
+        'TEMP_KTP_CERT' => ['SKPKTP', '400.12.2.1'],
+        'NO_HOUSE_CERT' => ['SKBMR', '600.2.1.1'],
+        'UNEMPLOYED_CERT' => ['SKBB', '500.15.1.1'],
+        'GUARDIANSHIP_CERT' => ['SKPA', '400.2.1.1'],
+        'GOOD_CONDUCT_CERT' => ['SKBBD', '300.1.2.1'],
+        'LAND_HISTORY_CERT' => ['SKRT', '500.17.1.1'],
+        'NO_ASSISTANCE_CERT' => ['SKTMB', '400.9.10.2'],
+        'DISASTER_CERT' => ['SKBMU', '300.2.1.1'],
+        'IRREGULAR_INCOME_CERT' => ['SKPTT', '400.9.10.2'],
+        'REVOCATION_CERT' => ['SKPB', '000.1.2'],
+        'KTP_REQUEST' => ['SP-KTP', '400.12.2.1'],
+        'SKCK' => ['SP-SKCK', '300.1.2.1'],
+        'MOVEMENT_REQ' => ['SP-PD', '400.12.2.1'],
+        'MARRIAGE_INTRO' => ['SP-NKH', '400.12.3.2'],
+        'INTRO_LIVESTOCK_GOODS' => ['SP-TRK', '500.7.2.1'],
+        'INTRO_KK_KIA' => ['SP-KK', '400.12.2.1'],
+        'INTRO_CIVIL_ACT' => ['SP-AKT', '400.12.3.1'],
+        'INTRO_CROWD_PERMIT' => ['SP-IZN', '300.1.2.1'],
+        'INTRO_PASSPORT_PMI' => ['SP-PMI', '500.15.6.1'],
+        'INTRO_PBG_IMB' => ['SP-PBG', '600.1.15.2'],
+        'INTRO_PBB_SHM_MUTATION' => ['SP-PBB', '900.1.13.1'],
+        'INTRO_BPJS_KIS' => ['SP-BPJS', '400.7.2.1'],
+        'INTRO_KUR_BANK' => ['SP-KUR', '500.3.3.1'],
+        'INTRO_PLN_PDAM' => ['SP-PLN', '600.1.15.2'],
+        'INTRO_SUBDISTRICT_REPORT' => ['SP-KEC', '400.10.2.2'],
+        'NIKAH_N1' => ['N1', '400.12.3.2'],
+        'NIKAH_N2' => ['N2', '400.12.3.2'],
+        'NIKAH_N3' => ['N3', '400.12.3.2'],
+        'NIKAH_N4' => ['N4', '400.12.3.2'],
+        'NIKAH_N5' => ['N5', '400.12.3.2'],
+        'NIKAH_N6' => ['N6', '400.12.3.1'],
+        'STMT_DOMICILE' => ['SPN-DOM', '400.12.2.1'],
+        'STMT_UNMARRIED' => ['SPN-BM', '400.12.3.2'],
+        'STMT_POOR' => ['SPN-TM', '400.9.10.2'],
+        'STMT_HEIR' => ['SPN-AW', '100.3.11.1'],
+        'STMT_RESPONSIBLE' => ['SPN-TJ', '000.1.2'],
+        'STMT_COMMITMENT' => ['SPN-KSG', '000.1.2'],
+        'STMT_LAND_POSSESSION' => ['SPN-TNH', '500.17.1.1'],
+        'STMT_MATTER' => ['SPN-PRH', '500.17.1.1'],
+        'STMT_NO_DISPUTE' => ['SPN-TS', '500.17.1.1'],
+        'STMT_NEIGHBOR_CONSENT' => ['SPN-PTG', '500.17.1.1'],
+        'STMT_GRANT' => ['SPN-HBH', '500.17.1.1'],
+        'STMT_FAMILY_CONSENT' => ['SPN-KLG', '000.1.2'],
+        'POWER_ATT_LAND' => ['SKU-TNH', '500.17.1.1'],
+        'POWER_ATT_HEIR' => ['SKU-AW', '100.3.11.1'],
+        'POWER_ATT_DOCS' => ['SKU-DOK', '000.1.2'],
+        'POWER_ATT_GENERAL' => ['SKU-UM', '000.1.2'],
+        'REC_PROPOSAL' => ['SRK-PRP', '400.3.5.1'],
+        'REC_FUEL_SUBSIDY' => ['SRK-BBM', '500.6.1.1'],
+        'PERMIT_RESEARCH' => ['SIZ-PNL', '000.9.1.1'],
+        'PERMIT_ASSET_LOAN' => ['SIZ-AST', '000.2.3.1'],
+        'AGREE_MUTUAL' => ['SPJ-KSB', '300.1.2.1'],
+        'AGREE_SALE' => ['SPJ-JBL', '500.17.1.1'],
+        'AGREE_RENT' => ['SPJ-SWA', '500.17.1.1'],
+        'AGREE_PROFIT_SHARE' => ['SPJ-BGH', '500.6.1.1'],
+        'AGREE_COOPERATION' => ['SPJ-KJS', '100.2.2.1'],
+    ];
+
+    /**
      * @return array<string, array<string, mixed>>
      */
     public static function all(): array
@@ -622,6 +715,13 @@ class PublicServiceCatalog
             ]),
         ];
 
+        foreach ($items as $code => &$item) {
+            [$letterCode, $classificationCode] = self::LETTER_CODE_META[$code] ?? [$code, '400.12.2.1'];
+            $item['letter_code'] = $letterCode;
+            $item['classification_code'] = $classificationCode;
+        }
+        unset($item);
+
         return $items;
     }
 
@@ -695,5 +795,10 @@ class PublicServiceCatalog
     public static function nameFor(string $code): string
     {
         return self::find($code)['name'] ?? $code;
+    }
+
+    public static function classificationFor(string $code, string $fallback = '000.1.2'): string
+    {
+        return self::LETTER_CODE_META[$code][1] ?? $fallback;
     }
 }

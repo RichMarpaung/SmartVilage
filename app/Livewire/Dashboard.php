@@ -551,6 +551,9 @@ class Dashboard extends Component
             if ($this->activePage === 'pertanahan_desa') {
                 return 'Pertanahan Desa';
             }
+            if ($this->activePage === 'jdih') {
+                return 'JDIH Desa';
+            }
             if ($this->activePage === 'village_books' || in_array($this->activePage, [
                 'administration_regulations',
                 'administration_head_decisions',
@@ -654,7 +657,7 @@ class Dashboard extends Component
 
         if ($this->canViewPublicServices()) {
             $pages->push(
-                'public_service', 'public_service_dashboard', 'public_service_applications', 'population_inbox',
+                'public_service', 'public_service_dashboard', 'public_service_applications', 'public_service_scan', 'population_inbox',
                 'public_service_births', 'public_service_deaths', 'public_service_movements',
                 'public_service_sktm', 'public_service_domicile', 'public_service_ktp_request',
                 'public_service_kk_request', 'public_service_business', 'public_service_heir', 'public_service_marriage_intro'
@@ -734,6 +737,9 @@ class Dashboard extends Component
 
         if ($this->hasPermission('tanah_di_desa.view') || $this->hasPermission('tanah_kas_desa.view')) {
             $pages->push('pertanahan_desa');
+        }
+        if ($this->hasPermission('jdih.view')) {
+            $pages->push('jdih');
         }
 
         $mappingTabs = array_keys(MappingWorkspace::tabsFor($this->currentUser()));
@@ -901,6 +907,7 @@ class Dashboard extends Component
         $user = $this->currentUser();
         $children = collect([
             ['permission' => 'pemerintah_desa.view', 'key' => 'administration_government', 'label' => 'Pemerintah Desa', 'icon' => 'users', 'legacy_labels' => ['Struktur Organisasi', 'Aparat Pemerintah Desa']],
+            ['permission' => 'pemerintah_desa.view', 'key' => 'administration_bpd', 'label' => 'BPD', 'icon' => 'landmark'],
             ['permission' => 'lembaga_desa.view', 'key' => 'administration_organizations', 'label' => 'Lembaga & Unit Desa', 'icon' => 'building'],
             ['permission' => 'wilayah_administrasi.view', 'key' => 'administration_regions', 'label' => 'Wilayah Administrasi', 'icon' => 'map', 'legacy_labels' => ['Wilayah & Peta Desa']],
             ['permission' => 'pajak_retribusi.view', 'key' => 'administration_revenues', 'label' => 'Pajak & Retribusi', 'icon' => 'chart'],
@@ -931,6 +938,7 @@ class Dashboard extends Component
         $children = collect([
             ['permission' => 'surat_masuk.view', 'key' => 'administration_incoming', 'label' => 'Surat Masuk & Disposisi', 'icon' => 'file'],
             ['permission' => 'surat_keluar.view', 'key' => 'administration_outgoing', 'label' => 'Surat Keluar', 'icon' => 'file-plus'],
+            ['permission' => 'surat_keluar.view', 'key' => 'public_service_scan', 'label' => 'Scan / Verifikasi Surat', 'icon' => 'qr-code'],
             ['permission' => 'arsip_digital.view', 'key' => 'administration_archives', 'label' => 'Arsip Digital & Dokumen', 'icon' => 'folder'],
             ['permission' => 'agenda_desa.view', 'key' => 'administration_agendas', 'label' => 'Agenda Desa', 'icon' => 'calendar'],
             ['permission' => 'pengumuman.view', 'key' => 'administration_announcements', 'label' => 'Pengumuman', 'icon' => 'bell'],
@@ -1050,9 +1058,6 @@ class Dashboard extends Component
             'children' => collect([
                 ['key' => 'umkm_dashboard', 'label' => 'Dashboard', 'icon' => 'chart'],
                 ['key' => 'umkm_businesses', 'label' => 'Data Usaha', 'icon' => 'building'],
-                ['key' => 'umkm_legalities', 'label' => 'Legalitas Usaha', 'icon' => 'shield'],
-                ['key' => 'umkm_products', 'label' => 'Produk & Jasa', 'icon' => 'folder'],
-                ['key' => 'umkm_metrics', 'label' => 'Perkembangan Bulanan', 'icon' => 'chart'],
                 ['key' => 'umkm_trainings', 'label' => 'Pembinaan & Pelatihan', 'icon' => 'spark'],
                 ['key' => 'umkm_reports', 'label' => 'Laporan', 'icon' => 'file', 'permission' => 'umkm.export'],
                 ['key' => 'umkm_audit', 'label' => 'Audit Trail', 'icon' => 'shield', 'permission' => 'umkm.audit'],
@@ -1938,6 +1943,9 @@ class Dashboard extends Component
             $pertanahanMenu = ($this->hasPermission('tanah_di_desa.view') || $this->hasPermission('tanah_kas_desa.view'))
                 ? ['key' => 'pertanahan_desa', 'label' => 'Pertanahan Desa', 'icon' => 'map', 'section' => 'Pemerintahan']
                 : null;
+            $jdihMenu = $this->hasPermission('jdih.view')
+                ? ['key' => 'jdih', 'label' => 'JDIH', 'icon' => 'file', 'section' => 'Pemerintahan']
+                : null;
             $population = $this->canViewPopulation() ? $this->populationMenu() : null;
             $finance = $this->canViewFinance() ? $this->financeMenu() : null;
             $includeProdeskel = $this->hasPermission('profil_desa.view');
@@ -1949,6 +1957,7 @@ class Dashboard extends Component
                 ...($correspondence ? [$correspondence] : []),
                 ...($villageBooks ? [$villageBooks] : []),
                 ...($pertanahanMenu ? [$pertanahanMenu] : []),
+                ...($jdihMenu ? [$jdihMenu] : []),
                 ...($population ? [$population] : []),
                 ...($this->canViewPublicServices() ? [$this->publicServiceMenu()] : []),
                 ...($finance ? [$finance] : []),
@@ -1957,15 +1966,13 @@ class Dashboard extends Component
                 ...($this->hasPermission('perikanan.view') ? [$this->fisheryMenu()] : []),
                 ...($this->hasPermission('umkm.view') ? [$this->umkmMenu()] : []),
                 ...($this->hasPermission('pariwisata.view') ? [$this->tourismMenu()] : []),
-                ...($includeProdeskel ? ProdeskelSections::menusForSection('EKONOMI DESA') : []),
-                ...($includeProdeskel ? ProdeskelSections::menusForSection('SUMBER DAYA ALAM') : []),
-                ...($includeProdeskel ? ProdeskelSections::menusForSection('PRASARANA & SARANA') : []),
+                ...$this->prodeskelInfrastructureMenus(),
                 ...($this->hasPermission('pengaduan.view') ? [$this->complaintMenu()] : []),
-                ...($this->canViewPopulation() ? [$this->outOfSchoolMenu()] : []),
+                ...($this->hasPermission('anak_tidak_sekolah.view') ? [$this->outOfSchoolMenu()] : []),
                 ...($this->canViewHealth() ? [$this->healthMenu()] : []),
                 ...($this->hasPermission('bansos.view') ? [$this->socialAssistanceMenu()] : []),
                 ...($includeCitizenRegistrations ? [['key' => 'citizen_registrations', 'label' => 'Registrasi Masyarakat', 'icon' => 'users', 'section' => 'Masyarakat']] : []),
-                ...($includeProdeskel ? ProdeskelSections::menusForSection('MASYARAKAT') : []),
+                ...($this->hasPermission('politik_adat.view') ? ProdeskelSections::menusForSection('MASYARAKAT') : []),
                 ...(($alwaysIncludeMaster || $this->canViewMasterArea()) ? [[
                     'key' => 'master',
                     'label' => 'Master',
@@ -2003,6 +2010,35 @@ class Dashboard extends Component
         $cacheKey = 'portal_menus_v8_'.$user->id.'_'.$this->role.'_'.$roleCode.'_'.($user->updated_at?->timestamp ?? 0);
 
         return Cache::remember($cacheKey, 60, $build);
+    }
+
+    /** @return array<int, array<string, mixed>> */
+    private function prodeskelInfrastructureMenus(): array
+    {
+        return collect(ProdeskelSections::menusForSection('PRASARANA & SARANA'))
+            ->map(function (array $menu): ?array {
+                if (isset($menu['children']) && is_array($menu['children'])) {
+                    $children = array_values(array_filter(
+                        $menu['children'],
+                        fn (array $child): bool => ($child['key'] ?? '') === 'prodeskel_education'
+                            ? $this->hasPermission('lembaga_pendidikan.view')
+                            : $this->hasPermission('prasarana_sarana.view')
+                    ));
+                    if ($children === []) {
+                        return null;
+                    }
+                    $menu['children'] = $children;
+
+                    return $menu;
+                }
+
+                $perm = ($menu['key'] ?? '') === 'prodeskel_education' ? 'lembaga_pendidikan.view' : 'prasarana_sarana.view';
+
+                return $this->hasPermission($perm) ? $menu : null;
+            })
+            ->filter()
+            ->values()
+            ->all();
     }
 
     private function regionalDashboardData(string $scopeType): array

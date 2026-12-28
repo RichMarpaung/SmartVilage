@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 #[Fillable([
     'uid', 'village_id', 'tourism_category_id', 'code', 'name', 'tagline', 'description',
+    'cover_photo_path', 'cover_photo_mime',
     'address', 'latitude', 'longitude', 'operating_hours', 'ticket_price', 'ticket_note',
     'manager_name', 'whatsapp_number', 'instagram_handle', 'facilities',
     'operational_status', 'is_published', 'is_featured', 'duplicate_reason', 'created_by',
@@ -20,11 +21,15 @@ class TourismDestination extends Model
     use HasUid, SoftDeletes;
 
     public const FACILITIES = [
+        'HOTEL' => 'Hotel / Penginapan Terdekat',
+        'HOMESTAY' => 'Homestay Warga',
         'TOILET' => 'Toilet',
         'PARKING' => 'Area Parkir',
         'PRAYER_ROOM' => 'Mushola / Tempat Ibadah',
         'FOOD' => 'Kuliner / Warung',
         'INFORMATION' => 'Pusat Informasi',
+        'SOUVENIR' => 'Toko Oleh-oleh / UMKM',
+        'HEALTH_POST' => 'Pos Kesehatan / P3K',
         'ACCESSIBILITY' => 'Akses Ramah Difabel',
     ];
 
@@ -90,6 +95,11 @@ class TourismDestination extends Model
     public function media(): HasMany
     {
         return $this->hasMany(TourismDestinationMedium::class);
+    }
+
+    public function facilityItems(): HasMany
+    {
+        return $this->hasMany(TourismFacility::class);
     }
 
     public function visits(): HasMany

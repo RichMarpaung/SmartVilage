@@ -11,6 +11,7 @@ use App\Livewire\PortalLogin;
 use App\Models\CitizenRegistration;
 use App\Models\Resident;
 use App\Models\User;
+use App\Support\LoginCaptcha;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -150,7 +151,8 @@ class CitizenRegistrationTest extends TestCase
         }
         $this->assertDatabaseCount('citizen_registrations', 0);
         app(RegisterCitizen::class)->handle($this->payload($resident->nik, $resident->family_card_number), UploadedFile::fake()->image('ktp.jpg'));
-        $this->post(route('login.submit'), ['login' => 'warga.baru@example.test', 'password' => 'PasswordBaru123'])
+        $this->withSession([LoginCaptcha::SESSION_KEY => 'ABC23'])
+            ->post(route('login.submit'), ['login' => 'warga.baru@example.test', 'password' => 'PasswordBaru123', 'captcha' => 'ABC23'])
             ->assertSessionHasErrors('login');
         $this->assertGuest();
     }

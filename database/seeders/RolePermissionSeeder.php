@@ -182,6 +182,8 @@ class RolePermissionSeeder extends Seeder
                 'tanah_di_desa.view', 'tanah_di_desa.view_identity',
                 'gis_wilayah.view', 'gis_wilayah.manage',
                 'inventaris_desa.view', 'tanah_kas_desa.view',
+                'surat_masuk.view', 'disposisi.view', 'disposisi.complete',
+                'surat_keluar.view', 'surat_keluar.create', 'surat_keluar.update',
                 'laporan_administrasi.view', 'laporan_administrasi.export',
                 'laporan.view', 'laporan.export',
             ],
@@ -191,6 +193,9 @@ class RolePermissionSeeder extends Seeder
                 'dokumen_penduduk.view', 'dokumen_penduduk.create', 'dokumen_penduduk.process', 'dokumen_penduduk.upload', 'dokumen_penduduk.download',
                 'gis_penduduk.view', 'gis_penduduk.manage',
                 'pelayanan_publik.view', 'pelayanan_publik.verify',
+                'administrasi_desa.view',
+                'surat_masuk.view', 'disposisi.view', 'disposisi.complete',
+                'surat_keluar.view', 'surat_keluar.create', 'surat_keluar.update',
                 'laporan.view', 'laporan.export',
             ],
             'kasi_kesejahteraan' => [
@@ -199,6 +204,8 @@ class RolePermissionSeeder extends Seeder
                 'pelayanan_publik.view', 'pelayanan_publik.verify',
                 'administrasi_desa.view', 'peraturan_desa.view', 'keputusan_kepala_desa.view',
                 'aparatur_pemerintah_desa.view', 'laporan_administrasi.view', 'laporan.view',
+                'surat_masuk.view', 'disposisi.view', 'disposisi.complete',
+                'surat_keluar.view', 'surat_keluar.create', 'surat_keluar.update',
             ],
             'kasi_pelayanan' => [
                 'population.view',
@@ -206,6 +213,8 @@ class RolePermissionSeeder extends Seeder
                 'dokumen_penduduk.view', 'dokumen_penduduk.create', 'dokumen_penduduk.process', 'dokumen_penduduk.download',
                 'pelayanan_publik.view', 'pelayanan_publik.create', 'pelayanan_publik.update', 'pelayanan_publik.verify',
                 'administrasi_desa.view', 'peraturan_desa.view', 'keputusan_kepala_desa.view', 'laporan.view',
+                'surat_masuk.view', 'disposisi.view', 'disposisi.complete',
+                'surat_keluar.view', 'surat_keluar.create', 'surat_keluar.update',
             ],
             'kepala_dusun' => [
                 'population.view',
@@ -351,6 +360,18 @@ class RolePermissionSeeder extends Seeder
         foreach (['super_admin', 'admin_kabupaten', 'admin_kecamatan', 'kepala_desa', 'sekretaris_desa', 'kaur_tata_usaha', 'operator_desa'] as $roleCode) {
             $administrationAccess[$roleCode] = [...$administrationAccess[$roleCode], ...$generalBookAccess];
         }
+        $sectorViewOnly = ['prasarana_sarana.view', 'lembaga_pendidikan.view', 'anak_tidak_sekolah.view', 'politik_adat.view'];
+        $sectorManage = [...$sectorViewOnly, 'prasarana_sarana.manage', 'lembaga_pendidikan.manage', 'anak_tidak_sekolah.manage', 'politik_adat.manage'];
+        foreach (['super_admin', 'sekretaris_desa', 'kaur_tata_usaha', 'operator_desa'] as $roleCode) {
+            $administrationAccess[$roleCode] = [...$administrationAccess[$roleCode], ...$sectorManage];
+        }
+        foreach (['admin_kabupaten', 'admin_kecamatan', 'kepala_desa', 'kasi_pemerintahan'] as $roleCode) {
+            $administrationAccess[$roleCode] = [...$administrationAccess[$roleCode], ...$sectorViewOnly];
+        }
+        foreach (['kaur_perencanaan', 'kasi_kesejahteraan'] as $roleCode) {
+            $rolePermissionMap[$roleCode] = array_values(array_unique([...($rolePermissionMap[$roleCode] ?? []), ...$sectorManage]));
+        }
+        $rolePermissionMap['kasi_pelayanan'] = array_values(array_unique([...($rolePermissionMap['kasi_pelayanan'] ?? []), ...$sectorViewOnly]));
         foreach ($administrationAccess as $roleCode => $codes) {
             $rolePermissionMap[$roleCode] = array_values(array_unique([...$rolePermissionMap[$roleCode], ...$codes]));
         }
@@ -433,6 +454,18 @@ class RolePermissionSeeder extends Seeder
             'masyarakat' => ['administrasi_desa.view', 'tanah_di_desa.view'],
         ];
         foreach ($landAccess as $roleCode => $codes) {
+            $rolePermissionMap[$roleCode] = array_values(array_unique([...($rolePermissionMap[$roleCode] ?? []), ...$codes]));
+        }
+
+        $jdihAccess = [
+            'admin_kabupaten' => ['jdih.view', 'jdih.manage'],
+            'admin_kecamatan' => ['jdih.view'],
+            'kepala_desa' => ['jdih.view'],
+            'sekretaris_desa' => ['jdih.view', 'jdih.manage'],
+            'kaur_tata_usaha' => ['jdih.view', 'jdih.manage'],
+            'operator_desa' => ['jdih.view', 'jdih.manage'],
+        ];
+        foreach ($jdihAccess as $roleCode => $codes) {
             $rolePermissionMap[$roleCode] = array_values(array_unique([...($rolePermissionMap[$roleCode] ?? []), ...$codes]));
         }
 

@@ -310,6 +310,47 @@ class PublicServiceOrderAndResponseTest extends TestCase
         );
     }
 
+    public function test_catalog_uses_dropdown_shows_letter_codes_and_sorts_most_requested_first(): void
+    {
+        $operator = $this->activate('operator_pelayanan');
+        $resident = Resident::query()->where('village_id', $operator->scope_id)->where('life_status', 'ALIVE')->firstOrFail();
+
+        // Pastikan seluruh item katalog memiliki kode jenis surat & klasifikasi yang tidak kosong
+        foreach (PublicServiceCatalog::all() as $item) {
+            $this->assertNotEmpty($item['letter_code'] ?? null);
+            $this->assertNotEmpty($item['classification_code'] ?? null);
+        }
+
+        // Buat 3 permohonan untuk NIKAH_N1 agar naik ke posisi teratas katalog
+        for ($i = 0; $i < 3; $i++) {
+            Livewire::test(PublicServices::class)
+                ->call('openOrderModal', 'NIKAH_N1')
+                ->call('selectOrderResident', $resident->id)
+                ->set('orderPurpose', 'Keperluan nikah ke-'.($i + 1))
+                ->set('orderSpecific.prospective_spouse_name', 'Siti Aminah')
+                ->call('submitOrder')
+                ->assertHasNoErrors();
+        }
+
+        Livewire::test(PublicServices::class)
+            ->assertOk()
+            ->assertSee('aria-label="Filter jenis surat"', false)
+            ->assertDontSee('Semua Layanan (0)')
+            ->assertSee('SKD')
+            ->assertSee('Klas. 470')
+            ->assertSee('SKTM')
+            ->assertSee('Klas. 400.12')
+            ->assertSee('3 permohonan')
+            ->assertViewHas('serviceCatalog', function (array $catalog): bool {
+                $first = $catalog[0] ?? null;
+
+                return $first !== null
+                    && $first['code'] === 'NIKAH_N1'
+                    && $first['letter_code'] === 'N1'
+                    && $first['request_count'] >= 3;
+            });
+    }
+
     private function activate(string $username): User
     {
         $user = User::query()->where('username', $username)->firstOrFail();

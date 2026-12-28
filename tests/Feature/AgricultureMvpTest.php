@@ -236,6 +236,79 @@ class AgricultureMvpTest extends TestCase
         $this->get(route('agriculture.report.download', ['village_id' => $operator->scope_id, 'year' => (int) now()->year]))->assertForbidden();
     }
 
+    public function test_editing_farmer_group_saves_and_serves_logo_and_deed(): void
+    {
+        \Illuminate\Support\Facades\Storage::fake('local');
+        $operator = $this->activate('operator_desa');
+        $chair = $this->farmer($operator);
+        $group = $this->group($operator->scope_id, 'PKT-EDIT-01', 'Poktan Tunas Harapan', $chair);
+
+        $logo = \Illuminate\Http\UploadedFile::fake()->image('logo-poktan.png', 120, 120);
+        $deed = \Illuminate\Http\UploadedFile::fake()->create('akta-poktan.pdf', 128, 'application/pdf');
+
+        Livewire::test(AgricultureWorkspace::class, ['section' => 'agriculture_groups'])
+            ->call('openEdit', $group->uid)
+            ->set('groupLogo', $logo)
+            ->set('groupDeedDocument', $deed)
+            ->call('save')
+            ->assertHasNoErrors();
+
+        $org = $group->fresh('organization')->organization;
+        $this->assertNotNull($org->logo_path);
+        $this->assertNotNull($org->deed_document_path);
+        \Illuminate\Support\Facades\Storage::disk('local')->assertExists($org->logo_path);
+        \Illuminate\Support\Facades\Storage::disk('local')->assertExists($org->deed_document_path);
+
+        $this->get(route('village-organizations.logo', $org->uid))->assertOk();
+        $this->get(route('village-organizations.deed', $org->uid))->assertOk();
+
+        Livewire::test(AgricultureWorkspace::class, ['section' => 'agriculture_groups'])
+            ->assertSee(route('village-organizations.logo', $org->uid), false)
+            ->call('openDetail', $group->uid)
+            ->assertSee('Lihat / Unduh Akta');
+    }
+
+    public function test_assistance_application_can_switch_from_farmer_to_group_and_submit_with_documents(): void
+    {
+        \Illuminate\Support\Facades\Storage::fake('local');
+        $operator = $this->activate('operator_desa');
+        $farmer = $this->farmer($operator);
+        $group = $this->group($operator->scope_id, 'PKT-BANTUAN-01', 'Poktan Sejahtera', $chair = $farmer);
+        $program = AgricultureAssistanceProgram::query()->create([
+            'village_id' => $operator->scope_id,
+            'name' => 'Pupuk Organik 2026',
+            'type' => 'FERTILIZER',
+            'distribution_unit' => 'kg',
+            'period' => '2026',
+            'opens_at' => now()->subDay(),
+            'closes_at' => now()->addMonth(),
+            'status' => 'OPEN',
+        ]);
+
+        $proposal = \Illuminate\Http\UploadedFile::fake()->create('proposal.pdf', 120, 'application/pdf');
+        $supporting = \Illuminate\Http\UploadedFile::fake()->create('sk-poktan.pdf', 120, 'application/pdf');
+
+        Livewire::test(AgricultureWorkspace::class, ['section' => 'agriculture_assistance'])
+            ->call('openCreate', 'application')
+            ->set('form.agriculture_assistance_program_id', $program->id)
+            ->set('form.agriculture_farmer_id', $farmer->id)
+            ->set('form.recipient_type', 'GROUP')
+            ->set('form.agriculture_group_id', $group->id)
+            ->set('form.requested_quantity', 100)
+            ->set('form.requirements_checklist', ['PROPOSAL', 'SK_POKTAN'])
+            ->set('proposalDocument', $proposal)
+            ->set('supportingDocument', $supporting)
+            ->call('save')
+            ->assertHasNoErrors();
+
+        $app = AgricultureAssistanceApplication::query()->where('agriculture_group_id', $group->id)->firstOrFail();
+        $this->assertNull($app->agriculture_farmer_id);
+        $this->assertNotNull($app->proposal_document_path);
+        $this->assertNotNull($app->supporting_document_path);
+        \Illuminate\Support\Facades\Storage::disk('local')->assertExists($app->proposal_document_path);
+        \Illuminate\Support\Facades\Storage::disk('local')->assertExists($app->supporting_document_path);
+    }
+
     private function farmer(User $operator): AgricultureFarmer
     {
         $resident = Resident::query()->where('village_id', $operator->scope_id)->where('life_status', 'ALIVE')->firstOrFail();

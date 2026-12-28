@@ -1,4 +1,4 @@
-<div wire:poll.180s.visible>
+<div>
     @if($alerts->isNotEmpty())
         <aside x-data="{ paused: false, minimized: false }"
                class="fixed bottom-3.5 left-4 right-4 z-40 transition-all duration-300 lg:left-80 lg:right-8"

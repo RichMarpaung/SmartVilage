@@ -233,9 +233,16 @@
     @elseif($section === 'umkm_reports')
         <section class="overflow-hidden rounded-[1.7rem] border border-white/80 bg-white/90 shadow-lg shadow-emerald-950/5">
             <div class="p-5 sm:p-6">
-                <span class="inline-flex rounded-full bg-emerald-50 px-3 py-1 text-[.62rem] font-bold uppercase tracking-[.14em] text-emerald-700">UMKM</span>
-                <h2 class="mt-2 text-2xl font-bold text-stone-900">Laporan UMKM</h2>
-                <p class="mt-1 text-sm text-stone-500">Rekap usaha, legalitas, produk, omzet, pengeluaran, dan tenaga kerja berdasarkan tahun.</p>
+                <span class="inline-flex rounded-full bg-emerald-50 px-3 py-1 text-[.62rem] font-bold uppercase tracking-[.14em] text-emerald-700 ring-1 ring-emerald-100">Laporan Resmi</span>
+                <h2 class="mt-2 text-2xl font-bold text-stone-900">Rekapitulasi &amp; Laporan UMKM</h2>
+                <p class="mt-1 text-sm text-stone-500">Rekap usaha terdaftar, kelengkapan legalitas, katalog produk/jasa, omzet, dan pembinaan UMKM berdasarkan tahun.</p>
+            </div>
+            <div class="grid gap-px border-t border-stone-100 bg-stone-100 sm:grid-cols-2 lg:grid-cols-5">
+                <div class="bg-white p-5"><p class="text-xs font-semibold uppercase text-stone-400">Usaha Aktif</p><p class="mt-1 text-2xl font-extrabold text-stone-900">{{ number_format($stats['businesses'] ?? 0, 0, ',', '.') }}</p></div>
+                <div class="bg-white p-5"><p class="text-xs font-semibold uppercase text-stone-400">Legalitas Terverifikasi</p><p class="mt-1 text-2xl font-extrabold text-emerald-700">{{ number_format($stats['legalities'] ?? 0, 0, ',', '.') }}</p></div>
+                <div class="bg-white p-5"><p class="text-xs font-semibold uppercase text-stone-400">Produk / Jasa</p><p class="mt-1 text-2xl font-extrabold text-stone-900">{{ number_format($stats['products'] ?? 0, 0, ',', '.') }}</p></div>
+                <div class="bg-white p-5"><p class="text-xs font-semibold uppercase text-stone-400">Omzet Tercatat</p><p class="mt-1 text-2xl font-extrabold text-emerald-700">Rp {{ number_format($stats['turnover'] ?? 0, 0, ',', '.') }}</p></div>
+                <div class="bg-white p-5"><p class="text-xs font-semibold uppercase text-stone-400">Pelatihan</p><p class="mt-1 text-2xl font-extrabold text-amber-600">{{ number_format($stats['trainings'] ?? 0, 0, ',', '.') }}</p></div>
             </div>
             <div class="border-t border-stone-100 p-5 sm:p-6" x-data="{ year: {{ now()->year }} }">
                 <label class="block max-w-xs">
@@ -277,6 +284,16 @@
                     @endif
                 </div>
             </div>
+            @if(in_array($section, ['umkm_businesses', 'umkm_legalities', 'umkm_products'], true))
+                <nav class="flex gap-1 overflow-x-auto border-t border-stone-100 px-5 pt-3 sm:px-6" aria-label="Tab Data Usaha UMKM">
+                    @foreach(['umkm_businesses' => 'Data Usaha', 'umkm_legalities' => 'Legalitas Usaha', 'umkm_products' => 'Produk & Jasa'] as $tabKey => $tabLabel)
+                        <button type="button" wire:click="switchSection('{{ $tabKey }}')"
+                                class="shrink-0 rounded-t-xl px-4 py-2.5 text-sm font-bold transition {{ $section === $tabKey ? 'bg-emerald-600 text-white' : 'text-stone-500 hover:bg-stone-50 hover:text-stone-800' }}">
+                            {{ $tabLabel }}
+                        </button>
+                    @endforeach
+                </nav>
+            @endif
 
             <x-filter.bar><x-filter.summary :total="$table['total']" :from="$table['from']" :to="$table['to']" /></x-filter.bar>
             <x-filter.bar>
@@ -327,7 +344,7 @@
                                                 <span class="rounded-md bg-amber-50 px-1.5 py-0.5 text-[10px] font-bold text-amber-800 ring-1 ring-amber-200">Etalase</span>
                                             @endif
                                         </div>
-                                        <p class="mt-0.5 text-xs text-stone-400">{{ $row->code }} · {{ $businessTypeLabels[$row->business_type] ?? $row->business_type }} · {{ $row->products_count ?? 0 }} produk</p>
+                                        <p class="mt-0.5 text-xs text-stone-400">{{ $row->code }} · {{ $businessTypeLabels[$row->business_type] ?? $businessTypeLabels['GOODS'] }} · {{ $row->verified_legalities_count ?? 0 }} legalitas · {{ $row->products_count ?? 0 }} produk</p>
                                     </td>
                                     <td class="px-5 py-3.5 text-sm text-stone-700">
                                         {{ $row->owner->full_name }}
@@ -661,12 +678,27 @@
 
                     <div class="grid gap-4 sm:grid-cols-2">
                         <div class="rounded-2xl border border-stone-200/80 p-4">
-                            <h4 class="text-xs font-bold uppercase tracking-wider text-stone-500">Legalitas ({{ $detail->legalities->count() }})</h4>
+                            <div class="flex items-center justify-between gap-2">
+                                <h4 class="text-xs font-bold uppercase tracking-wider text-stone-500">Legalitas ({{ $detail->legalities->count() }})</h4>
+                                @if($canManage)
+                                    <button type="button" wire:click="openCreate('legality', {{ $detail->id }})" class="rounded-lg bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-700 hover:bg-emerald-100">+ Tambah</button>
+                                @endif
+                            </div>
                             <ul class="mt-2 space-y-1.5 text-xs">
                                 @forelse($detail->legalities as $leg)
                                     <li class="flex items-center justify-between gap-2 rounded-xl bg-stone-50 px-3 py-2">
-                                        <span class="font-bold text-stone-800">{{ $legalityTypeLabels[$leg->type] ?? $leg->type }}</span>
-                                        <span class="text-stone-500">{{ $legalityStatusLabels[$leg->status][0] ?? $leg->status }}</span>
+                                        <div>
+                                            <span class="font-bold text-stone-800">{{ $legalityTypeLabels[$leg->type] ?? $leg->type }}</span>
+                                            <span class="block text-[11px] text-stone-500">{{ $leg->document_number ?: '—' }} · {{ $legalityStatusLabels[$leg->status][0] ?? $leg->status }}</span>
+                                        </div>
+                                        <div class="flex shrink-0 items-center gap-1.5">
+                                            @if($canVerify && $leg->status === 'UNVERIFIED')
+                                                <button type="button" wire:click="verifyLegality('{{ $leg->uid }}')" class="rounded-lg bg-amber-50 px-2 py-1 text-[11px] font-bold text-amber-800 hover:bg-amber-100">Verifikasi</button>
+                                            @endif
+                                            @if($canManage)
+                                                <button type="button" wire:click="openEdit('{{ $leg->uid }}', 'legality')" class="rounded-lg bg-white px-2 py-1 text-[11px] font-semibold text-stone-600 ring-1 ring-stone-200 hover:bg-stone-100">Ubah</button>
+                                            @endif
+                                        </div>
                                     </li>
                                 @empty
                                     <li class="text-stone-400">Belum ada legalitas tercatat.</li>
@@ -674,12 +706,22 @@
                             </ul>
                         </div>
                         <div class="rounded-2xl border border-stone-200/80 p-4">
-                            <h4 class="text-xs font-bold uppercase tracking-wider text-stone-500">Produk &amp; Jasa ({{ $detail->products->count() }})</h4>
+                            <div class="flex items-center justify-between gap-2">
+                                <h4 class="text-xs font-bold uppercase tracking-wider text-stone-500">Produk &amp; Jasa ({{ $detail->products->count() }})</h4>
+                                @if($canManage)
+                                    <button type="button" wire:click="openCreate('product', {{ $detail->id }})" class="rounded-lg bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-700 hover:bg-emerald-100">+ Tambah</button>
+                                @endif
+                            </div>
                             <ul class="mt-2 space-y-1.5 text-xs">
                                 @forelse($detail->products as $prod)
                                     <li class="flex items-center justify-between gap-2 rounded-xl bg-stone-50 px-3 py-2">
-                                        <span class="font-bold text-stone-800">{{ $prod->name }}</span>
-                                        <span class="tabular-nums font-semibold text-emerald-700">Rp {{ number_format($prod->price, 0, ',', '.') }}</span>
+                                        <div>
+                                            <span class="font-bold text-stone-800">{{ $prod->name }}</span>
+                                            <span class="block tabular-nums text-[11px] font-semibold text-emerald-700">Rp {{ number_format($prod->price, 0, ',', '.') }} / {{ $prod->unit }}</span>
+                                        </div>
+                                        @if($canManage)
+                                            <button type="button" wire:click="openEdit('{{ $prod->uid }}', 'product')" class="shrink-0 rounded-lg bg-white px-2 py-1 text-[11px] font-semibold text-stone-600 ring-1 ring-stone-200 hover:bg-stone-100">Ubah</button>
+                                        @endif
                                     </li>
                                 @empty
                                     <li class="text-stone-400">Belum ada produk terdaftar.</li>

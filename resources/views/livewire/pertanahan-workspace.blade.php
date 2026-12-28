@@ -88,16 +88,24 @@
                 </div>
             </div>
 
-            <div class="flex flex-wrap items-center gap-4 border-b border-stone-100 bg-stone-50/70 px-5 py-3 text-xs font-medium text-stone-600 sm:px-6">
-                <span class="inline-flex items-center gap-1.5">
-                    <span class="h-3 w-3 rounded-sm bg-amber-500 ring-1 ring-amber-600"></span>
-                    Milik Pemerintah / Tanah Kas Desa
-                </span>
-                <span class="inline-flex items-center gap-1.5">
-                    <span class="h-3 w-3 rounded-sm bg-emerald-500 ring-1 ring-emerald-600"></span>
-                    Milik Warga / Badan Hukum
-                </span>
-                <span class="text-stone-400">• Peta bersifat indikatif internal desa.</span>
+            <div class="flex flex-wrap items-center justify-between gap-3 border-b border-stone-100 bg-stone-50/70 px-5 py-3 text-xs font-medium text-stone-600 sm:px-6">
+                <div class="flex flex-wrap items-center gap-4">
+                    <span class="inline-flex items-center gap-1.5">
+                        <span class="h-3 w-3 rounded-sm bg-amber-500 ring-1 ring-amber-600"></span>
+                        Milik Pemerintah / Tanah Kas Desa
+                    </span>
+                    <span class="inline-flex items-center gap-1.5">
+                        <span class="h-3 w-3 rounded-sm bg-emerald-500 ring-1 ring-emerald-600"></span>
+                        Milik Warga / Badan Hukum
+                    </span>
+                    <span class="text-stone-400">• Peta bersifat indikatif internal desa.</span>
+                </div>
+                <div class="flex w-full items-center gap-2 sm:w-auto sm:min-w-[20rem]">
+                    <x-input wire:model.live.debounce.300ms="mapSearch" placeholder="Cari nama pemilik, NIK, atau nomor persil..." class="!h-9 !text-xs" />
+                    @if(trim($mapSearch) !== '')
+                        <x-button size="sm" variant="secondary" wire:click="resetMapSearch">Reset</x-button>
+                    @endif
+                </div>
             </div>
 
             @if ($mapOptions)

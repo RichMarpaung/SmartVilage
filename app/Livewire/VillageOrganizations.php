@@ -27,6 +27,8 @@ class VillageOrganizations extends Component
 
     public string $search = '';
 
+    public string $typeFilter = '';
+
     public int $page = 1;
 
     public bool $formOpen = false;
@@ -42,6 +44,10 @@ class VillageOrganizations extends Component
     public string $memberSearch = '';
 
     public $deedDocument = null;
+
+    public $memberDocument = null;
+
+    public $logoFile = null;
 
     public ?string $notice = null;
 
@@ -69,6 +75,11 @@ class VillageOrganizations extends Component
         $this->page = 1;
     }
 
+    public function updatedTypeFilter(): void
+    {
+        $this->page = 1;
+    }
+
     public function previousPage(): void
     {
         $this->page = max(1, $this->page - 1);
@@ -92,6 +103,7 @@ class VillageOrganizations extends Component
             'started_at' => today()->toDateString(),
         ];
         $this->memberSearch = '';
+        $this->memberDocument = null;
         $this->resetValidation();
     }
 
@@ -116,6 +128,7 @@ class VillageOrganizations extends Component
             'memberForm.position_name' => ['required', 'string', 'max:120'],
             'memberForm.decision_number' => ['nullable', 'string', 'max:120'],
             'memberForm.started_at' => ['required', 'date'],
+            'memberDocument' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png,webp', 'max:5120'],
         ];
         if (($this->memberForm['source_type'] ?? 'RESIDENT') === 'RESIDENT') {
             $rules['memberForm.resident_id'] = ['required', 'integer', 'exists:residents,id'];
@@ -136,6 +149,10 @@ class VillageOrganizations extends Component
         $positionId = Position::query()->where('is_active', true)->orderByDesc('sort_order')->value('id');
         abort_unless($positionId, 422, 'Referensi jabatan belum tersedia.');
 
+        $appointmentDocPath = $this->memberDocument
+            ? $this->memberDocument->store('village-officials/sk-documents/'.$org->village_id, 'local')
+            : null;
+
         $assignment = VillageOfficialAssignment::query()->create([
             'village_id' => $org->village_id,
             'village_organization_id' => $org->id,
@@ -147,6 +164,7 @@ class VillageOrganizations extends Component
             'appointment_type' => 'DEFINITIVE',
             'appointment_decision_number' => trim((string) ($data['decision_number'] ?? '')) ?: 'SK-'.$org->type.'/'.now()->year,
             'appointment_decision_date' => $data['started_at'],
+            'appointment_document_path' => $appointmentDocPath,
             'started_at' => $data['started_at'],
             'status' => 'ACTIVE',
             'created_by' => $this->user()->id,
@@ -164,6 +182,7 @@ class VillageOrganizations extends Component
             'started_at' => today()->toDateString(),
         ];
         $this->memberSearch = '';
+        $this->memberDocument = null;
         $this->notice = 'Anggota lembaga berhasil ditambahkan.';
     }
 
@@ -186,6 +205,7 @@ class VillageOrganizations extends Component
         abort_unless($this->user()->hasPermission('lembaga_desa.manage') && $this->villageId, 403);
         $this->editingUid = null;
         $this->deedDocument = null;
+        $this->logoFile = null;
         $this->form = [
             'type' => 'LPM',
             'name' => '',
@@ -207,6 +227,7 @@ class VillageOrganizations extends Component
         $o = $this->query()->where('uid', $uid)->firstOrFail();
         $this->editingUid = $uid;
         $this->deedDocument = null;
+        $this->logoFile = null;
         $this->form = [
             'type' => $o->type,
             'name' => $o->name,
@@ -236,10 +257,13 @@ class VillageOrganizations extends Component
             'form.village_land_parcel_id' => ['nullable', 'integer', 'exists:village_land_parcels,id'],
             'form.notes' => ['nullable', 'string', 'max:2000'],
             'form.is_active' => ['boolean'],
-            'deedDocument' => ['nullable', 'file', 'mimes:pdf', 'max:5120'],
+            'deedDocument' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png,webp', 'max:5120'],
+            'logoFile' => ['nullable', 'file', 'mimes:png,jpg,jpeg,webp,svg', 'max:2048'],
         ], [
-            'deedDocument.mimes' => 'Dokumen akta/SK harus berformat PDF.',
-            'deedDocument.max' => 'Ukuran dokumen akta/SK maksimal 5 MB.',
+            'deedDocument.mimes' => 'Dokumen pendukung/akta/SK harus berformat PDF, JPG, PNG, atau WEBP.',
+            'deedDocument.max' => 'Ukuran dokumen pendukung maksimal 5 MB.',
+            'logoFile.mimes' => 'Logo lembaga harus berformat PNG, JPG, WEBP, atau SVG.',
+            'logoFile.max' => 'Ukuran logo lembaga maksimal 2 MB.',
         ]);
 
         $data = $validated['form'];
@@ -266,9 +290,18 @@ class VillageOrganizations extends Component
             $o->deed_document_size = $this->deedDocument->getSize();
         }
 
+        if ($this->logoFile) {
+            if ($o->logo_path && Storage::disk('local')->exists($o->logo_path)) {
+                Storage::disk('local')->delete($o->logo_path);
+            }
+            $o->logo_path = $this->logoFile->store('village-organizations/logos/'.$this->villageId, 'local');
+            $o->logo_mime = $this->logoFile->getMimeType() ?: 'image/png';
+        }
+
         $o->save();
         $activity->handle($this->user(), $before ? 'VILLAGE_ORGANIZATION_UPDATED' : 'VILLAGE_ORGANIZATION_CREATED', $before ? 'Data lembaga/unit desa diperbarui.' : 'Data lembaga/unit desa ditambahkan.', $o, $before, $o->fresh()->toArray(), (int) $this->villageId);
         $this->deedDocument = null;
+        $this->logoFile = null;
         $this->formOpen = false;
         $this->notice = 'Data lembaga/unit desa berhasil disimpan.';
     }
@@ -284,8 +317,24 @@ class VillageOrganizations extends Component
 
     public function render(AdministrationScope $scope): View
     {
+        $baseStatsQuery = $this->query();
+        $recap = [
+            'total' => $this->villageId ? (clone $baseStatsQuery)->count() : 0,
+            'active' => $this->villageId ? (clone $baseStatsQuery)->where('is_active', true)->count() : 0,
+            'with_deed' => $this->villageId ? (clone $baseStatsQuery)->whereNotNull('deed_document_path')->count() : 0,
+            'with_gis' => $this->villageId ? (clone $baseStatsQuery)->whereNotNull('latitude')->whereNotNull('longitude')->count() : 0,
+            'total_members' => $this->villageId
+                ? VillageOfficialAssignment::query()
+                    ->where('village_id', $this->villageId)
+                    ->whereNotNull('village_organization_id')
+                    ->where('status', 'ACTIVE')
+                    ->count()
+                : 0,
+        ];
+
         $query = $this->query()
             ->withCount(['assignments as active_members_count' => fn (Builder $q) => $q->where('status', 'ACTIVE')])
+            ->when($this->typeFilter !== '', fn (Builder $q) => $q->where('type', $this->typeFilter))
             ->when($this->search, fn (Builder $query) => $query->where(fn (Builder $nested) => $nested
                 ->where('name', 'like', '%'.trim($this->search).'%')
                 ->orWhere('legal_basis_number', 'like', '%'.trim($this->search).'%')))
@@ -341,6 +390,7 @@ class VillageOrganizations extends Component
 
         return view('livewire.village-organizations', [
             'table' => ['rows' => $rows, 'total' => $total, 'page' => $this->page, 'lastPage' => $lastPage, 'from' => $total ? (($this->page - 1) * 10) + 1 : 0, 'to' => min($this->page * 10, $total)],
+            'recap' => $recap,
             'detail' => $detail,
             'detailMapOptions' => $detailMapOptions,
             'landParcels' => $landParcels,

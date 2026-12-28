@@ -5,10 +5,12 @@ namespace App\Http\Controllers;
 use App\Actions\RecordUserActivity;
 use App\Models\UmkmBusiness;
 use App\Models\UmkmMonthlyMetric;
+use App\Models\UmkmTraining;
 use App\Models\User;
 use App\Support\FinanceScope;
 use App\Support\SafeCsv;
 use App\Support\UmkmScope;
+use App\Support\VillageOfficerIdentity;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -18,10 +20,10 @@ class UmkmReportController extends Controller
 {
     public function print(Request $request, FinanceScope $villages, UmkmScope $scope, RecordUserActivity $activity): Response
     {
-        [$user, $village, $year, $businesses, $metrics, $summary] = $this->data($request, $villages, $scope);
+        [$user, $village, $year, $businesses, $metrics, $summary, $trainings, $villageHead] = $this->data($request, $villages, $scope);
         $activity->handle($user, 'UMKM_REPORT_PRINTED', "Laporan UMKM tahun {$year} dicetak.", $village, null, ['year' => $year], $village->id);
 
-        return Pdf::loadView('umkm.print', compact('village', 'year', 'businesses', 'metrics', 'summary'))
+        return Pdf::loadView('umkm.print', compact('village', 'year', 'businesses', 'metrics', 'summary', 'trainings', 'villageHead'))
             ->setPaper('a4', 'landscape')->stream("laporan-umkm-{$year}-".str($village->name)->slug().'.pdf');
     }
 
@@ -49,13 +51,42 @@ class UmkmReportController extends Controller
         $user = $request->user();
         abort_unless($user?->hasPermission('umkm.export'), 403);
         $input = $request->validate(['village_id' => ['required', 'integer', 'exists:villages,id'], 'year' => ['required', 'integer', 'between:2000,2100']]);
-        $village = $villages->villages($user)->findOrFail($input['village_id']);
+        $village = $villages->villages($user)->with('district.regency.province')->findOrFail($input['village_id']);
         $year = (int) $input['year'];
-        $businesses = $scope->apply($user, UmkmBusiness::query())->where('village_id', $village->id)
-            ->with(['owner', 'category'])->withCount(['products' => fn ($q) => $q->where('is_active', true), 'legalities as verified_legalities_count' => fn ($q) => $q->where('status', 'VERIFIED')])->orderBy('name')->get();
-        $metrics = $scope->apply($user, UmkmMonthlyMetric::query())->whereIn('umkm_business_id', $businesses->pluck('id'))->whereYear('period_month', $year)->orderBy('period_month')->get();
-        $summary = ['businesses' => $businesses->where('verification_status', 'APPROVED')->where('operational_status', 'ACTIVE')->count(), 'owners' => $businesses->pluck('owner_resident_id')->unique()->count(), 'products' => $businesses->sum('products_count'), 'turnover' => (float) $metrics->sum('turnover'), 'expenses' => (float) $metrics->sum('expenses')];
 
-        return [$user, $village, $year, $businesses, $metrics, $summary];
+        $businesses = $scope->apply($user, UmkmBusiness::query())
+            ->where('village_id', $village->id)
+            ->with(['owner', 'category', 'legalities', 'products'])
+            ->withCount([
+                'products' => fn ($q) => $q->where('is_active', true),
+                'legalities as verified_legalities_count' => fn ($q) => $q->where('status', 'VERIFIED'),
+            ])
+            ->orderBy('name')
+            ->get();
+
+        $metrics = $scope->apply($user, UmkmMonthlyMetric::query())
+            ->whereIn('umkm_business_id', $businesses->pluck('id'))
+            ->whereYear('period_month', $year)
+            ->orderBy('period_month')
+            ->get();
+
+        $trainings = $scope->apply($user, UmkmTraining::query())
+            ->where('village_id', $village->id)
+            ->withCount('participants')
+            ->orderByDesc('starts_at')
+            ->get();
+
+        $summary = [
+            'businesses' => $businesses->where('verification_status', 'APPROVED')->where('operational_status', 'ACTIVE')->count(),
+            'owners' => $businesses->pluck('owner_resident_id')->unique()->count(),
+            'products' => $businesses->sum('products_count'),
+            'legalities' => $businesses->sum('verified_legalities_count'),
+            'turnover' => (float) $metrics->sum('turnover'),
+            'expenses' => (float) $metrics->sum('expenses'),
+        ];
+
+        $villageHead = VillageOfficerIdentity::forRole($village->id, 'kepala_desa');
+
+        return [$user, $village, $year, $businesses, $metrics, $summary, $trainings, $villageHead];
     }
 }

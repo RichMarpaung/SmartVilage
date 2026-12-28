@@ -520,23 +520,14 @@ class PopulationResidentsTest extends TestCase
         $this->actingAs($operator);
 
         Livewire::test(PopulationResidents::class)
-            ->assertSee('Kesehatan & BPJS', false)
-            ->assertSee('BPJS PBI')
-            ->assertSee('0001234567890')
-            ->assertSee('Hipertensi Primer')
-            ->assertSee('Puskesmas Topoyo')
-            ->set('bpjsFilter', 'PBI')
-            ->assertSee($resident->full_name)
-            ->set('bpjsFilter', 'no_bpjs')
-            ->assertDontSee($resident->full_name)
-            ->set('bpjsFilter', '')
-            ->set('diseaseFilter', 'has_disease')
-            ->assertSee($resident->full_name)
-            ->set('diseaseFilter', 'healthy')
-            ->assertDontSee($resident->full_name)
+            ->assertDontSee('Kesehatan & BPJS', false)
+            ->assertDontSee('Semua BPJS')
+            ->assertDontSee('Semua kondisi')
             ->call('openDetail', $resident->uid)
             ->assertSee('Kesehatan & Jaminan Sosial (BPJS)', false)
-            ->assertSee('Hipertensi Primer');
+            ->assertSee('0001234567890')
+            ->assertSee('Hipertensi Primer')
+            ->assertSee('Puskesmas Topoyo');
     }
 
     public function test_approving_outgoing_movement_updates_resident_status_to_moved_and_shows_in_moved_tab(): void
@@ -623,5 +614,64 @@ class PopulationResidentsTest extends TestCase
             ->assertSee($resident->full_name)
             ->assertSee('Pindah Keluar')
             ->assertSee('Penduduk sudah pindah domisili ke luar daerah.');
+    }
+
+    public function test_typed_location_filters_adapt_to_scope_level(): void
+    {
+        $operator = User::query()->where('username', 'operator_desa')->firstOrFail();
+        $resident = Resident::query()
+            ->where('village_id', $operator->scope_id)
+            ->whereNotNull('hamlet_id')
+            ->with('hamlet', 'village.district')
+            ->firstOrFail();
+
+        $this->actingAs($operator);
+
+        Livewire::test(PopulationResidents::class)
+            ->assertSee('Filter dusun...')
+            ->assertDontSee('Semua dusun')
+            ->assertDontSee('Ketik Kecamatan...')
+            ->set('hamletSearch', $resident->hamlet->name)
+            ->assertSee($resident->full_name)
+            ->set('hamletSearch', 'Dusun Tidak Ada XYZ')
+            ->assertDontSee($resident->full_name);
+
+        $regencyAdmin = User::query()->where('username', 'admin_kabupaten')->firstOrFail();
+        $this->actingAs($regencyAdmin);
+
+        Livewire::test(PopulationResidents::class)
+            ->assertSee('Ketik Kecamatan...')
+            ->assertSee('Ketik Desa/Kelurahan...')
+            ->assertSee('Filter dusun...')
+            ->assertDontSee('Ketik Provinsi...')
+            ->set('regionSearch.district', $resident->village->district->name)
+            ->assertSee($resident->full_name)
+            ->set('regionSearch.district', 'Kecamatan Tidak Ada XYZ')
+            ->assertDontSee($resident->full_name);
+    }
+
+    public function test_can_search_mateng_parents_or_fallback_to_manual_with_nik(): void
+    {
+        $operator = User::query()->where('username', 'operator_desa')->firstOrFail();
+        $father = Resident::query()
+            ->where('village_id', $operator->scope_id)
+            ->where('life_status', 'ALIVE')
+            ->firstOrFail();
+
+        $this->actingAs($operator);
+
+        Livewire::test(PopulationResidents::class)
+            ->call('openCreate')
+            ->set('fatherSearch', mb_substr($father->full_name, 0, 5))
+            ->assertSee($father->full_name)
+            ->call('selectFatherResident', $father->id)
+            ->assertSet('fatherResidentId', $father->id)
+            ->assertSet('populationForm.father_name', $father->full_name)
+            ->assertSet('populationForm.father_nik', $father->nik)
+            ->set('motherIsManual', true)
+            ->set('populationForm.mother_name', 'Siti Luar Daerah')
+            ->set('populationForm.mother_nik', '7371015501800001')
+            ->assertSet('populationForm.mother_name', 'Siti Luar Daerah')
+            ->assertSet('populationForm.mother_nik', '7371015501800001');
     }
 }

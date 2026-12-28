@@ -38,12 +38,21 @@
                 <h2 class="mt-2.5 text-2xl font-bold tracking-tight text-stone-900 sm:text-[1.75rem]">Data Penduduk</h2>
                 <p class="mt-1.5 max-w-2xl text-sm leading-6 text-stone-500">Kelola biodata penduduk, verifikasi perubahan, dan riwayat data dalam cakupan wilayah Anda.</p>
             </div>
-            @if ($canCreate)
-                <x-button variant="primary" wire:click="openCreate" class="shrink-0">
-                    <x-icon name="file-plus" class="h-4 w-4" />
-                    Tambah Penduduk
-                </x-button>
-            @endif
+            <div class="flex flex-wrap items-center gap-2 shrink-0">
+                @if ($printBookUrl)
+                    <a href="{{ $printBookUrl }}" target="_blank" rel="noopener noreferrer"
+                       class="group inline-flex cursor-pointer items-center justify-center gap-2 rounded-2xl border border-stone-200 bg-white px-4 py-2.5 text-sm font-semibold text-stone-700 transition hover:bg-stone-50">
+                        <x-icon name="printer" class="h-4 w-4 text-emerald-700" />
+                        Cetak Buku Penduduk
+                    </a>
+                @endif
+                @if ($canCreate)
+                    <x-button variant="primary" wire:click="openCreate" class="shrink-0">
+                        <x-icon name="file-plus" class="h-4 w-4" />
+                        Tambah Penduduk
+                    </x-button>
+                @endif
+            </div>
         </div>
 
         <x-filter.bar>
@@ -56,14 +65,13 @@
                 <div class="grid w-full gap-3 sm:grid-cols-2 xl:grid-cols-4">
                     @foreach ($regionFilterControls as $level => $control)
                         <div wire:key="population-region-filter-{{ $level }}">
-                            <x-searchable-select :label="'Filter '.$control['label']" :search-model="'regionSearch.'.$level"
-                                select-action="selectRegionFilter" :options="$control['options']" :search-value="$regionSearch[$level]"
-                                :selected-value="$regionFilters[$level] !== '' ? $level.':'.$regionFilters[$level] : null"
-                                :placeholder="'Cari '.$control['label'].'...'" empty-text="Wilayah tidak ditemukan dalam cakupan akun Anda." />
+                            <x-filter.search wire:model.live.debounce.400ms="regionSearch.{{ $level }}"
+                                :placeholder="$control['placeholder']" :label="'Filter '.$control['label']"
+                                loading-target="regionSearch.{{ $level }}" />
                         </div>
                     @endforeach
                 </div>
-                @if (array_filter($regionFilters) || array_filter($regionSearch))
+                @if (array_filter($regionSearch))
                     <x-button variant="ghost" size="sm" wire:click="resetRegionFilters">Reset filter wilayah</x-button>
                 @endif
             </x-filter.bar>
@@ -77,43 +85,25 @@
                 <option value="FEMALE">Perempuan</option>
             </x-filter.select>
             @if ($showHamletFilter)
-            <x-filter.select wire:model.live="hamletFilter" label="Filter dusun">
-                <option value="">Semua dusun</option>
-                @foreach ($hamletOptions as $value => $label)
-                    <option value="{{ $value }}">{{ $label }}</option>
-                @endforeach
-            </x-filter.select>
+                <x-filter.search wire:model.live.debounce.400ms="hamletSearch" placeholder="Filter dusun..." label="Filter dusun" loading-target="hamletSearch" />
             @endif
             <x-filter.select wire:model.live="residentStatusFilter" label="Filter status penduduk">
                 <option value="">Semua status</option>
                 <option value="PERMANENT">Tetap</option>
                 <option value="TEMPORARY">Sementara</option>
             </x-filter.select>
-            <x-filter.select wire:model.live="bpjsFilter" label="Filter BPJS">
-                <option value="">Semua BPJS</option>
-                <option value="has_bpjs">Punya BPJS</option>
-                <option value="PBI">BPJS PBI</option>
-                <option value="NON_PBI">BPJS Non-PBI</option>
-                <option value="no_bpjs">Tanpa BPJS</option>
-            </x-filter.select>
-            <x-filter.select wire:model.live="diseaseFilter" label="Filter riwayat penyakit">
-                <option value="">Semua kondisi</option>
-                <option value="has_disease">Ada Riwayat Penyakit</option>
-                <option value="healthy">Tanpa Riwayat Penyakit</option>
-            </x-filter.select>
         </x-filter.bar>
 
-        <div class="overflow-x-auto border-t border-stone-100 transition-opacity duration-200" wire:loading.class="pointer-events-none opacity-40" wire:target="search,mode,genderFilter,hamletFilter,residentStatusFilter,bpjsFilter,diseaseFilter,regionSearch,selectRegionFilter,resetRegionFilters,nextPage,previousPage">
-            <table class="min-w-full">
+        <div class="overflow-x-auto border-t border-stone-100 transition-opacity duration-200" wire:loading.class="pointer-events-none opacity-40" wire:target="search,mode,genderFilter,hamletSearch,residentStatusFilter,regionSearch,resetRegionFilters,nextPage,previousPage">
+            <table class="w-full table-auto">
                 <thead>
                     <tr class="bg-stone-50/70 text-left">
-                        <th class="w-14 px-5 py-3 text-xs font-bold uppercase tracking-[0.12em] text-stone-400">#</th>
-                        <th class="px-5 py-3 text-xs font-bold uppercase tracking-[0.12em] text-stone-500">Penduduk</th>
-                        <th class="px-5 py-3 text-xs font-bold uppercase tracking-[0.12em] text-stone-500">NIK / Nomor KK</th>
-                        <th class="px-5 py-3 text-xs font-bold uppercase tracking-[0.12em] text-stone-500">Wilayah</th>
-                        <th class="px-5 py-3 text-xs font-bold uppercase tracking-[0.12em] text-stone-500">Kesehatan & BPJS</th>
-                        <th class="px-5 py-3 text-xs font-bold uppercase tracking-[0.12em] text-stone-500">Status</th>
-                        <th class="px-5 py-3 text-right text-xs font-bold uppercase tracking-[0.12em] text-stone-500">Aksi</th>
+                        <th class="w-10 px-3 py-3 text-xs font-bold uppercase tracking-[0.1em] text-stone-400">#</th>
+                        <th class="px-3 py-3 text-xs font-bold uppercase tracking-[0.1em] text-stone-500">Penduduk</th>
+                        <th class="px-3 py-3 text-xs font-bold uppercase tracking-[0.1em] text-stone-500">NIK / Nomor KK</th>
+                        <th class="px-3 py-3 text-xs font-bold uppercase tracking-[0.1em] text-stone-500">Wilayah</th>
+                        <th class="px-3 py-3 text-xs font-bold uppercase tracking-[0.1em] text-stone-500">Status</th>
+                        <th class="px-3 py-3 text-right text-xs font-bold uppercase tracking-[0.1em] text-stone-500">Aksi</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -140,101 +130,75 @@
                                     : 'bg-emerald-50 text-emerald-700 ring-emerald-100');
                         @endphp
                         <tr class="border-t border-stone-100 transition odd:bg-stone-50/30 hover:bg-emerald-50/50">
-                            <td class="px-5 py-3.5 text-sm font-semibold tabular-nums text-stone-400">{{ $table['from'] + $loop->index }}</td>
-                            <td class="px-5 py-3.5">
-                                <div class="flex items-center gap-3">
+                            <td class="px-3 py-3 text-sm font-semibold tabular-nums text-stone-400">{{ $table['from'] + $loop->index }}</td>
+                            <td class="px-3 py-3">
+                                <div class="flex items-center gap-2.5">
                                     @if ($resident->photo_path)
-                                        <img src="{{ route('residents.photo', $resident->uid) }}" alt="Foto {{ $resident->full_name }}" loading="lazy" class="h-10 w-10 rounded-xl object-cover ring-1 ring-stone-200">
+                                        <img src="{{ route('residents.photo', $resident->uid) }}" alt="Foto {{ $resident->full_name }}" loading="lazy" class="h-9 w-9 shrink-0 rounded-xl object-cover ring-1 ring-stone-200">
                                     @else
-                                        <span class="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-emerald-50 font-bold text-emerald-700 ring-1 ring-emerald-100">{{ strtoupper(substr($resident->full_name, 0, 1)) }}</span>
+                                        <span class="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-emerald-50 text-sm font-bold text-emerald-700 ring-1 ring-emerald-100">{{ strtoupper(substr($resident->full_name, 0, 1)) }}</span>
                                     @endif
-                                    <div>
-                                        <p class="whitespace-nowrap text-sm font-bold text-stone-800">{{ $resident->full_name }}</p>
+                                    <div class="min-w-0">
+                                        <p class="text-sm font-bold leading-snug text-stone-800">{{ $resident->full_name }}</p>
                                         <p class="mt-0.5 text-xs font-medium text-stone-400">{{ $resident->gender === 'MALE' ? 'Laki-laki' : 'Perempuan' }} · {{ $resident->birth_date?->format('d/m/Y') }}</p>
                                     </div>
                                 </div>
                             </td>
-                            <td class="px-5 py-3.5 text-sm font-medium text-stone-700">
-                                <p class="tabular-nums">{{ \App\Support\SensitiveData::maskIdentifier($resident->nik) }}</p>
-                                <p class="mt-0.5 text-xs font-bold tabular-nums text-emerald-700">KK {{ \App\Support\SensitiveData::maskIdentifier($resident->family_card_number) }}</p>
+                            <td class="px-3 py-3 text-xs font-medium text-stone-700 whitespace-nowrap">
+                                <p class="tabular-nums font-semibold">{{ \App\Support\SensitiveData::maskIdentifier($resident->nik) }}</p>
+                                <p class="mt-0.5 font-bold tabular-nums text-emerald-700">KK {{ \App\Support\SensitiveData::maskIdentifier($resident->family_card_number) }}</p>
                             </td>
-                            <td class="px-5 py-3.5 text-sm font-medium text-stone-700">
-                                <p>{{ $resident->village?->name ?? '-' }}{{ $resident->hamlet ? ' · '.$resident->hamlet->name : '' }}</p>
-                                <p class="mt-0.5 text-xs text-stone-400">{{ $resident->village?->district?->name ?? 'Kecamatan belum diisi' }} · {{ $resident->village?->district?->regency?->name ?? 'Kabupaten belum diisi' }}</p>
-                                <p class="mt-0.5 text-xs text-stone-400">{{ $resident->neighborhoodUnit ? 'RT '.$resident->neighborhoodUnit->rt.' / RW '.$resident->neighborhoodUnit->rw : 'RT/RW belum diisi' }}</p>
+                            <td class="px-3 py-3 text-xs font-medium text-stone-700">
+                                <p class="font-semibold text-stone-700">{{ $resident->village?->name ?? '-' }}{{ $resident->hamlet ? ' · '.$resident->hamlet->name : '' }}</p>
+                                <p class="mt-0.5 text-stone-400">{{ $resident->village?->district?->name ?? 'Kecamatan belum diisi' }} · {{ $resident->neighborhoodUnit ? 'RT '.$resident->neighborhoodUnit->rt.'/RW '.$resident->neighborhoodUnit->rw : 'RT/RW belum diisi' }}</p>
                             </td>
-                            <td class="px-5 py-3.5 text-sm font-medium text-stone-700">
-                                <div class="flex flex-wrap items-center gap-1.5">
-                                    @if ($resident->bpjs_number || ($resident->bpjs_status && $resident->bpjs_status !== 'TIDAK_ADA'))
-                                        <span class="inline-flex items-center rounded-lg {{ $resident->bpjs_status === 'PBI' ? 'bg-amber-50 text-amber-700 ring-amber-100' : 'bg-emerald-50 text-emerald-700 ring-emerald-100' }} px-2 py-0.5 text-xs font-bold ring-1">
-                                            BPJS {{ $resident->bpjs_status ?? 'AKTIF' }}
-                                        </span>
-                                        @if ($resident->bpjs_number)
-                                            <span class="font-mono text-xs tabular-nums text-stone-600">{{ $resident->bpjs_number }}</span>
-                                        @endif
-                                    @else
-                                        <span class="inline-flex items-center rounded-lg bg-stone-100 px-2 py-0.5 text-xs font-medium text-stone-400">Tanpa BPJS</span>
-                                    @endif
-                                </div>
-                                @if ($resident->chronic_disease)
-                                    <p class="mt-1 flex items-center gap-1 text-xs font-semibold text-rose-700">
-                                        <x-icon name="heart" class="h-3.5 w-3.5 shrink-0 text-rose-500" />
-                                        <span class="truncate max-w-[13rem]" title="{{ $resident->chronic_disease }}">{{ $resident->chronic_disease }}</span>
-                                    </p>
-                                @else
-                                    <p class="mt-0.5 text-xs text-stone-400">Tidak ada riwayat penyakit</p>
-                                @endif
-                                @if ($resident->healthcare_facility)
-                                    <p class="mt-0.5 text-[0.7rem] text-stone-400 truncate max-w-[13rem]" title="{{ $resident->healthcare_facility }}">{{ $resident->healthcare_facility }}</p>
-                                @endif
-                            </td>
-                            <td class="px-5 py-3.5">
+                            <td class="px-3 py-3">
                                 @if ($resident->trashed())
                                     <div class="space-y-1">
-                                        <span class="inline-flex items-center gap-1.5 rounded-full bg-rose-50 px-3 py-1 text-xs font-bold text-rose-700 ring-1 ring-rose-200">
+                                        <span class="inline-flex items-center gap-1.5 rounded-full bg-rose-50 px-2.5 py-0.5 text-xs font-bold text-rose-700 ring-1 ring-rose-200">
                                             Diarsipkan{{ $resident->archive_reason ? ' · '.(\App\Support\PopulationData::ARCHIVE_REASONS[$resident->archive_reason] ?? $resident->archive_reason) : '' }}
                                         </span>
                                         @if ($resident->archive_note)
-                                            <p class="max-w-[14rem] truncate text-[0.7rem] text-stone-500" title="{{ $resident->archive_note }}">{{ $resident->archive_note }}</p>
+                                            <p class="max-w-[12rem] truncate text-[0.7rem] text-stone-500" title="{{ $resident->archive_note }}">{{ $resident->archive_note }}</p>
                                         @endif
                                     </div>
                                 @elseif ($resident->life_status === 'DECEASED')
-                                    <span class="inline-flex items-center gap-1.5 rounded-full bg-stone-200 px-3 py-1 text-xs font-bold text-stone-700 ring-1 ring-stone-300">
+                                    <span class="inline-flex items-center gap-1.5 rounded-full bg-stone-200 px-2.5 py-0.5 text-xs font-bold text-stone-700 ring-1 ring-stone-300">
                                         <span class="h-1.5 w-1.5 rounded-full bg-stone-500"></span>
                                         Meninggal
                                     </span>
                                 @elseif ($resident->resident_status === 'MOVED')
-                                    <span class="inline-flex items-center gap-1.5 rounded-full bg-sky-50 px-3 py-1 text-xs font-bold text-sky-700 ring-1 ring-sky-200">
+                                    <span class="inline-flex items-center gap-1.5 rounded-full bg-sky-50 px-2.5 py-0.5 text-xs font-bold text-sky-700 ring-1 ring-sky-200">
                                         <span class="h-1.5 w-1.5 rounded-full bg-sky-500"></span>
                                         Pindah
                                     </span>
                                 @else
-                                    <div class="flex flex-wrap items-center gap-1.5">
+                                    <div class="flex flex-wrap items-center gap-1">
                                         <x-workflow-status :status="$pendingRequest ? $pendingRequest->status : $resident->verification_status" :context="$pendingRequest ? 'population_change' : 'resident_verification'" :label="$statusLabel" />
                                         @if ($resident->resident_status === 'TEMPORARY')
-                                            <span class="rounded-full bg-amber-50 px-2.5 py-0.5 text-[0.7rem] font-bold text-amber-800 ring-1 ring-amber-200">Sementara</span>
+                                            <span class="rounded-full bg-amber-50 px-2 py-0.5 text-[0.7rem] font-bold text-amber-800 ring-1 ring-amber-200">Sementara</span>
                                         @endif
                                     </div>
                                 @endif
                             </td>
-                            <td class="px-5 py-3.5">
-                                <div class="flex justify-end gap-2">
+                            <td class="px-3 py-3 text-right whitespace-nowrap">
+                                <div class="inline-flex flex-nowrap items-center justify-end gap-1">
                                     @if ($canVerify && $pendingRequest)
-                                        <x-button variant="warning" size="sm" wire:click="openReview('{{ $pendingRequest->uid }}')">
+                                        <x-button variant="warning" size="sm" class="!px-2.5 !py-1.5 !text-xs" wire:click="openReview('{{ $pendingRequest->uid }}')">
                                             <x-icon name="check" class="h-3.5 w-3.5" /> Verifikasi
                                         </x-button>
                                     @endif
-                                    <x-button variant="soft" size="sm" wire:click="openDetail('{{ $resident->uid }}')">
+                                    <x-button variant="soft" size="sm" class="!px-2.5 !py-1.5 !text-xs" wire:click="openDetail('{{ $resident->uid }}')">
                                         <x-icon name="user" class="h-3.5 w-3.5" /> Detail
                                     </x-button>
                                     @if ($canUpdate && ! $resident->trashed() && ! $pendingRequest)
-                                        <x-button variant="soft" size="sm" wire:click="openEdit('{{ $resident->uid }}')">
+                                        <x-button variant="soft" size="sm" class="!px-2.5 !py-1.5 !text-xs" wire:click="openEdit('{{ $resident->uid }}')">
                                             <x-icon name="pencil" class="h-3.5 w-3.5" /> Edit
                                         </x-button>
                                     @endif
                                     @if ($canDelete && ! $resident->trashed() && $resident->life_status === 'ALIVE' && $resident->verification_status === 'VERIFIED' && ! $pendingRequest)
-                                        <x-button variant="danger" size="sm" wire:click="openArchiveModal('{{ $resident->uid }}')">
-                                            <x-icon name="trash" class="h-3.5 w-3.5" /> Arsipkan
+                                        <x-button variant="danger" size="sm" class="!px-2.5 !py-1.5 !text-xs" title="Arsipkan" aria-label="Arsipkan" wire:click="openArchiveModal('{{ $resident->uid }}')">
+                                            <x-icon name="trash" class="h-3.5 w-3.5" />
                                         </x-button>
                                     @endif
                                 </div>
@@ -242,7 +206,7 @@
                         </tr>
                     @empty
                         <tr class="border-t border-stone-100">
-                            <td colspan="7" class="px-5 py-16">
+                            <td colspan="6" class="px-5 py-16">
                                 <div class="mx-auto flex max-w-sm flex-col items-center text-center">
                                     <span class="grid h-16 w-16 place-items-center rounded-3xl bg-emerald-50 text-emerald-500 ring-1 ring-inset ring-emerald-100"><x-icon :name="$search !== '' ? 'search' : 'users'" class="h-7 w-7" /></span>
                                     <p class="mt-4 text-base font-bold text-stone-800">{{ $search !== '' ? 'Tidak ada hasil' : 'Belum ada data' }}</p>
@@ -329,11 +293,93 @@
                         </section>
 
                         <section class="{{ $sectionClass }}">
-                            <h4 class="mb-4 text-sm font-bold uppercase tracking-[0.12em] text-emerald-700">Keluarga</h4>
-                            <div class="grid gap-4 sm:grid-cols-2">
-                                @foreach ([['father_name','Nama Ayah'],['father_nik','NIK Ayah'],['mother_name','Nama Ibu'],['mother_nik','NIK Ibu']] as [$field,$label])
-                                    <label><span class="mb-2 block text-sm font-bold text-stone-700">{{ $label }}</span><x-input type="text" wire:model="populationForm.{{ $field }}" />@error('populationForm.'.$field)<span class="mt-2 block text-sm font-semibold text-rose-600">{{ $message }}</span>@enderror</label>
-                                @endforeach
+                            <div class="mb-4 flex flex-wrap items-start justify-between gap-2">
+                                <div>
+                                    <h4 class="text-sm font-bold uppercase tracking-[0.12em] text-emerald-700">Keluarga</h4>
+                                    <p class="mt-1 text-xs leading-5 text-stone-500">Cari data ayah/ibu jika berdomisili di Mamuju Tengah (Mateng), atau centang input manual jika di luar daerah.</p>
+                                </div>
+                                <span class="hidden rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-700 ring-1 ring-emerald-100 sm:inline-flex">Domisili Mateng</span>
+                            </div>
+                            <div class="grid gap-5 lg:grid-cols-2">
+                                {{-- Data Ayah --}}
+                                <div class="rounded-2xl border border-stone-200/80 bg-stone-50/50 p-4 space-y-3">
+                                    <div class="flex flex-wrap items-center justify-between gap-2">
+                                        <p class="text-xs font-bold uppercase tracking-wider text-stone-600">Data Ayah</p>
+                                        <label class="inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-stone-600">
+                                            <input type="checkbox" wire:model.live="fatherIsManual" class="h-4 w-4 rounded border-stone-300 text-emerald-600 focus:ring-emerald-500">
+                                            <span>Input manual (luar Mateng / belum terdaftar)</span>
+                                        </label>
+                                    </div>
+
+                                    @if (! $fatherIsManual)
+                                        @if ($fatherResidentId)
+                                            <div class="flex items-start justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/80 px-4 py-3">
+                                                <div>
+                                                    <p class="text-sm font-bold text-emerald-950">{{ $populationForm['father_name'] }}</p>
+                                                    <p class="mt-0.5 font-mono text-xs text-emerald-800">NIK: {{ $populationForm['father_nik'] ?: '-' }}</p>
+                                                </div>
+                                                <button type="button" wire:click="clearFatherResident" class="cursor-pointer rounded-xl bg-white px-2.5 py-1 text-xs font-bold text-stone-700 ring-1 ring-stone-200 hover:bg-stone-50">Ganti</button>
+                                            </div>
+                                        @else
+                                            <x-searchable-select
+                                                label="Cari Ayah (Domisili Mateng)"
+                                                search-model="fatherSearch"
+                                                select-action="selectFatherResident"
+                                                :options="$fatherOptions"
+                                                :search-value="$fatherSearch"
+                                                :selected-value="$fatherResidentId"
+                                                option-icon="user"
+                                                placeholder="Ketik nama atau NIK ayah..."
+                                                empty-text="Data ayah tidak ditemukan di Mateng. Centang input manual jika di luar daerah."
+                                            />
+                                        @endif
+                                    @else
+                                        <div class="grid gap-3 sm:grid-cols-2">
+                                            <label><span class="mb-1.5 block text-xs font-bold text-stone-700">Nama Ayah</span><x-input type="text" wire:model="populationForm.father_name" placeholder="Nama lengkap ayah" />@error('populationForm.father_name')<span class="mt-1 block text-xs font-semibold text-rose-600">{{ $message }}</span>@enderror</label>
+                                            <label><span class="mb-1.5 block text-xs font-bold text-stone-700">NIK Ayah</span><x-input type="text" wire:model="populationForm.father_nik" placeholder="16 digit NIK ayah" />@error('populationForm.father_nik')<span class="mt-1 block text-xs font-semibold text-rose-600">{{ $message }}</span>@enderror</label>
+                                        </div>
+                                    @endif
+                                </div>
+
+                                {{-- Data Ibu --}}
+                                <div class="rounded-2xl border border-stone-200/80 bg-stone-50/50 p-4 space-y-3">
+                                    <div class="flex flex-wrap items-center justify-between gap-2">
+                                        <p class="text-xs font-bold uppercase tracking-wider text-stone-600">Data Ibu</p>
+                                        <label class="inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-stone-600">
+                                            <input type="checkbox" wire:model.live="motherIsManual" class="h-4 w-4 rounded border-stone-300 text-emerald-600 focus:ring-emerald-500">
+                                            <span>Input manual (luar Mateng / belum terdaftar)</span>
+                                        </label>
+                                    </div>
+
+                                    @if (! $motherIsManual)
+                                        @if ($motherResidentId)
+                                            <div class="flex items-start justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/80 px-4 py-3">
+                                                <div>
+                                                    <p class="text-sm font-bold text-emerald-950">{{ $populationForm['mother_name'] }}</p>
+                                                    <p class="mt-0.5 font-mono text-xs text-emerald-800">NIK: {{ $populationForm['mother_nik'] ?: '-' }}</p>
+                                                </div>
+                                                <button type="button" wire:click="clearMotherResident" class="cursor-pointer rounded-xl bg-white px-2.5 py-1 text-xs font-bold text-stone-700 ring-1 ring-stone-200 hover:bg-stone-50">Ganti</button>
+                                            </div>
+                                        @else
+                                            <x-searchable-select
+                                                label="Cari Ibu (Domisili Mateng)"
+                                                search-model="motherSearch"
+                                                select-action="selectMotherResident"
+                                                :options="$motherOptions"
+                                                :search-value="$motherSearch"
+                                                :selected-value="$motherResidentId"
+                                                option-icon="user"
+                                                placeholder="Ketik nama atau NIK ibu..."
+                                                empty-text="Data ibu tidak ditemukan di Mateng. Centang input manual jika di luar daerah."
+                                            />
+                                        @endif
+                                    @else
+                                        <div class="grid gap-3 sm:grid-cols-2">
+                                            <label><span class="mb-1.5 block text-xs font-bold text-stone-700">Nama Ibu</span><x-input type="text" wire:model="populationForm.mother_name" placeholder="Nama lengkap ibu" />@error('populationForm.mother_name')<span class="mt-1 block text-xs font-semibold text-rose-600">{{ $message }}</span>@enderror</label>
+                                            <label><span class="mb-1.5 block text-xs font-bold text-stone-700">NIK Ibu</span><x-input type="text" wire:model="populationForm.mother_nik" placeholder="16 digit NIK ibu" />@error('populationForm.mother_nik')<span class="mt-1 block text-xs font-semibold text-rose-600">{{ $message }}</span>@enderror</label>
+                                        </div>
+                                    @endif
+                                </div>
                             </div>
                         </section>
 

@@ -2,7 +2,7 @@
     @if ($notice)
         <p role="status" class="mb-4 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{{ $notice }}</p>
     @endif
-    <section wire:poll.30s.visible class="overflow-hidden rounded-[1.7rem] border border-white/80 bg-white/90 shadow-lg shadow-emerald-950/5 backdrop-blur">
+    <section class="overflow-hidden rounded-[1.7rem] border border-white/80 bg-white/90 shadow-lg shadow-emerald-950/5 backdrop-blur">
         <div class="p-5 sm:p-6">
             <h2 class="text-2xl font-bold tracking-tight text-stone-900">Registrasi Masyarakat</h2>
             <p class="mt-1 text-sm text-stone-500">Periksa foto KTP dan data penduduk sebelum mengaktifkan akun.</p>

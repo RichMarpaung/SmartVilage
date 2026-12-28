@@ -154,7 +154,7 @@ class PublicServices extends Component
         return view('livewire.public-services', [
             'stats' => $this->stats($applications),
             'table' => $this->tableData($applications),
-            'serviceCatalog' => $this->serviceCatalog(),
+            'serviceCatalog' => $this->serviceCatalog($applications),
             'canVerify' => $this->user()->hasPermission('pelayanan_publik.verify'),
             'canApprove' => $this->user()->hasPermission('pelayanan_publik.approve'),
         ]);
@@ -273,12 +273,16 @@ class PublicServices extends Component
         ];
     }
 
-    private function serviceCatalog(): array
+    private function serviceCatalog(?Collection $applications = null): array
     {
+        $requestCounts = ($applications ?? collect())->countBy('service');
+
         $civil = [
             [
                 'number' => 1,
                 'code' => 'BIRTH',
+                'letter_code' => 'SKL',
+                'classification_code' => '400.12.3.1',
                 'name' => 'Surat Kelahiran',
                 'title' => 'SURAT KETERANGAN KELAHIRAN',
                 'category' => 'Pencatatan Sipil',
@@ -286,12 +290,15 @@ class PublicServices extends Component
                 'description' => 'Pelaporan kelahiran anak dan penerbitan surat keterangan kelahiran resmi.',
                 'icon' => 'spark',
                 'is_civil' => true,
+                'request_count' => (int) $requestCounts->get('BIRTH', 0),
                 'page' => 'public_service_births',
                 'url' => PortalPages::url('public_service_births', ['create' => 1]),
             ],
             [
                 'number' => 2,
                 'code' => 'DEATH',
+                'letter_code' => 'SKM',
+                'classification_code' => '400.12.3.1',
                 'name' => 'Surat Kematian',
                 'title' => 'SURAT KETERANGAN KEMATIAN (PENCATATAN SIPIL)',
                 'category' => 'Pencatatan Sipil',
@@ -299,12 +306,15 @@ class PublicServices extends Component
                 'description' => 'Pelaporan peristiwa kematian penduduk, pembaruan status hidup, dan penerbitan surat kematian.',
                 'icon' => 'file',
                 'is_civil' => true,
+                'request_count' => (int) $requestCounts->get('DEATH', 0),
                 'page' => 'public_service_deaths',
                 'url' => PortalPages::url('public_service_deaths', ['create' => 1]),
             ],
             [
                 'number' => 3,
                 'code' => 'MOVEMENT',
+                'letter_code' => 'SKPWNI',
+                'classification_code' => '400.12.2.1',
                 'name' => 'Surat Pindah Keluar',
                 'title' => 'SURAT KETERANGAN PINDAH WNI',
                 'category' => 'Pencatatan Sipil',
@@ -312,6 +322,7 @@ class PublicServices extends Component
                 'description' => 'Permohonan surat keterangan pindah datang/keluar domisili penduduk antar wilayah.',
                 'icon' => 'arrow-right',
                 'is_civil' => true,
+                'request_count' => (int) $requestCounts->get('MOVEMENT', 0),
                 'page' => 'public_service_movements',
                 'url' => PortalPages::url('public_service_movements', ['create' => 1]),
             ],
@@ -323,10 +334,22 @@ class PublicServices extends Component
                 ...$item,
                 'number' => $index + 4,
                 'is_civil' => false,
+                'request_count' => (int) $requestCounts->get($item['code'], 0),
             ])
             ->all();
 
-        return array_merge($civil, $letters);
+        $catalog = array_merge($civil, $letters);
+
+        usort($catalog, static function (array $a, array $b): int {
+            $countCompare = ($b['request_count'] ?? 0) <=> ($a['request_count'] ?? 0);
+            if ($countCompare !== 0) {
+                return $countCompare;
+            }
+
+            return ($a['number'] ?? 0) <=> ($b['number'] ?? 0);
+        });
+
+        return $catalog;
     }
 
     public function openOrderModal(string $serviceCode): void

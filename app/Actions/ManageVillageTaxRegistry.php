@@ -100,6 +100,28 @@ class ManageVillageTaxRegistry
         return $taxpayer->fresh();
     }
 
+    public function setTaxpayerStatus(User $actor, VillageTaxpayer $taxpayer, string $status): VillageTaxpayer
+    {
+        $this->authorize($actor, 'pajak_retribusi.manage_taxpayer');
+        $this->ensureVillage($actor, (int) $taxpayer->village_id);
+        if (! in_array($status, ['VERIFIED', 'INACTIVE'], true)) {
+            throw ValidationException::withMessages(['status' => 'Status wajib pajak tidak valid.']);
+        }
+        $before = $taxpayer->status;
+        if ($before === $status) {
+            return $taxpayer;
+        }
+        $taxpayer->update([
+            'status' => $status,
+            'verified_by' => $status === 'VERIFIED' ? ($taxpayer->verified_by ?? $actor->id) : $taxpayer->verified_by,
+            'verified_at' => $status === 'VERIFIED' ? ($taxpayer->verified_at ?? now()) : $taxpayer->verified_at,
+            'updated_by' => $actor->id,
+        ]);
+        $this->activity->handle($actor, 'VILLAGE_TAXPAYER_STATUS_UPDATED', 'Status wajib pajak diperbarui.', $taxpayer, ['status' => $before], ['status' => $status], $taxpayer->village_id);
+
+        return $taxpayer->fresh();
+    }
+
     /** @param array<string, mixed> $payload */
     public function createObject(User $actor, array $payload): VillageTaxObject
     {
@@ -113,6 +135,7 @@ class ManageVillageTaxRegistry
             'description' => ['nullable', 'string', 'max:2000'], 'hamlet_id' => ['nullable', 'integer'],
             'neighborhood_unit_id' => ['nullable', 'integer'], 'address_text' => ['nullable', 'string', 'max:1000'],
             'land_area_sqm' => ['nullable', 'numeric', 'min:0'], 'building_area_sqm' => ['nullable', 'numeric', 'min:0'],
+            'tax_value' => ['nullable', 'numeric', 'min:0'],
             'latitude' => ['nullable', 'numeric', 'between:-90,90', 'required_with:longitude'],
             'longitude' => ['nullable', 'numeric', 'between:-180,180', 'required_with:latitude'],
         ])->validate();
@@ -132,7 +155,8 @@ class ManageVillageTaxRegistry
                 'name' => trim($data['name']), 'description' => $data['description'] ?? null,
                 'hamlet_id' => $data['hamlet_id'] ?? null, 'neighborhood_unit_id' => $data['neighborhood_unit_id'] ?? null,
                 'address_text' => $data['address_text'] ?? null, 'land_area_sqm' => $data['land_area_sqm'] ?? null,
-                'building_area_sqm' => $data['building_area_sqm'] ?? null, 'latitude' => $data['latitude'] ?? null,
+                'building_area_sqm' => $data['building_area_sqm'] ?? null, 'tax_value' => $data['tax_value'] ?? null,
+                'latitude' => $data['latitude'] ?? null,
                 'longitude' => $data['longitude'] ?? null, 'verification_status' => 'DRAFT',
                 'created_by' => $actor->id, 'updated_by' => $actor->id,
             ]);
@@ -154,6 +178,20 @@ class ManageVillageTaxRegistry
         $this->ensureVillage($actor, (int) $object->village_id);
 
         return $this->transitionObject($actor, $object, ['DRAFT', 'REVISION_REQUIRED'], 'SUBMITTED');
+    }
+
+    public function updateTaxValue(User $actor, VillageTaxObject $object, mixed $taxValue): VillageTaxObject
+    {
+        $this->authorize($actor, 'pajak_retribusi.manage_object');
+        $this->ensureVillage($actor, (int) $object->village_id);
+        $data = validator(['tax_value' => $taxValue === '' ? null : $taxValue], [
+            'tax_value' => ['nullable', 'numeric', 'min:0'],
+        ])->validate();
+        $before = $object->tax_value;
+        $object->update(['tax_value' => $data['tax_value'], 'updated_by' => $actor->id]);
+        $this->activity->handle($actor, 'VILLAGE_TAX_OBJECT_VALUE_UPDATED', 'Nilai pajak objek diperbarui.', $object, ['tax_value' => $before], ['tax_value' => $object->tax_value], $object->village_id);
+
+        return $object->fresh();
     }
 
     public function reviewObject(User $actor, VillageTaxObject $object, string $decision, ?string $notes = null): VillageTaxObject

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Actions\RecordUserActivity;
+use App\Models\AgricultureAssistanceApplication;
 use App\Models\AgricultureFarmer;
 use App\Models\AgricultureGroup;
 use App\Models\AgricultureHarvest;
@@ -10,6 +11,7 @@ use App\Models\AgricultureLand;
 use App\Models\User;
 use App\Support\AgricultureScope;
 use App\Support\SafeCsv;
+use App\Support\VillageOfficerIdentity;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -19,10 +21,19 @@ class AgricultureReportController extends Controller
 {
     public function print(Request $request, AgricultureScope $scope, RecordUserActivity $activity): Response
     {
-        [$user, $village, $year, $harvests, $summary] = $this->data($request, $scope);
+        [$user, $village, $year, $harvests, $summary, $groups, $lands, $applications, $villageHead] = $this->data($request, $scope);
         $activity->handle($user, 'AGRICULTURE_REPORT_PRINTED', "Laporan pertanian tahun {$year} dicetak.", $village, null, ['year' => $year], $village->id);
 
-        return Pdf::loadView('agriculture.print', compact('village', 'year', 'harvests', 'summary'))
+        return Pdf::loadView('agriculture.print', compact(
+            'village',
+            'year',
+            'harvests',
+            'summary',
+            'groups',
+            'lands',
+            'applications',
+            'villageHead',
+        ))
             ->setPaper('a4', 'landscape')
             ->stream("laporan-pertanian-{$year}-".str($village->name)->slug().'.pdf');
     }
@@ -61,7 +72,7 @@ class AgricultureReportController extends Controller
             'village_id' => ['required', 'integer', 'exists:villages,id'],
             'year' => ['required', 'integer', 'between:2000,2100'],
         ]);
-        $village = $scope->villages($user)->findOrFail($input['village_id']);
+        $village = $scope->villages($user)->with('district.regency.province')->findOrFail($input['village_id']);
         $year = (int) $input['year'];
 
         $harvests = AgricultureHarvest::query()
@@ -75,13 +86,34 @@ class AgricultureReportController extends Controller
             ->orderByDesc('harvested_at')
             ->get();
 
+        $groups = AgricultureGroup::query()
+            ->with(['organization', 'chair.resident', 'members'])
+            ->where('village_id', $village->id)
+            ->orderBy('code')
+            ->get();
+
+        $lands = AgricultureLand::query()
+            ->with(['operator.resident', 'group.organization'])
+            ->where('village_id', $village->id)
+            ->orderBy('code')
+            ->get();
+
+        $applications = AgricultureAssistanceApplication::query()
+            ->with(['program', 'farmer.resident', 'group.organization', 'distributions'])
+            ->whereHas('program', fn ($q) => $q->where('village_id', $village->id))
+            ->latest()
+            ->get();
+
         $summary = [
             'farmers' => AgricultureFarmer::query()->where('village_id', $village->id)->where('is_active', true)->count(),
-            'groups' => AgricultureGroup::query()->where('village_id', $village->id)->count(),
-            'land_ha' => round((float) AgricultureLand::query()->where('village_id', $village->id)->sum('area_sqm') / 10000, 2),
+            'groups' => $groups->count(),
+            'land_ha' => round((float) $lands->sum('area_sqm') / 10000, 2),
             'harvest_total' => (float) $harvests->sum('quantity'),
+            'assistance_active' => $applications->whereIn('status', ['SUBMITTED', 'VERIFIED', 'APPROVED', 'DISTRIBUTED'])->count(),
         ];
 
-        return [$user, $village, $year, $harvests, $summary];
+        $villageHead = VillageOfficerIdentity::forRole($village->id, 'kepala_desa');
+
+        return [$user, $village, $year, $harvests, $summary, $groups, $lands, $applications, $villageHead];
     }
 }

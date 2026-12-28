@@ -34,16 +34,17 @@ class VillageRevenueTypeSettingSeeder extends Seeder
                 ->where(fn ($query) => $query->whereNull('village_id')->orWhere('village_id', $village->id))
                 ->each(function (VillageRevenueType $type) use ($village): void {
                     $regional = $type->authority_type === 'REGIONAL_TAX_REFERENCE';
+                    $pbbDesa = $type->code === 'PBB_DESA';
                     VillageRevenueTypeSetting::query()->firstOrCreate(
                         ['village_id' => $village->id, 'revenue_type_id' => $type->id],
                         [
                             'uid' => (string) Str::ulid(),
-                            'legal_basis_source' => $regional ? 'MANUAL_REFERENCE' : null,
-                            'legal_basis_reference' => $regional ? 'Referensi internal pajak daerah' : null,
-                            'manual_reference_reason' => $regional ? 'Pemantauan internal; bukan dasar pemungutan oleh desa.' : null,
-                            'is_enabled' => $regional,
-                            'is_payable_in_village' => false,
-                            'review_status' => $regional ? 'APPROVED' : 'NEEDS_REVIEW',
+                            'legal_basis_source' => ($regional || $pbbDesa) ? 'MANUAL_REFERENCE' : null,
+                            'legal_basis_reference' => $pbbDesa ? 'Pungutan PBB Desa' : ($regional ? 'Referensi internal pajak daerah' : null),
+                            'manual_reference_reason' => $pbbDesa ? 'Pencatatan dan penerimaan PBB Desa.' : ($regional ? 'Pemantauan internal; bukan dasar pemungutan oleh desa.' : null),
+                            'is_enabled' => $regional || $pbbDesa,
+                            'is_payable_in_village' => $pbbDesa,
+                            'review_status' => ($regional || $pbbDesa) ? 'APPROVED' : 'NEEDS_REVIEW',
                         ],
                     );
                 });

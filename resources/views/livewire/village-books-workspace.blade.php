@@ -20,19 +20,6 @@
                         <h2 class="text-base font-bold text-stone-900">{{ $activeMeta['name'] }}</h2>
                     </div>
                 </div>
-
-                {{-- Pindah Cepat ke Buku Lain --}}
-                <div class="flex flex-wrap items-center gap-1.5">
-                    @foreach($books as $book)
-                        <button
-                            type="button"
-                            wire:click="openBook('{{ $book['key'] }}')"
-                            class="cursor-pointer rounded-xl px-2.5 py-1.5 text-xs font-semibold transition {{ $book['key'] === $activeBook ? 'bg-emerald-600 text-white shadow-sm font-bold' : 'bg-stone-100 text-stone-600 hover:bg-emerald-50 hover:text-emerald-800' }}"
-                        >
-                            {{ str_replace('Buku ', '', $book['name']) }}
-                        </button>
-                    @endforeach
-                </div>
             </div>
         </section>
 

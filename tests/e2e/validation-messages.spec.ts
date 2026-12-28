@@ -76,7 +76,7 @@ const forms: Array<{ key: string; open?: string; submit?: string; account?: stri
     { key: 'administration_regulations' },
     { key: 'administration_head_decisions' },
     { key: 'administration_officials' },
-    { key: 'administration_government', tab: "setTab('organizations')" },
+    { key: 'administration_organizations' },
     { key: 'administration_agendas' },
     { key: 'administration_announcements' },
     { key: 'administration_regions', tab: "setTab('hamlets')" },
